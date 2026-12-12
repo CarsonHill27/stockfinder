@@ -368,5 +368,11 @@ const GUIDES = [
 ]},
 ];
 
+// v2.5 modules register extra glossary content via SF.terms / SF.guides / SF.learnCats
+if (window.SF) {
+  for (const c of (SF.learnCats || [])) if (!LEARN_CATS.some(x => x[0] === c[0])) LEARN_CATS.push(c);
+  for (const t of (SF.terms || [])) if (!TERMS.some(x => x.id === t.id)) TERMS.push(t);
+  for (const g of (SF.guides || [])) GUIDES.push(g);
+}
 const LEARN = {cats: LEARN_CATS, terms: TERMS, guides: GUIDES,
   byId: Object.fromEntries(TERMS.map(t => [t.id, t]))};

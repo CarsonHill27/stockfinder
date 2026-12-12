@@ -111,6 +111,10 @@ class ScanRunner:
 runner = ScanRunner()
 
 
+# extra periodic jobs registered by feature modules (each called ~every 5 min, must not raise)
+TICKS: list[Callable[[], Any]] = []
+
+
 class Scheduler:
     def __init__(self, demo_flag: Callable[[], bool]) -> None:
         self.demo_flag = demo_flag
@@ -150,6 +154,11 @@ class Scheduler:
                     gaps.tick(demo=self.demo_flag())
                 except Exception:
                     pass
+                for fn in list(TICKS):
+                    try:
+                        fn()
+                    except Exception:
+                        pass
             try:
                 if self.should_run_now() and not runner.state["running"]:
                     if runner.start(self.demo_flag(), CONFIG["schedule"].get("depth"),

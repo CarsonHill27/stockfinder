@@ -543,6 +543,16 @@ def run_scan(demo: bool = False, notify=None, depth: str | None = None,
             "spark": (q.get("spark") or [])[-30:],
         })
 
+    # v2.5 quality layer: adds an Investor score and caps buzz-only ratings
+    try:
+        from .engine import quality as quality_engine
+        step("Scoring company quality…")
+        quality_engine.enrich_rows(rows, demo=used_demo)
+    except ImportError:
+        pass
+    except Exception:
+        pass
+
     rows.sort(key=lambda r: r["score"], reverse=True)
     recommendations = [r for r in rows if not r["is_degen"]]
     degen_plays = sorted([r for r in rows if r["is_degen"]],

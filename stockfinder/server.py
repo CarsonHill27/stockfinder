@@ -38,6 +38,18 @@ app.include_router(_movers_router)
 from .routes_paper import router as _paper_router  # noqa: E402
 app.include_router(_paper_router)
 
+# v2.5 feature modules: each ships its own APIRouter in stockfinder/routes_<name>.py
+import importlib  # noqa: E402
+V25_MODULES = ("report", "health", "quality", "risk", "invest", "journal")
+for _m in V25_MODULES:
+    try:
+        _mod = importlib.import_module(f"stockfinder.routes_{_m}")
+    except ModuleNotFoundError as _e:
+        if _e.name != f"stockfinder.routes_{_m}":
+            raise
+        continue
+    app.include_router(_mod.router)
+
 DEMO_MODE = False            # toggled by the launcher when nothing is reachable
 SHOW_WINDOW: Callable[[], None] | None = None   # set by the desktop shell
 scheduler = jobs.Scheduler(lambda: DEMO_MODE)
@@ -50,6 +62,16 @@ def _startup() -> None:
     jobs.runner.listeners.append(lambda _res: _after_scan())
     from .engine import paper
     jobs.runner.listeners.append(paper.on_scan)
+    # v2.5 engines may expose on_scan(result) (called after every scan) and tick() (every ~5 min)
+    for name in ("report_card", "data_health", "quality", "risk", "investing", "journal"):
+        try:
+            eng = importlib.import_module(f"stockfinder.engine.{name}")
+        except ModuleNotFoundError:
+            continue
+        if hasattr(eng, "on_scan"):
+            jobs.runner.listeners.append(eng.on_scan)
+        if hasattr(eng, "tick"):
+            jobs.TICKS.append(eng.tick)
     import threading
     threading.Thread(target=_prewarm, daemon=True, name="prewarm").start()
 
@@ -847,15 +869,18 @@ _index_memo: dict[str, Any] = {}
 
 
 def _index_html() -> str:
-    """index.html with each script/style URL stamped by its file's mtime
-    (?v=…). The browser may then keep those files for a week without asking
-    the server again, and any edit/upgrade changes the stamp so it refetches."""
-    paths = [WEB_DIR / "index.html", WEB_DIR / "app.js", WEB_DIR / "learn.js"]
-    key = tuple(int(p.stat().st_mtime) for p in paths)
+    """index.html with every /static/*.js URL stamped by its file's mtime (?v=…).
+    The browser may then keep those files for a week without asking the server
+    again, and any edit/upgrade changes the stamp so it refetches."""
+    import re
+    idx = WEB_DIR / "index.html"
+    html = idx.read_text(encoding="utf-8")
+    scripts = re.findall(r'/static/([\w./-]+\.js)"', html)
+    key = (int(idx.stat().st_mtime),) + tuple(
+        int((WEB_DIR / s).stat().st_mtime) if (WEB_DIR / s).exists() else 0 for s in scripts)
     if _index_memo.get("k") != key:
-        html = paths[0].read_text(encoding="utf-8")
-        for p, m in zip(paths[1:], key[1:]):
-            html = html.replace(f'/static/{p.name}"', f'/static/{p.name}?v={m}"')
+        for s_, m in zip(scripts, key[1:]):
+            html = html.replace(f'/static/{s_}"', f'/static/{s_}?v={m}"')
         _index_memo.update(k=key, html=html)
     return _index_memo["html"]
 

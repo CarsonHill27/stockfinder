@@ -276,6 +276,39 @@ DEFAULTS: dict[str, Any] = {
         "scope_top_signals": 25,     # also show extended-hours moves for this many top signals
         "notify": True,
     },
+    "quality": {
+        "enabled": True,
+        "gate_buzz": True,           # cap the rating of low-quality names (buzz alone can't make a Buy)
+        "min_quality_for_buy": 40,   # Investor score below this → rating capped at Watch
+        "min_market_cap": 300e6,     # below this a name is flagged micro-cap
+        "min_dollar_volume": 5e6,    # avg daily $ volume below this is flagged illiquid
+    },
+    "risk": {
+        "account_size": 0.0,         # your real trading account size ($); 0 = not set yet
+        "risk_per_trade_pct": 1.0,   # max % of the account you're willing to lose on one trade
+        "max_position_pct": 10.0,    # max % of the account in a single stock
+        "max_sector_pct": 30.0,      # max % of the account in one sector
+        "cash_buffer_pct": 5.0,
+        "require_plan": True,        # nudge for a written trade plan before a buy
+    },
+    "investing": {
+        "targets": [],               # [{"ticker": "VTI", "pct": 60}, ...] your long-term target allocation
+        "rebalance_band_pct": 5.0,   # alert when a holding drifts this many points from target
+        "dca_amount": 0.0,           # $ invested each period
+        "dca_frequency": "biweekly", # weekly | biweekly | semimonthly | monthly
+        "notify_rebalance": True,
+    },
+    "journal": {
+        "review_after_days": 30,     # prompt a review this long after an entry
+    },
+    "report_card": {
+        "min_trades": 50,            # closed paper trades needed before a "ready" verdict
+        "min_days": 28,
+        "max_drawdown_pct": 15.0,
+    },
+    "data_health": {
+        "quiet_after_scans": 3,      # warn when a source returns nothing this many scans in a row
+    },
     "paper": {
         "starting_cash": 10000.0,
         "slippage_bps": 5,           # simulated cost per fill (0.05%)

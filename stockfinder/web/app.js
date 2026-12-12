@@ -64,7 +64,7 @@ document.addEventListener('mouseout', e=>{ if(e.target.closest('[onclick*="openT
 function prefetchViews(){
   const urls=['/api/pulse','/api/rotation','/api/smartmoney','/api/buzz','/api/earnings?days=14','/api/earnings?days=7','/api/earnings/results',
               '/api/crypto','/api/portfolio','/api/watchlist','/api/alerts','/api/performance',
-              '/api/backtest/sources','/api/tuning','/api/paper','/api/movers','/api/session'];
+              '/api/backtest/sources','/api/tuning','/api/paper','/api/movers','/api/session'].concat((window.SF&&SF.prefetch)||[]);
   let i=0; const next=()=>{ if(i>=urls.length) return;
     const u=urls[i++]; if(!SWR.m.has(u)) swrFetch(u).catch(()=>{}).finally(()=>setTimeout(next,120)); else next(); };
   (window.requestIdleCallback||setTimeout)(()=>{ next(); next(); }, {timeout:1500});
@@ -193,6 +193,21 @@ const TITLES = {dashboard:['Dashboard','The tape, your book and the top signals 
   perf:['Performance','Did the calls work? Auto-tune the weights from real returns'],
   learn:['Learning hub','What every number means, and how to use it — hover any dotted label in the app'],
   settings:['Settings','Sources, Apify, keys, notifications, schedule & the desktop app']};
+// ---- v2.5 plugin views (registered by /static/mods/*.js) ----
+(function mergeModViews(){
+  const SECS={Overview:'Overview',Intel:'Intel',Yours:'Yours',System:'System'};
+  for(const [id,m] of Object.entries((window.SF&&SF.views)||{})){
+    TITLES[id]=[m.title||m.label, m.sub||''];
+    let i=m.after?VIEWS.findIndex(v=>v[0]===m.after):-1;
+    if(i<0){ const sec=VIEWS.findIndex(v=>v[0]==='sec'&&v[1]===(SECS[m.section]||'Yours'));
+      i=sec; while(i+1<VIEWS.length && VIEWS[i+1][0]!=='sec') i++; }
+    VIEWS.splice(i+1,0,[id,m.icon||'flask',m.label]);
+    if(m.live) LIVE_VIEWS.add(id);
+  }
+})();
+function sfAfter(v){ for(const fn of ((window.SF&&SF.after[v])||[])){ try{ Promise.resolve(fn(V())).catch(e=>console.error('mod',v,e)); }catch(e){ console.error('mod',v,e); } } }
+function sfBadges(r){ let h=''; for(const fn of ((window.SF&&SF.badges)||[])){ try{ h+=fn(r)||''; }catch(e){} } return h; }
+function sfDrawer(tk,d){ for(const fn of ((window.SF&&SF.drawer)||[])){ try{ Promise.resolve(fn(tk,d,$('#drawerBody'))).catch(e=>console.error('mod drawer',e)); }catch(e){ console.error(e); } } }
 function renderNav(){
   $('#nav').innerHTML = VIEWS.map(v => v[0]==='sec' ? `<div class="navsec">${v[1]}</div>` :
     `<button class="nav${STATE.view===v[0]?' active':''}" data-v="${v[0]}"><span class="ic">${ic(v[1],17)}</span><span class="lbl">${v[2]}</span>${v[3]?`<span class="ct" id="${v[3]}">0</span>`:''}</button>`).join('');
@@ -214,8 +229,8 @@ function go(v, sub){
   $('#content').scrollTop=0;
   const fn = {dashboard:renderDashboard, signals:renderSignals, degen:renderDegen, buzz:loadBuzz, smart:loadSmart,
     earnings:loadEarnings, crypto:loadCrypto, portfolio:loadPortfolio, paper:loadPaper, watch:loadWatch, alerts:loadAlerts,
-    perf:loadPerf, settings:loadSettings, learn:renderLearn}[v];
-  fn && fn();
+    perf:loadPerf, settings:loadSettings, learn:renderLearn}[v] || (window.SF&&SF.views[v]&&SF.views[v].render);
+  if(fn) Promise.resolve(fn()).then(()=>{ if(STATE.view===v) sfAfter(v); }).catch(e=>console.error(e));
 }
 const V = () => $('#view');
 const loading = msg => V().innerHTML = `<div class="panel"><div class="note"><span class="loader"></span> ${esc(msg||'loading…')}</div></div>`;
@@ -280,7 +295,8 @@ function commands(){
   const views=VIEWS.filter(v=>v[0]!=='sec').map(v=>({k:'go:'+v[0], icon:v[1], label:'Go to '+v[2], hint:'page'}));
   const acts=[['scan:quick','scan','Run quick scan'],['scan:standard','scan','Run standard scan'],['scan:deep','scan','Run deep scan'],
     ['go:paper','flask','Open Paper trading'],['pbuy:','flask','Paper buy a ticker…'],
-    ['learn:cards','cards','Practice flashcards'],['keys','keyboard','Keyboard shortcuts']].map(([k,i,l])=>({k,icon:i,label:l,hint:'action'}));
+    ['learn:cards','cards','Practice flashcards'],['keys','keyboard','Keyboard shortcuts']].map(([k,i,l])=>({k,icon:i,label:l,hint:'action'}))
+    .concat(((window.SF&&SF.cmds)||[]).map((c,i)=>({k:'mod:'+i, icon:c.icon||'flask', label:c.label, hint:c.hint||'action'})));
   const terms=LEARN.terms.map(t=>({k:'term:'+t.id, icon:'book', label:t.term, hint:'learn', extra:t.short}));
   return [...acts, ...views, ...terms];
 }
@@ -289,6 +305,7 @@ function runCmd(k){
   if(a==='go') go(b); else if(a==='scan'){ $('#depthSel').value=b; runScan(); }
   else if(a==='term') openTerm(b); else if(a==='learn'){ STATE.learnTab=b; store.set('learnTab',b); go('learn'); }
   else if(a==='keys') showKeys();
+  else if(a==='mod'){ const c=(SF.cmds||[])[+b]; c&&c.run&&c.run(); }
   else if(a==='pbuy'){ if(b) paperBuyCmd(b); else { go('paper'); setTimeout(()=>$('#ptT')?.focus(), 200); } }
 }
 async function doSearch(){
@@ -603,7 +620,7 @@ function applyFilters(list){
 const earningsSoon = r => r.earnings_date && (r.earnings_date*1000 - Date.now()) < 8*864e5 && (r.earnings_date*1000 - Date.now()) > -864e5;
 const QUICK_CHIPS = [['spike','flame','Mention spike'],['smart','smart','Smart money +'],['flow','zap','Unusual options'],
   ['earn','earnings','Earnings ≤7d'],['fresh','plus','New this scan'],['mine','portfolio','Held / watching']];
-const badges = r => `${STATE.held.has(r.ticker)?'<span class="bdg held" title="In your portfolio">held</span>':''}${STATE.watched.has(r.ticker)?'<span class="bdg watch" title="On your watchlist">watch</span>':''}${STATE.newSet.has(r.ticker)?'<span class="bdg new" title="New since the previous scan">new</span>':''}${earningsSoon(r)?'<span class="bdg earn" title="Reports earnings within a week">earn</span>':''}`;
+const badges = r => sfBadges(r)+`${STATE.held.has(r.ticker)?'<span class="bdg held" title="In your portfolio">held</span>':''}${STATE.watched.has(r.ticker)?'<span class="bdg watch" title="On your watchlist">watch</span>':''}${STATE.newSet.has(r.ticker)?'<span class="bdg new" title="New since the previous scan">new</span>':''}${earningsSoon(r)?'<span class="bdg earn" title="Reports earnings within a week">earn</span>':''}`;
 function persistFilters(){ store.set('sig', {sort:STATE.sort, minScore:STATE.minScore, rating:STATE.ratingFilter, src:STATE.srcFilter, chips:STATE.chips}); }
 function renderSignals(){
   const all=sortRows(STATE.recs), rows=applyFilters(all);
@@ -1141,6 +1158,7 @@ async function loadAlerts(){
   await refreshAlerts();
   const icon={take_profit:['target','pos'],stop_loss:['shield','neg'],trailing_stop:['trend','amb'],sentiment_reversal:['buzz','amb'],target_hit:['target','pos'],gap:['gap','amb'],ext_move:['moon','amb']};
   const label={take_profit:'Take profit',stop_loss:'Stop loss',trailing_stop:'Trailing stop',sentiment_reversal:'Sentiment flip',target_hit:'Target hit',gap:'Gap at open',ext_move:'Extended-hours move'};
+  for(const [k,m] of Object.entries((window.SF&&SF.alertKinds)||{})){ icon[k]=[m.icon||'alerts',m.tone||'amb']; label[k]=m.label||k; }
   V().innerHTML=`<div class="panel"><div class="panel-h"><h2>${ic('alerts',15)}Active alerts</h2><span class="sub">sell rules, watchlist targets, ${T('gap','gaps')} & ${T('extended_hours','extended-hours moves')} · also pushed to desktop / Discord / ntfy</span>
     ${STATE.alerts.length>1?'<span class="spacer"></span><button class="sm" onclick="ackAll()">Dismiss all</button>':''}</div>
     <table><tbody>${STATE.alerts.map(a=>`<tr><td class="${(icon[a.kind]||[])[1]||''}">${ic((icon[a.kind]||['alerts'])[0],15)}</td><td>${tkLink(a.ticker)}</td><td><span class="chip">${label[a.kind]?(a.kind==='gap'?T('gap',label[a.kind]):a.kind==='ext_move'?T('extended_hours',label[a.kind]):label[a.kind]):esc(a.kind)}</span></td><td class="wrap">${esc(a.message)}</td>
@@ -1290,6 +1308,7 @@ async function openTicker(tk){
       ${(sec.filings||[]).length?`<h4>${T('sec_edgar','Recent SEC filings')}</h4>${sec.filings.map(x=>`<div class="post"><span class="chip">${esc(x.form)}</span> <a href="${safeUrl(x.url)}" target="_blank" rel="noopener">${esc(x.desc||x.form)}</a> <span class="mutc">${esc(x.date)}</span></div>`).join('')}`:''}
       ${(s.risk_reasons||[]).length?`<h4>${T('risk_tier','Risk flags')}</h4><ul class="reasons">${s.risk_reasons.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}`;
     loadExtMove(tk);
+    sfDrawer(tk, d);
   }catch(e){ $('#drawerBody').innerHTML='Error: '+esc(e.message); }
 }
 // extended-hours / gap line in the drawer; quietly absent when the API has nothing
