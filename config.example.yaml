@@ -178,8 +178,33 @@ schedule:
   auto_scan: false
   every_minutes: 30
   depth: standard
-  market_hours_only: true
-  extended_hours: false
+  market_hours_only: true     # only auto-scan while the market is trading (holidays count as closed)
+  extended_hours: false       # also scan pre-market (4-9:30 AM ET) and after-hours (4-8 PM ET)
+  overnight: false            # also scan the 9 PM-4 AM ET overnight session (Sun-Thu nights, 23/5 since Dec 2026; very thin volume)
+
+# --- Extended-hours movers & opening gaps ------------------------------------
+# gaps:
+#   enabled: true
+#   threshold_pct: 4.0        # flag/alert when a held or watched stock moves this much outside regular hours, or gaps at the open
+#   scope_top_signals: 25     # also show extended-hours moves for this many top-scored signals
+#   notify: true              # send a notification when a move crosses the threshold
+
+# --- Paper trading (fake money, for practice) --------------------------------
+# paper:
+#   starting_cash: 10000.0
+#   slippage_bps: 5           # simulated cost per fill (5 bps = 0.05%)
+#   auto:                     # optional auto-trader that follows the scanner's picks
+#     enabled: false
+#     ratings: ["Strong Buy"] # which signal ratings it buys
+#     min_score: 70
+#     allow_degen: false      # skip high-risk "degen" picks unless true
+#     position_usd: 500.0     # dollars per new position
+#     max_positions: 10
+#     take_profit_pct: 20.0   # sell when up this much
+#     stop_loss_pct: 8.0      # sell when down this much
+#     max_hold_days: 10       # sell after this many days regardless
+#     exit_on_downgrade: true # sell if the signal rating drops
+#     regular_hours_only: true # only trade 9:30 AM-4 PM ET
 
 app:
   port: 8765

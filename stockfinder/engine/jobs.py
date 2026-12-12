@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
 from ..config import CONFIG
+from . import market_calendar
 
 try:  # Windows Pythons ship without tz data unless `tzdata` is installed
     from zoneinfo import ZoneInfo
@@ -37,18 +38,19 @@ def now_et() -> datetime:
 
 
 def market_session(dt: datetime | None = None) -> str:
-    """'pre' | 'open' | 'post' | 'closed' (ignores exchange holidays)."""
-    d = dt or now_et()
-    if d.weekday() >= 5:
-        return "closed"
-    mins = d.hour * 60 + d.minute
-    if 4 * 60 <= mins < 9 * 60 + 30:
-        return "pre"
-    if 9 * 60 + 30 <= mins < 16 * 60:
-        return "open"
-    if 16 * 60 <= mins < 20 * 60:
-        return "post"
-    return "closed"
+    """'overnight' | 'pre' | 'open' | 'post' | 'closed' — 23/5 sessions, NYSE
+    holidays and early closes (see market_calendar)."""
+    return market_calendar.session(dt or now_et())
+
+
+def session_payload(dt: datetime | None = None) -> dict[str, Any]:
+    """Body of GET /api/session."""
+    d = market_calendar.to_et(dt or now_et())
+    inf = market_calendar.info(d)
+    return {"session": inf["session"], "label": inf["label"], "note": inf["note"],
+            "next_open": inf["next_open"], "trading_date": inf["trading_date"],
+            "et_time": d.strftime("%a %H:%M ET"),
+            "holidays": market_calendar.upcoming_holidays(d.date(), 4)}
 
 
 class ScanRunner:
@@ -129,12 +131,25 @@ class Scheduler:
             return False
         if sc.get("market_hours_only", True):
             sess = market_session()
-            if sess == "closed" or (sess in ("pre", "post") and not sc.get("extended_hours")):
+            if sess == "closed":
+                return False
+            if sess in ("pre", "post") and not sc.get("extended_hours"):
+                return False
+            if sess == "overnight" and not sc.get("overnight"):
                 return False
         return True
 
     def loop(self) -> None:
+        last_gaps = 0.0
         while not self._stop.wait(20):
+            # extended-hours / gap watcher: every 5 min whenever any session is live
+            if time.time() - last_gaps > 300:
+                last_gaps = time.time()
+                try:
+                    from . import gaps
+                    gaps.tick(demo=self.demo_flag())
+                except Exception:
+                    pass
             try:
                 if self.should_run_now() and not runner.state["running"]:
                     if runner.start(self.demo_flag(), CONFIG["schedule"].get("depth"),
@@ -153,7 +168,11 @@ class Scheduler:
 
     def info(self) -> dict[str, Any]:
         sc = CONFIG["schedule"]
+        now = now_et()
+        inf = market_calendar.info(now)
         return {"auto_scan": bool(sc.get("auto_scan")), "every_minutes": sc.get("every_minutes"),
                 "depth": sc.get("depth"), "market_hours_only": sc.get("market_hours_only"),
-                "session": market_session(), "et_time": now_et().strftime("%a %H:%M ET"),
-                "next_due_in_s": max(0, int(self.next_due - time.time())) if self.next_due else None}
+                "session": inf["session"], "et_time": now.strftime("%a %H:%M ET"),
+                "next_due_in_s": max(0, int(self.next_due - time.time())) if self.next_due else None,
+                "overnight": bool(sc.get("overnight")),
+                "session_label": inf["label"], "session_note": inf["note"]}

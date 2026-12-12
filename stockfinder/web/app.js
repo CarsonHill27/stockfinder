@@ -35,7 +35,7 @@ const api = async (path, opts) => {
   }
   return hit.d;
 };
-const LIVE_VIEWS = new Set(['dashboard','signals','degen','buzz','smart','earnings','crypto','perf','watch','alerts']);
+const LIVE_VIEWS = new Set(['dashboard','signals','degen','buzz','smart','earnings','crypto','perf','watch','alerts','paper']);
 function quietRerender(){
   clearTimeout(SWR.t);
   SWR.t = setTimeout(()=>{
@@ -64,11 +64,14 @@ document.addEventListener('mouseout', e=>{ if(e.target.closest('[onclick*="openT
 function prefetchViews(){
   const urls=['/api/pulse','/api/rotation','/api/smartmoney','/api/buzz','/api/earnings?days=14','/api/earnings?days=7','/api/earnings/results',
               '/api/crypto','/api/portfolio','/api/watchlist','/api/alerts','/api/performance',
-              '/api/backtest/sources','/api/tuning'];
+              '/api/backtest/sources','/api/tuning','/api/paper','/api/movers','/api/session'];
   let i=0; const next=()=>{ if(i>=urls.length) return;
     const u=urls[i++]; if(!SWR.m.has(u)) swrFetch(u).catch(()=>{}).finally(()=>setTimeout(next,120)); else next(); };
   (window.requestIdleCallback||setTimeout)(()=>{ next(); next(); }, {timeout:1500});
 }
+// background pollers: fetch fresh, seed the cache, but never trigger a quiet
+// re-render (clock fields like et_time change every minute)
+const pollGet = async u => { const d=await rawApi(u); SWR.m.set(u,{t:Date.now(), d, j:JSON.stringify(d)}); return d; };
 const post = (path, body) => api(path, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body||{})});
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const safeUrl = u => /^https?:\/\//i.test(u||'') ? esc(u) : '#';
@@ -134,9 +137,14 @@ const ICONS = {
   left:'<path d="m15 18-6-6 6-6"/>', right:'<path d="m9 18 6-6-6-6"/>',
   rotate:'<path d="M12 3a9 9 0 1 0 9 9"/><path d="M21 3v6h-6"/><path d="M12 8v4l3 2"/>',
   cards:'<rect x="3" y="6" width="14" height="14" rx="2"/><path d="M7 2h12a2 2 0 0 1 2 2v12"/>',
+  flask:'<path d="M10 2v7.5L4.2 19a2 2 0 0 0 1.7 3h12.2a2 2 0 0 0 1.7-3L14 9.5V2"/><path d="M8.5 2h7M6.5 15h11"/>',
+  moon:'<path d="M20.5 13.5A8.5 8.5 0 1 1 10.5 3.5a6.5 6.5 0 0 0 10 10Z"/>',
+  gap:'<path d="M3 18l4-4 3 2"/><path d="M14 9l3-4 4 2"/><path d="M12 3v2M12 9v2M12 15v2M12 21v0"/>',
+  flag:'<path d="M5 21V4"/><path d="M5 4h12l-2.5 4.5L17 13H5"/>',
   layers:'<path d="m12 2 10 5-10 5L2 7Z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/>', target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
 };
 const ic = (n, size=16, extra='') => `<svg class="ico ${extra}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]||''}</svg>`;
+const FLAG = (tip='Big move — past the alert threshold') => `<span class="flagm" title="${esc(tip)}">${ic('flag',12)}</span>`;
 const FLAME = () => `<span class="hot" title="mention spike vs last scan">${ic('flame',13)}</span>`;
 const TREND = () => `<span class="trend" title="trending on StockTwits">${ic('trend',13)}</span>`;
 // Glossary-linked label: dotted underline, hover = one-line definition, click = full card.
@@ -172,7 +180,7 @@ const miniSpark = v => (v&&v.length>1) ? `<div style="width:80px;height:22px">${
 const VIEWS = [
   ['sec','Overview'], ['dashboard','dashboard','Dashboard'], ['signals','signals','Signals','cRecs'], ['degen','degen','Degen plays','cDegen'],
   ['sec','Intel'], ['buzz','buzz','Social buzz'], ['smart','smart','Smart money'], ['earnings','earnings','Earnings'], ['crypto','crypto','Crypto'],
-  ['sec','Yours'], ['portfolio','portfolio','Portfolio'], ['watch','watch','Watchlist','cWatch'], ['alerts','alerts','Alerts','cAlerts'],
+  ['sec','Yours'], ['portfolio','portfolio','Portfolio'], ['paper','flask','Paper'], ['watch','watch','Watchlist','cWatch'], ['alerts','alerts','Alerts','cAlerts'],
   ['sec','System'], ['perf','perf','Performance'], ['learn','book','Learn'], ['settings','settings','Settings'],
 ];
 const TITLES = {dashboard:['Dashboard','The tape, your book and the top signals at a glance'],
@@ -180,8 +188,8 @@ const TITLES = {dashboard:['Dashboard','The tape, your book and the top signals 
   degen:['Degen plays','Meme momentum & squeeze setups — sized as gambles, not investments'],
   buzz:['Social buzz','Reddit · StockTwits · X · TikTok · YouTube'], smart:['Smart money','Insiders · Congress · unusual options · analysts'],
   earnings:['Earnings','Upcoming reports — yours first'], crypto:['Crypto','Trending coins and crypto chatter'],
-  portfolio:['Portfolio','Holdings, P/L and sell rules'], watch:['Watchlist','Names you\'re stalking'],
-  alerts:['Alerts','Sell rules on your holdings and watchlist price targets'],
+  portfolio:['Portfolio','Holdings, P/L and sell rules'], paper:['Paper trading','Fake-money account — test the signals risk-free'], watch:['Watchlist','Names you\'re stalking'],
+  alerts:['Alerts','Sell rules, watchlist targets, gaps and extended-hours moves'],
   perf:['Performance','Did the calls work? Auto-tune the weights from real returns'],
   learn:['Learning hub','What every number means, and how to use it — hover any dotted label in the app'],
   settings:['Settings','Sources, Apify, keys, notifications, schedule & the desktop app']};
@@ -205,7 +213,7 @@ function go(v, sub){
   $('#vTitle').textContent=TITLES[v][0]; $('#vSub').textContent=TITLES[v][1];
   $('#content').scrollTop=0;
   const fn = {dashboard:renderDashboard, signals:renderSignals, degen:renderDegen, buzz:loadBuzz, smart:loadSmart,
-    earnings:loadEarnings, crypto:loadCrypto, portfolio:loadPortfolio, watch:loadWatch, alerts:loadAlerts,
+    earnings:loadEarnings, crypto:loadCrypto, portfolio:loadPortfolio, paper:loadPaper, watch:loadWatch, alerts:loadAlerts,
     perf:loadPerf, settings:loadSettings, learn:renderLearn}[v];
   fn && fn();
 }
@@ -271,6 +279,7 @@ function bindSearch(){
 function commands(){
   const views=VIEWS.filter(v=>v[0]!=='sec').map(v=>({k:'go:'+v[0], icon:v[1], label:'Go to '+v[2], hint:'page'}));
   const acts=[['scan:quick','scan','Run quick scan'],['scan:standard','scan','Run standard scan'],['scan:deep','scan','Run deep scan'],
+    ['go:paper','flask','Open Paper trading'],['pbuy:','flask','Paper buy a ticker…'],
     ['learn:cards','cards','Practice flashcards'],['keys','keyboard','Keyboard shortcuts']].map(([k,i,l])=>({k,icon:i,label:l,hint:'action'}));
   const terms=LEARN.terms.map(t=>({k:'term:'+t.id, icon:'book', label:t.term, hint:'learn', extra:t.short}));
   return [...acts, ...views, ...terms];
@@ -280,12 +289,15 @@ function runCmd(k){
   if(a==='go') go(b); else if(a==='scan'){ $('#depthSel').value=b; runScan(); }
   else if(a==='term') openTerm(b); else if(a==='learn'){ STATE.learnTab=b; store.set('learnTab',b); go('learn'); }
   else if(a==='keys') showKeys();
+  else if(a==='pbuy'){ if(b) paperBuyCmd(b); else { go('paper'); setTimeout(()=>$('#ptT')?.focus(), 200); } }
 }
 async function doSearch(){
   const q=$('#q').value.trim(), box=$('#sres'); sSel=-1;
   if(!q){ box.classList.remove('open'); return; }
   const ql=q.toLowerCase();
   const cmds=commands().filter(c=>c.label.toLowerCase().includes(ql)).slice(0,5);
+  const pb=/^paper\s*(?:buy\s+)?\$?([a-z.]{1,6})$/i.exec(q);
+  if(pb && pb[1].toLowerCase()!=='buy'){ const t=pb[1].toUpperCase(); cmds.unshift({k:'pbuy:'+t, icon:'flask', label:`Paper buy ${t} · ${money(paperDefaultUsd())}`, hint:'action'}); }
   let tickers=[];
   if(/^\$?[A-Za-z.]{1,6}$/.test(q)){ try{ tickers=(await api('/api/search?q='+encodeURIComponent(q))).results||[]; }catch{} }
   else { try{ tickers=(await api('/api/search?q='+encodeURIComponent(q))).results||[]; }catch{} }
@@ -372,14 +384,19 @@ async function renderDashboard(){
       <div class="grid" style="align-content:start">
         <div class="panel">${ph('alerts','Alerts','',`<button class="sm" onclick="go('alerts')">Open</button>`)}
           <div>${STATE.alerts.slice(0,5).map(a=>`<div class="post chg" onclick='openTicker(${JSON.stringify(a.ticker)})'>${esc(a.message)}</div>`).join('')||'<div class="pad mutc">No active sell signals.</div>'}</div></div>
+        <div class="panel" id="dashMovers">${ph('moon','Overnight & gap movers')}<div class="pad mutc"><span class="loader"></span></div></div>
         <div class="panel" id="dashChanges">${ph('diff','Since last scan')}<div class="pad mutc"><span class="loader"></span></div></div>
         <div class="panel" id="dashRot">${ph('rotate','Sector rotation')}<div class="pad mutc"><span class="loader"></span></div></div>
         <div class="panel" id="dashEarn">${ph('earnings','Earnings this week')}<div class="pad mutc"><span class="loader"></span></div></div>
         <div class="panel" id="dashSmart">${ph('smart','Smart-money leaders')}<div class="pad mutc"><span class="loader"></span></div></div>
+        <div class="panel" id="dashClock">${ph('clock','Market clock')}<div class="pad mutc"><span class="loader"></span></div></div>
       </div>
     </div>
     ${disclaimer()}`;
   loadPulseInto('#pulseBox').then(()=>renderRotationPanel());
+  api('/api/movers').then(d=>{ STATE.moversData=d; renderMovers(d); })
+    .catch(e=>{ const b=$('#dashMovers'); if(b) b.innerHTML=ph('moon','Overnight & gap movers')+`<div class="pad mutc">Unavailable right now (${esc(e.message)}).</div>`; });
+  api('/api/session').then(renderClock).catch(()=>{ const b=$('#dashClock'); if(b) b.remove(); });
   api('/api/earnings?days=7').then(d=>{
     const rows=(d.mine.length?d.mine:d.earnings).slice(0,7);
     $('#dashEarn').innerHTML=`${ph('earnings','Earnings this week',d.mine.length?'yours & scored':'largest',`<button class="sm" onclick="go('earnings')">All</button>`)}
@@ -438,6 +455,67 @@ function srcLine(){
   return `<div class="srcline">${bits.join('<span class="mutc">·</span>')}</div>`;
 }
 const disclaimer=()=>`<div class="disclaimer"><b>Not financial advice.</b> StockFinder aggregates social chatter, news, filings and price data into signals to help you do your own research. Sentiment can be gamed by pump campaigns, congress trades are disclosed weeks late, and option flow can be hedging. Degen plays can and do go to zero. Verify everything and size responsibly.</div>`;
+
+// ---- market session, overnight & gap movers (v2.4) ----
+const SESS = {overnight:['Overnight','ext'], pre:['Pre-market','ext'], open:['Market open','open'], post:['After-hours','ext'], closed:['Closed','closed']};
+const MOVE_LBL = {pre:'pre', post:'post', overnight:'overnight', open:'gap'};
+const sessChip = (s, title='') => { const [l,c]=SESS[s]||[s||'—','closed'];
+  return `<span class="sesschip ${c}"${title?` title="${esc(title)}"`:''}><i></i>${esc(l)}</span>`; };
+const etTime = iso => { try{ return new Date(iso).toLocaleTimeString([], {hour:'numeric', minute:'2-digit', timeZone:'America/New_York'})+' ET'; }catch{ return ''; } };
+function setSessChip(ss){
+  const el=$('#sessChip'); if(!el || !ss || !ss.session) return;
+  const [l,c]=SESS[ss.session]||[ss.label||ss.session,'closed'];
+  el.className='sesschip '+c; el.innerHTML=`<i></i>${esc(l)}`; el.hidden=false; el.setAttribute('aria-label','Market session: '+l);
+  el.title=[ss.label && ss.label!==l ? ss.label : '', ss.note, ss.session!=='open' && ss.next_open ? 'Next open '+ss.next_open : '', ss.et_time]
+    .filter(Boolean).join(' · ') + ' — click to learn more';
+  el.onclick=()=>openTerm(ss.session==='overnight'?'overnight_session':'extended_hours');
+}
+function moverRow(r, thr){
+  const g=r.move_session==='open';
+  const main = g ? (r.gap_pct ?? r.move_pct) : r.move_pct;
+  const sub = g ? (r.move_pct!=null?`now ${pct1(r.move_pct)}`:'') : (r.gap_pct!=null && Math.abs(r.gap_pct)>=thr ? `gap ${pct1(r.gap_pct)}` : '');
+  const lbl = MOVE_LBL[r.move_session]||r.move_session||'';
+  const tip = [r.name, r.note, r.last_time&&!g?'last print '+etTime(r.last_time):''].filter(Boolean).join(' · ');
+  return `<div class="chg mover" onclick='openTicker(${JSON.stringify(r.ticker)})' title="${esc(tip)}">
+    <span class="fl">${r.flag?FLAG(`Moved ≥ ${thr}% — past the alert threshold`):''}</span><b class="tk">${esc(r.ticker)}</b><span class="bdg ${esc(r.group)}">${esc(r.group)}</span>
+    <span class="chip ${g?'':'amb'}">${esc(lbl)}</span><span class="spacer"></span>
+    <div class="msp">${(r.spark||[]).length>1?sparkline(r.spark,64,20,false):''}</div>
+    <div class="mv num"><b class="${cls(main)}">${pct(main)}</b>${sub?`<small class="mutc">${sub}</small>`:''}</div></div>`;
+}
+function renderMovers(d){
+  const box=$('#dashMovers'); if(!box || !d) return;
+  const rows=d.rows||[], thr=d.threshold_pct??4, all=!!STATE.moversAll;
+  const demo=/^Demo data\./.test(d.note||''), note=(d.note||'').replace(/^Demo data\.\s*/,'');
+  const more = rows.length>7 ? `<button class="sm ghost" onclick="STATE.moversAll=!STATE.moversAll;renderMovers(STATE.moversData)">${all?'Top 7':'All '+rows.length}</button>` : '';
+  box.innerHTML = ph('moon', T('extended_hours','Overnight & gap movers'), sessChip(d.session), more)
+    + (rows.length ? rows.slice(0, all?rows.length:7).map(r=>moverRow(r,thr)).join('')
+       : `<div class="pad mutc">No extended-hours moves on your holdings, watchlist or top signals yet.</div>`)
+    + `<div class="footnote">${demo?'<span class="amb">Demo data.</span> ':''}${esc(note)}${rows.some(r=>r.flag)?` ${FLAG()} = moved ≥ ${thr}%.`:''}</div>`;
+}
+function renderClock(ss){
+  const box=$('#dashClock'); if(!box || !ss) return;
+  const hol=(ss.holidays||[]).slice(0,4);
+  box.innerHTML = ph('clock', T('overnight_session','Market clock'), esc(ss.et_time||''))
+    + `<div class="chg" style="cursor:default">${sessChip(ss.session)}<span class="mutc">${esc(ss.note||ss.label||'')}</span></div>`
+    + (ss.session!=='open' && ss.next_open ? `<div class="chg" style="cursor:default"><span class="mutc">Next regular open</span><span class="spacer"></span><b class="num" style="font-weight:600">${esc(ss.next_open)}</b></div>` : '')
+    + (hol.length ? `<div class="subhead">Holidays & early closes</div>` + hol.map(h=>`<div class="chg" style="cursor:default"><span class="num" style="width:92px">${esc(fmtDay(h.date))}</span>
+        <span class="ell">${esc(h.name)}</span><span class="spacer"></span>${h.kind==='early'?'<span class="chip amb">early close</span>':'<span class="chip">closed</span>'}</div>`).join('') : '')
+    + '<div style="height:6px"></div>';
+}
+const moversMap = () => api('/api/movers').then(d=>{ STATE.moversData=d; return Object.fromEntries((d.rows||[]).map(r=>[r.ticker,r])); }).catch(()=>({}));
+// compact second line for tables that have no room for a column (Portfolio → Day)
+function extSub(r){
+  if(!r) return '';
+  const g=r.move_session==='open', v=g ? r.gap_pct : r.move_pct;
+  if(v==null || (g && Math.abs(v)<0.05)) return '';
+  return `<br><small><span class="mutc">${esc(MOVE_LBL[r.move_session]||r.move_session)}</span> <span class="${cls(v)}">${pct1(v)}</span>${r.flag?' '+FLAG():''}</small>`;
+}
+function extCell(r){
+  if(!r) return '<span class="mutc">—</span>';
+  const g=r.move_session==='open', v=g ? r.gap_pct : r.move_pct;
+  if(v==null) return '<span class="mutc">—</span>';
+  return `<span class="${cls(v)}">${pct1(v)}</span> <span class="mutc" style="font-size:11px">${esc(MOVE_LBL[r.move_session]||r.move_session)}</span>${r.flag?' '+FLAG():''}`;
+}
 
 // ---- sector rotation panel ----
 const ROT_LABEL={inflow:['Inflow','pos','▲'], outflow:['Outflow','neg','▼'], reversal_up:['Turning up','pos','↗'], reversal_down:['Rolling over','neg','↘']};
@@ -751,15 +829,15 @@ async function loadCrypto(){
 
 // ============================================================ portfolio ====
 async function refreshPortfolio(){ try{ STATE.portfolio = await api('/api/portfolio'); STATE.held=new Set((STATE.portfolio.holdings||[]).map(h=>h.ticker)); }catch{} }
-async function loadPortfolio(){ await refreshPortfolio(); renderPortfolio(); }
+async function loadPortfolio(){ await Promise.all([refreshPortfolio(), moversMap().then(m=>{ STATE.mvMap=m; })]); renderPortfolio(); }
 function renderPortfolio(){
   const p=STATE.portfolio||{holdings:[],totals:{}}, t=p.totals||{};
   const sig=Object.fromEntries([...STATE.recs,...STATE.degen].map(r=>[r.ticker,r]));
   const rows = p.holdings.length ? p.holdings.map(h=>{ const s=sig[h.ticker]; return `<tr>
       <td>${tkLink(h.ticker)}</td><td class="num">${h.shares}</td><td class="num">${money(h.cost_basis)}</td><td class="num">${money(h.price)}</td>
       <td class="num">${money(h.market_value)}</td><td class="num ${cls(h.unrealized)}">${money(h.unrealized)}<br><small>${pct(h.unrealized_pct)}</small></td>
-      <td class="num ${cls(h.day_change_pct)}">${pct(h.day_change_pct)}</td><td class="num">${h.weight_pct}%</td>
-      <td>${s?`<span class="rating ${ratingClass(s.rating)}">${esc(s.rating)} ${s.score}</span>`:'<span class="mutc">—</span>'}</td>
+      <td class="num"><span class="${cls(h.day_change_pct)}">${pct(h.day_change_pct)}</span>${extSub((STATE.mvMap||{})[h.ticker])}</td><td class="num">${h.weight_pct}%</td>
+      <td>${s&&s.rating?`<span class="rating ${ratingClass(s.rating)}">${esc(s.rating)} ${s.score??''}</span>`:'<span class="mutc">—</span>'}</td>
       <td><button class="sm" onclick='editRules(${h.id},${JSON.stringify(h.ticker)},${h.take_profit_pct??'null'},${h.stop_loss_pct??'null'},${h.trailing_stop_pct??'null'})'>Rules</button>
           <button class="sm danger" onclick="delHolding(${h.id})">✕</button></td></tr>`; }).join('')
     : `<tr><td colspan="10" class="empty">No holdings yet. Add one below, import a CSV, or sync from Alpaca.</td></tr>`;
@@ -776,7 +854,7 @@ function renderPortfolio(){
         <label class="f">Bought<input id="hD" type="date" style="width:140px"></label>
         <button class="primary" type="submit">${ic('plus',13)} Add</button><span class="spacer"></span>
         <input id="hCSV" type="file" accept=".csv" hidden onchange="importCSV()"><button type="button" onclick="$('#hCSV').click()">${ic('upload',13)} Import CSV</button></form>
-      <div style="overflow-x:auto"><table><thead><tr><th>Ticker</th><th>Shares</th><th>Cost</th><th>Price</th><th>Value</th><th>Unrealized</th><th>Day</th><th>Weight</th><th>Signal</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+      <div style="overflow-x:auto"><table><thead><tr><th>Ticker</th><th>Shares</th><th>Cost</th><th>Price</th><th>Value</th><th>Unrealized</th><th>Day · ext.${Q('extended_hours')}</th><th>Weight</th><th>Signal</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
       <div class="pad mutc" style="font-size:11.5px">CSV columns: ticker/symbol, shares/qty, cost_basis/avg_cost/price, date. Optional per-holding sell rules: take_profit_pct, stop_loss_pct, trailing_stop_pct.</div></div>`;
 }
 async function addHolding(e){ e.preventDefault();
@@ -798,20 +876,259 @@ async function saveRules(id){
   toast('Rules saved'); closeDrawer(); await loadPortfolio();
 }
 
+// ================================================================ paper ====
+// Fake-money account: KPIs, equity vs SPY, positions, trade log, quick trade,
+// auto-trader rules. Every trade goes through POST /api/paper/trade.
+const fmtSh = n => n==null ? '—' : Number(n).toLocaleString(undefined,{maximumFractionDigits:4});
+const paperDefaultUsd = () => STATE.paper?.auto?.position_usd || 500;
+async function loadPaper(){
+  if(!SWR.m.has('/api/paper')) loading('opening the paper account…');
+  try{ const d=await api('/api/paper'); STATE.paper=d; if(STATE.view==='paper') renderPaper(d); }
+  catch(e){ if(STATE.view==='paper') V().innerHTML=`<div class="panel"><div class="note">Couldn't load paper trading: ${esc(e.message)}</div></div>`; }
+}
+function renderPaper(d){
+  const a=d.account||{}, pos=d.positions||[], trades=d.trades||[], au=d.auto||{};
+  STATE.ctx=pos.map(p=>p.ticker);
+  const invested=pos.reduce((t,p)=>t+(p.value||0),0);
+  const dd=a.max_drawdown_pct;
+  const keep={t:$('#ptT')?.value||'', a:$('#ptA')?.value, r:$('#ptR')?.value||''};
+  const posRows = pos.length ? pos.map(p=>`<tr>
+      <td>${tkLink(p.ticker)}<span class="bdg ${p.source==='auto'?'auto':'manual'}" title="${p.source==='auto'?'Opened by the auto-trader':'Opened by hand'}">${esc(p.source)}</span>
+        ${p.reason?`<span class="rsn">${esc(p.reason)}</span>`:''}</td>
+      <td class="num">${fmtSh(p.shares)}</td>
+      <td class="num">${money(p.price)}<br><small class="mutc">avg ${money(p.avg_cost)}</small></td>
+      <td class="num">${money(p.value)}</td>
+      <td class="num ${cls(p.pnl)}">${money(p.pnl)}<br><small>${pct(p.pnl_pct)}</small></td>
+      <td class="num mutc" title="opened ${esc(new Date(p.opened_at).toLocaleString())}">${p.days_held!=null?Number(p.days_held).toFixed(p.days_held<10?1:0)+'d':'—'}</td>
+      <td><button class="sm" onclick='paperSellAsk(${JSON.stringify(p.ticker)})'>Sell</button></td></tr>`).join('')
+    : `<tr><td colspan="7" class="empty">No open positions. Buy something with Quick trade, or switch on the auto-trader.</td></tr>`;
+  const tradeRows = trades.length ? trades.map(t=>`<tr>
+      <td class="mutc" title="${esc(new Date(t.ts).toLocaleString())}">${ago(t.ts)}</td>
+      <td class="${t.side==='buy'?'pos':'neg'}"><b>${esc((t.side||'').toUpperCase())}</b></td>
+      <td>${tkLink(t.ticker)}<span class="bdg ${t.source==='auto'?'auto':'manual'}">${esc(t.source)}</span></td>
+      <td class="num">${fmtSh(t.shares)} <span class="mutc">@ ${money(t.price)}</span></td>
+      <td class="num">${money(t.value)}</td>
+      <td class="num ${cls(t.pnl)}">${t.pnl==null?'<span class="mutc">·</span>':money(t.pnl)}</td>
+      <td class="wrap mutc" style="font-size:12px">${esc(t.reason||'')}</td></tr>`).join('')
+    : `<tr><td colspan="7" class="empty">No trades yet.</td></tr>`;
+  const num=(k,step='any',w=90)=>`<input type="number" step="${step}" data-a="${k}" value="${au[k]??''}" style="width:${w}px">`;
+  const chkA=k=>`<input type="checkbox" data-a="${k}" ${au[k]?'checked':''}>`;
+  const row=(h,sub,ctl,full)=>`<div class="setrow${full?' full':''}"><div class="h">${h}${sub?`<small>${sub}</small>`:''}</div><div>${ctl}</div></div>`;
+  const rat=new Set(au.ratings||[]);
+  V().innerHTML = `
+    <div class="stats six">
+      ${stat(`Equity${Q('paper_trading')}`, money(a.equity), '', `started with ${money(a.starting_cash)}`)}
+      ${stat('P&L', money(a.pnl), cls(a.pnl), `${pct(a.pnl_pct)} · realized ${money(a.realized)}`)}
+      ${stat(`vs S&P${Q('benchmark')}`, a.vs_spy_pct==null?'—':sgn(a.vs_spy_pct,1)+' pts', cls(a.vs_spy_pct), a.spy_pct==null?'S&P n/a yet':`S&P ${pct1(a.spy_pct)} same period`)}
+      ${stat(`Win rate${Q('win_rate')}`, a.win_rate==null?'—':Number(a.win_rate).toFixed(0)+'%', a.win_rate==null?'':a.win_rate>=50?'pos':'neg', `${a.trades_closed||0} closed trade${a.trades_closed===1?'':'s'}`)}
+      ${stat(`Max drawdown${Q('max_drawdown')}`, dd?'−'+Number(dd).toFixed(1)+'%':'0%', dd>=10?'neg':dd?'amb':'', 'worst peak-to-trough')}
+      ${stat('Cash', money(a.cash), '', `${a.equity?Math.round(a.cash/a.equity*100):0}% of equity · ${pos.length} open`)}
+    </div>
+    <div class="grid g-dash">
+      <div class="grid" style="align-content:start">
+        <div class="panel">${ph('perf','Equity curve', `paper account vs the same ${money(a.starting_cash)} in the S&P 500 ${Q('benchmark')}`)}
+          <div class="pad">${equityChart(d.equity_curve||[], a.starting_cash)}</div></div>
+        <div class="panel">${ph('portfolio','Open positions', pos.length?`${pos.length} · ${money(invested)} invested`:'')}
+          <div style="overflow-x:auto"><table><thead><tr><th>Ticker</th><th>Shares</th><th>Price</th><th>Value</th><th>P&L</th><th>Held</th><th></th></tr></thead><tbody>${posRows}</tbody></table></div></div>
+        <div class="panel">${ph('signals','Trade log', trades.length?`newest first · ${trades.length} trade${trades.length===1?'':'s'}`:'')}
+          <div class="scroll" style="max-height:440px"><table><thead><tr><th>When</th><th>Side</th><th>Ticker</th><th>Fill</th><th>Value</th><th>P&L</th><th>Reason</th></tr></thead><tbody>${tradeRows}</tbody></table></div></div>
+      </div>
+      <div class="grid" style="align-content:start">
+        <div class="panel">${ph('zap','Quick trade', sessChip(d.session))}
+          <form class="pad" onsubmit="return paperQuick(event,'buy')" autocomplete="off">
+            <div class="qt2"><label class="f">Ticker<input id="ptT" placeholder="NVDA" required spellcheck="false" value="${esc(keep.t)}"></label>
+              <label class="f">Amount ($)<input id="ptA" type="number" step="any" min="1" value="${esc(keep.a ?? au.position_usd ?? 500)}"></label></div>
+            <label class="f" style="margin-top:8px"><span>Reason · optional, shows in the log</span><input id="ptR" maxlength="200" placeholder="why this trade?" value="${esc(keep.r)}"></label>
+            <div style="display:flex;gap:8px;margin-top:10px;align-items:center;flex-wrap:wrap"><button class="primary" type="submit">${ic('plus',13)} Buy</button>
+              <button type="button" onclick="paperQuick(null,'sell')">Sell all</button><span class="spacer"></span><span class="mutc" style="font-size:11.5px">${money(a.cash)} cash</span></div>
+          </form>
+          <div class="footnote" style="border-top:none;padding-top:0">Fills instantly at the last price${d.session&&d.session!=='open'?' (market '+esc((SESS[d.session]||[d.session])[0].toLowerCase())+' — that\'s the last print)':''}, minus a small simulated ${T('slippage','slippage')}${a.slippage_bps?' ('+(a.slippage_bps/100).toFixed(2)+'%)':''}. No commissions; real fills in thin markets can be worse.</div></div>
+        <div class="panel pset" id="autoBox">${ph('sparkles','Auto-trader', au.enabled?'<span class="chip pos">on</span>':'<span class="chip">off</span>')}
+          <div class="pad mutc" style="font-size:12px;padding-bottom:8px">After each scan it buys new signals that match these rules, then exits on take-profit, stop-loss, the time limit or a downgrade. Only positions it opened are touched.</div>
+          ${row('Enabled','Trades automatically after scans',chkA('enabled'))}
+          ${row(`Buy ratings${Q('rating')}`,'',`<label class="chk"><input type="checkbox" data-r="Strong Buy" ${rat.has('Strong Buy')?'checked':''}> Strong Buy</label><label class="chk"><input type="checkbox" data-r="Buy" ${rat.has('Buy')?'checked':''}> Buy</label>`)}
+          ${row(`Min score${Q('signal_score')}`,'',num('min_score',1,80))}
+          ${row(`$ per position${Q('position_size')}`,'',num('position_usd','any',100))}
+          ${row('Max positions','',num('max_positions',1,80))}
+          ${row('Exits','Percent from cost · time limit in days',`<span class="inl wrapok"><label class="f">Take profit %${num('take_profit_pct','any',72)}</label><label class="f">Stop loss %${num('stop_loss_pct','any',72)}</label><label class="f">Max days${num('max_hold_days',1,72)}</label></span>`, true)}
+          ${row('Exit on downgrade','Sell when the rating drops below your list',chkA('exit_on_downgrade'))}
+          ${row(`Regular hours only${Q('extended_hours')}`,'Skip thin pre/post/overnight prices',chkA('regular_hours_only'))}
+          ${row(`Allow degen plays${Q('degen')}`,'Off = never auto-buy flagged gambles',chkA('allow_degen'))}
+          <div class="pad" style="display:flex;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line)"><button class="sm" id="autoSave" onclick="paperSaveAuto()">${ic('check',12)} Save rules</button>
+            <button class="sm" id="autoRun" onclick="paperRunAuto()">${ic('play',12)} Run auto-trader now</button></div></div>
+        <div class="panel">${ph('rotate','Account')}
+          <div class="pad" style="font-size:12.5px;line-height:1.7">Started <b>${a.started_at?esc(new Date(a.started_at).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})):'—'}</b> with <b>${money(a.starting_cash)}</b>.<br>
+            Realized <b class="${cls(a.realized)}">${money(a.realized)}</b> · unrealized <b class="${cls(a.unrealized)}">${money(a.unrealized)}</b></div>
+          <div class="pad" style="padding-top:0;display:flex;align-items:center;gap:8px"><button class="sm danger" onclick="paperResetAsk()">${ic('rotate',12)} Reset account…</button>
+            <a href="#" class="mutc" style="font-size:11.5px" onclick="go('learn','paper_trading');return false">How to use this</a></div></div>
+      </div>
+    </div>
+    <div class="disclaimer"><b>Paper money only.</b> Nothing here places real orders. Paper fills only model a small fixed slippage — not wide spreads in thin markets, and not nerves — so expect real trading to do somewhat worse.</div>`;
+  $$('#autoBox [data-a], #autoBox [data-r]').forEach(el=>el.addEventListener('change', ()=>$('#autoSave').classList.add('primary')));
+  $('#ptT').addEventListener('input', e=>{ const v=e.target.value.toUpperCase().replace(/[^A-Z.$]/g,''); if(v!==e.target.value) e.target.value=v; });
+  bindEqChart();
+}
+function equityChart(pts, start){
+  pts=(pts||[]).filter(p=>p && p.equity!=null && !isNaN(Date.parse(p.ts)));
+  if(pts.length<2) return '<div class="mutc" style="padding:20px 0;text-align:center">The curve fills in as the account is marked to market — check back after the next scan.</div>';
+  const W=600, H=180, eq=pts.map(p=>p.equity), sp=pts.map(p=>p.spy).filter(v=>v!=null);
+  let lo=Math.min(...eq,...sp,start??eq[0]), hi=Math.max(...eq,...sp,start??eq[0]);
+  const pad=(hi-lo)*0.12||Math.max(1,hi*0.01); lo-=pad; hi+=pad;
+  const t0=Date.parse(pts[0].ts), t1=Date.parse(pts[pts.length-1].ts), span=(t1-t0)||1;
+  const X=p=>(Date.parse(p.ts)-t0)/span*W, Y=v=>H-(v-lo)/(hi-lo)*H;
+  const line=k=>pts.filter(p=>p[k]!=null).map((p,i)=>(i?'L':'M')+X(p).toFixed(1)+' '+Y(p[k]).toFixed(1)).join(' ');
+  const de=line('equity'), ds=sp.length>1?line('spy'):'';
+  const grid=[0.25,0.5,0.75].map(f=>`<line x1="0" x2="${W}" y1="${(H*f).toFixed(1)}" y2="${(H*f).toFixed(1)}" stroke="var(--line)" stroke-width="1" vector-effect="non-scaling-stroke"/>`).join('');
+  const base=start!=null?`<line x1="0" x2="${W}" y1="${Y(start).toFixed(1)}" y2="${Y(start).toFixed(1)}" stroke="var(--dim)" stroke-width="1" stroke-dasharray="2 4" vector-effect="non-scaling-stroke"/>`:'';
+  const labs=[0.08,0.5,0.92].map(f=>`<span style="top:${f*100}%">${usd(hi-(hi-lo)*f)}</span>`).join('');
+  const last=pts[pts.length-1], e1=last.equity, s1=[...pts].reverse().find(p=>p.spy!=null)?.spy;
+  const rel=v=>start?pct1((v/start-1)*100):'';
+  const fmtD=ts=>new Date(ts).toLocaleDateString(undefined,{month:'short',day:'numeric'});
+  STATE.eqPts={pts, t0, span, W, Y, H};
+  return `<div class="eqleg"><span><i style="background:var(--accent)"></i>Paper equity <b class="num">${money(e1)}</b> <span class="${cls(e1-start)}">${rel(e1)}</span></span>
+      ${s1!=null?`<span><i class="dash"></i>S&P 500 (SPY) <b class="num">${money(s1)}</b> <span class="${cls(s1-start)}">${rel(s1)}</span></span>`:''}
+      ${start!=null?`<span><i class="dot2"></i>Starting cash</span>`:''}</div>
+    <div class="eqwrap"><div class="eqplot" id="eqWrap"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" width="100%" height="100%" style="display:block;overflow:visible">
+      <defs><linearGradient id="eqg" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="var(--accent)" stop-opacity=".22"/><stop offset="100%" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>
+      ${grid}${base}<path d="${de} L ${W} ${H} L 0 ${H} Z" fill="url(#eqg)"/>
+      ${ds?`<path d="${ds}" fill="none" stroke="#8b97a7" stroke-width="1.5" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"/>`:''}
+      <path d="${de}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>
+      <div class="eqx" hidden></div><div class="eqtip" hidden></div></div><div class="eqlabs">${labs}</div></div>
+    <div class="eqdates mutc"><span>${fmtD(pts[0].ts)}</span><span>${fmtD(pts[Math.floor(pts.length/2)].ts)}</span><span>${fmtD(last.ts)}</span></div>`;
+}
+function bindEqChart(){
+  const w=$('#eqWrap'), c=STATE.eqPts; if(!w || !c) return;
+  const x=$('.eqx',w), tip=$('.eqtip',w);
+  w.onmousemove=e=>{ const r=w.getBoundingClientRect(), f=Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)), t=c.t0+f*c.span;
+    let best=c.pts[0]; for(const p of c.pts) if(Math.abs(Date.parse(p.ts)-t)<Math.abs(Date.parse(best.ts)-t)) best=p;
+    const px=(Date.parse(best.ts)-c.t0)/c.span*r.width;
+    x.hidden=tip.hidden=false; x.style.left=px+'px';
+    tip.innerHTML=`<div class="mutc">${esc(new Date(best.ts).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}</div>
+      <div><i style="background:var(--accent)"></i>Paper <b class="num">${money(best.equity)}</b></div>${best.spy!=null?`<div><i style="background:#8b97a7"></i>SPY <b class="num">${money(best.spy)}</b></div>`:''}`;
+    const tw=tip.offsetWidth; tip.style.left=Math.min(r.width-tw, Math.max(0, px+(px>r.width/2?-tw-10:10)))+'px'; };
+  w.onmouseleave=()=>{ x.hidden=tip.hidden=true; };
+}
+async function paperTrade(body){
+  const r=await post('/api/paper/trade', body); const t=r.trade||{};
+  toast(`Paper ${t.side==='sell'?'sold':'bought'} ${fmtSh(t.shares)} ${t.ticker||body.ticker} @ ${money(t.price)}`+(r.note?` · ${r.note}`:''), r.note?5500:3200);
+  STATE.paper=null; return r;
+}
+async function paperQuick(e, side){
+  e && e.preventDefault();
+  const tk=($('#ptT').value||'').trim().toUpperCase().replace('$','');
+  if(!tk){ toast('Type a ticker first'); $('#ptT').focus(); return false; }
+  const body={ticker:tk, side, reason:($('#ptR').value||'').trim()||undefined};
+  if(side==='buy'){ const amt=parseFloat($('#ptA').value); if(!(amt>0)){ toast('Enter a dollar amount above $0'); $('#ptA').focus(); return false; } body.dollars=amt; }
+  try{ await paperTrade(body); $('#ptT').value=''; $('#ptR').value=''; document.activeElement?.blur(); await loadPaper(); }
+  catch(err){ toast('Paper trade failed: '+err.message, 5000); }
+  return false;
+}
+async function paperBuyCmd(tk){
+  try{ await paperTrade({ticker:tk, side:'buy', dollars:paperDefaultUsd(), reason:'Command palette'}); if(STATE.view==='paper') loadPaper(); }
+  catch(err){ toast('Paper buy failed: '+err.message, 5000); }
+}
+function paperBuyBox(tk){
+  const box=$('#pbBox'); if(!box) return;
+  if(box.innerHTML){ box.innerHTML=''; return; }
+  const draw=()=>{ const cash=STATE.paper?.account?.cash;
+    box.innerHTML=`<form class="extbox" style="margin-top:10px" onsubmit='return paperBuyGo(event,${JSON.stringify(tk)})'>${ic('flask',14)}<span>Paper buy <b>${esc(tk)}</b></span>
+      <span class="mutc">$</span><input id="pbAmt" type="number" step="any" min="1" value="${paperDefaultUsd()}" style="width:96px;padding:4px 8px">
+      <button class="sm primary" type="submit">Buy</button><button class="sm ghost" type="button" onclick="$('#pbBox').innerHTML=''">Cancel</button>
+      <span class="spacer"></span><span class="mutc" style="font-size:11.5px">${cash!=null?money(cash)+' paper cash':'fake money'}</span></form>`;
+    const i=$('#pbAmt'); i.focus(); i.select(); i.oninput=()=>{ i.dataset.touched='1'; }; };
+  draw();
+  if(!STATE.paper) api('/api/paper').then(d=>{ STATE.paper=d; if($('#pbAmt') && !$('#pbAmt').dataset.touched) draw(); }).catch(()=>{});
+}
+async function paperBuyGo(e, tk){
+  e.preventDefault();
+  const amt=parseFloat($('#pbAmt').value); if(!(amt>0)){ toast('Enter a dollar amount above $0'); return false; }
+  try{ await paperTrade({ticker:tk, side:'buy', dollars:amt, reason:'Ticker drawer'}); $('#pbBox').innerHTML='';
+    api('/api/paper').then(d=>{ STATE.paper=d; }).catch(()=>{}); if(STATE.view==='paper') loadPaper(); }
+  catch(err){ toast('Paper buy failed: '+err.message, 5000); }
+  return false;
+}
+function paperSellAsk(tk){
+  const p=(STATE.paper?.positions||[]).find(x=>x.ticker===tk); if(!p) return;
+  openModal(ph('portfolio',`Sell ${esc(tk)}`,'paper position','<button class="sm" onclick="closeModal()">✕</button>')+`
+    <form class="pad" onsubmit='return paperSellGo(event,${JSON.stringify(tk)})'>
+      <div style="font-size:12.5px">You hold <b>${fmtSh(p.shares)}</b> shares worth <b>${money(p.value)}</b> at ${money(p.price)} ·
+        <span class="${cls(p.pnl)}">${money(p.pnl)} (${pct(p.pnl_pct)})</span></div>
+      <div class="segs" style="margin-top:12px" id="slSegs">${[[0.25,'25%'],[0.5,'50%'],[0.75,'75%'],[1,'All']].map(([f,l])=>`<button type="button" class="seg ${f===1?'on':''}" data-f="${f}">${l}</button>`).join('')}</div>
+      <div style="display:flex;gap:10px;margin-top:10px;align-items:end;flex-wrap:wrap">
+        <label class="f">Shares to sell<input id="slSh" type="number" step="any" min="0" max="${p.shares}" value="${p.shares}" style="width:140px"></label>
+        <span class="mutc num" id="slVal" style="padding-bottom:8px">≈ ${money(p.value)}</span></div>
+      <label class="f" style="margin-top:10px"><span>Reason · optional</span><input id="slR" maxlength="200" placeholder="why sell?"></label>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button type="button" class="ghost" onclick="closeModal()">Cancel</button>
+        <button type="submit" class="primary" id="slGo">Sell all</button></div></form>`);
+  const sh=$('#slSh'), upd=()=>{ const n=Math.min(p.shares, Math.max(0, parseFloat(sh.value)||0)), all=n>=p.shares*0.9999;
+    $('#slVal').textContent='≈ '+money(n*p.price); $('#slGo').textContent=all?'Sell all':`Sell ${fmtSh(n)} sh`;
+    $$('#slSegs .seg').forEach(b=>b.classList.toggle('on', Math.abs(+b.dataset.f*p.shares-n)<1e-6)); };
+  $$('#slSegs .seg').forEach(b=>b.onclick=()=>{ sh.value=+(p.shares*+b.dataset.f).toFixed(4); upd(); });
+  sh.oninput=upd; sh.focus(); sh.select();
+}
+async function paperSellGo(e, tk){
+  e.preventDefault();
+  const p=(STATE.paper?.positions||[]).find(x=>x.ticker===tk), n=parseFloat($('#slSh').value);
+  if(!(n>0)){ toast('Enter how many shares to sell'); return false; }
+  const body={ticker:tk, side:'sell', reason:($('#slR').value||'').trim()||undefined};
+  if(!p || n<p.shares*0.9999) body.shares=n;          // omit = sell all (no rounding dust left behind)
+  try{ await paperTrade(body); closeModal(); await loadPaper(); }catch(err){ toast('Sell failed: '+err.message, 5000); }
+  return false;
+}
+async function paperSaveAuto(){
+  const body={ratings:$$('#autoBox [data-r]').filter(x=>x.checked).map(x=>x.dataset.r)};
+  if(!body.ratings.length){ toast('Pick at least one rating for the auto-trader to buy'); return; }
+  for(const el of $$('#autoBox [data-a]')){ const k=el.dataset.a;
+    if(el.type==='checkbox') body[k]=el.checked;
+    else { if(el.value===''){ toast('Fill in every number first'); el.focus(); return; } body[k]=Number(el.value); } }
+  try{ const r=await post('/api/paper/auto', body); if(STATE.paper) STATE.paper.auto=r.auto;
+    toast('Auto-trader rules saved'+(r.auto?.enabled?' — it runs after each scan':'')); await loadPaper(); }
+  catch(err){ toast('Couldn\'t save: '+err.message, 5000); }
+}
+async function paperRunAuto(){
+  const b=$('#autoRun'); if(b){ b.disabled=true; b.innerHTML='<span class="loader sm"></span> Running…'; }
+  try{ const r=await post('/api/paper/run-auto'); const acts=r.actions||[];
+    toast(acts.length ? `Auto-trader: ${acts.length} trade${acts.length===1?'':'s'} — `+acts.slice(0,4).map(x=>`${(x.side||'').toUpperCase()} ${x.ticker}`).join(', ')+(acts.length>4?'…':'')
+      : 'Auto-trader ran — nothing matched the rules right now', 5000);
+    await loadPaper(); }
+  catch(err){ toast('Auto-trader: '+err.message, 5000); if(b){ b.disabled=false; b.innerHTML=`${ic('play',12)} Run auto-trader now`; } }
+}
+function paperResetAsk(){
+  const a=STATE.paper?.account||{};
+  openModal(ph('rotate','Reset paper account','','<button class="sm" onclick="closeModal()">✕</button>')+`
+    <form class="pad" onsubmit="return paperResetGo(event)">
+      <div style="font-size:12.5px;line-height:1.55">This closes every paper position and wipes the trade log and equity curve, then starts a fresh account.
+        Your real portfolio, watchlist and auto-trader rules aren't touched.</div>
+      <label class="f" style="margin-top:12px">Starting cash ($)<input id="rsCash" type="number" step="any" min="1" value="${a.starting_cash||10000}" style="width:160px"></label>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px"><button type="button" class="ghost" onclick="closeModal()">Cancel</button>
+        <button type="submit" class="dangerfill">${ic('rotate',13)} Reset account</button></div></form>`);
+  $('#rsCash').focus();
+}
+async function paperResetGo(e){
+  e.preventDefault();
+  const c=parseFloat($('#rsCash').value); if(!(c>0)){ toast('Starting cash must be above $0'); return false; }
+  try{ await post('/api/paper/reset',{starting_cash:c}); closeModal(); toast(`Paper account reset with ${money(c)}`); STATE.paper=null; await loadPaper(); }
+  catch(err){ toast('Reset failed: '+err.message, 5000); }
+  return false;
+}
+// generic modal (same look as the shortcuts dialog) — never window.confirm/alert
+function openModal(html){ $('#sfModalBody').innerHTML=html; $('#sfModal').classList.add('open'); }
+function closeModal(){ $('#sfModal')?.classList.remove('open'); }
+
 // ============================================================ watchlist ====
 async function loadWatch(){
   loading();
-  const d=await api('/api/watchlist'), list=d.watchlist||[]; STATE.watchN=list.length; STATE.watched=new Set(list.map(w=>w.ticker)); updateCounts();
+  const [d, mv]=await Promise.all([api('/api/watchlist'), moversMap()]), list=d.watchlist||[]; STATE.watchN=list.length; STATE.watched=new Set(list.map(w=>w.ticker)); updateCounts();
   V().innerHTML=`<div class="panel">
     <form class="toolbar" onsubmit="return addWatch(event)" style="align-items:end">
       <label class="f">Ticker<input id="wT" placeholder="NVDA" required style="width:90px"></label>
       <label class="f">Target price<input id="wP" type="number" step="any" placeholder="optional" style="width:110px"></label>
       <label class="f">Note<input id="wN" placeholder="optional" style="width:240px"></label><button class="primary" type="submit">${ic('plus',13)} Add</button></form>
-    <div style="overflow-x:auto"><table><thead><tr><th>Ticker</th><th>Price</th><th>Day</th><th>30d</th><th>Target</th><th>To target</th><th>Signal</th><th>Note</th><th></th></tr></thead><tbody>
-    ${list.map(w=>`<tr><td>${tkLink(w.ticker)}</td><td class="num">${money(w.price)}</td><td class="num ${cls(w.day_change_pct)}">${pct(w.day_change_pct)}</td>
+    <div style="overflow-x:auto"><table><thead><tr><th>Ticker</th><th>Price</th><th>Day</th><th>Ext. hrs${Q('extended_hours')}</th><th>30d</th><th>Target</th><th>To target</th><th>Signal</th><th>Note</th><th></th></tr></thead><tbody>
+    ${list.map(w=>`<tr><td>${tkLink(w.ticker)}</td><td class="num">${money(w.price)}</td><td class="num ${cls(w.day_change_pct)}">${pct(w.day_change_pct)}</td><td class="num">${extCell(mv[w.ticker])}</td>
       <td>${miniSpark(w.spark)}</td><td class="num">${w.target_price?money(w.target_price):'—'}</td><td class="num ${w.to_target_pct!=null&&Math.abs(w.to_target_pct)<=3?'amb':cls(w.to_target_pct)}">${pct1(w.to_target_pct)}</td>
       <td>${w.rating?`<span class="rating ${ratingClass(w.rating)}">${esc(w.rating)} ${w.score}</span>`:'<span class="mutc">—</span>'}</td><td>${esc(w.note||'')}</td>
-      <td><button class="sm danger" onclick='delWatch(${JSON.stringify(w.ticker)})'>✕</button></td></tr>`).join('')||'<tr><td colspan="9" class="empty">Nothing on your watchlist yet.</td></tr>'}
+      <td><button class="sm danger" onclick='delWatch(${JSON.stringify(w.ticker)})'>✕</button></td></tr>`).join('')||'<tr><td colspan="10" class="empty">Nothing on your watchlist yet.</td></tr>'}
     </tbody></table></div></div>`;
 }
 async function addWatch(e){ e.preventDefault(); await post('/api/watchlist/add',{ticker:$('#wT').value,target_price:$('#wP').value,note:$('#wN').value}); toast('Added'); await loadWatch(); return false; }
@@ -822,11 +1139,11 @@ async function delWatch(tk){ await api('/api/watchlist/'+encodeURIComponent(tk),
 async function refreshAlerts(){ try{ STATE.alerts=(await api('/api/alerts')).alerts||[]; updateCounts(); }catch{} }
 async function loadAlerts(){
   await refreshAlerts();
-  const icon={take_profit:['target','pos'],stop_loss:['shield','neg'],trailing_stop:['trend','amb'],sentiment_reversal:['buzz','amb'],target_hit:['target','pos']};
-  const label={take_profit:'Take profit',stop_loss:'Stop loss',trailing_stop:'Trailing stop',sentiment_reversal:'Sentiment flip',target_hit:'Target hit'};
-  V().innerHTML=`<div class="panel"><div class="panel-h"><h2>${ic('alerts',15)}Active alerts</h2><span class="sub">sell rules on holdings + watchlist targets · also pushed to desktop / Discord / ntfy</span>
+  const icon={take_profit:['target','pos'],stop_loss:['shield','neg'],trailing_stop:['trend','amb'],sentiment_reversal:['buzz','amb'],target_hit:['target','pos'],gap:['gap','amb'],ext_move:['moon','amb']};
+  const label={take_profit:'Take profit',stop_loss:'Stop loss',trailing_stop:'Trailing stop',sentiment_reversal:'Sentiment flip',target_hit:'Target hit',gap:'Gap at open',ext_move:'Extended-hours move'};
+  V().innerHTML=`<div class="panel"><div class="panel-h"><h2>${ic('alerts',15)}Active alerts</h2><span class="sub">sell rules, watchlist targets, ${T('gap','gaps')} & ${T('extended_hours','extended-hours moves')} · also pushed to desktop / Discord / ntfy</span>
     ${STATE.alerts.length>1?'<span class="spacer"></span><button class="sm" onclick="ackAll()">Dismiss all</button>':''}</div>
-    <table><tbody>${STATE.alerts.map(a=>`<tr><td class="${(icon[a.kind]||[])[1]||''}">${ic((icon[a.kind]||['alerts'])[0],15)}</td><td>${tkLink(a.ticker)}</td><td><span class="chip">${label[a.kind]||esc(a.kind)}</span></td><td class="wrap">${esc(a.message)}</td>
+    <table><tbody>${STATE.alerts.map(a=>`<tr><td class="${(icon[a.kind]||[])[1]||''}">${ic((icon[a.kind]||['alerts'])[0],15)}</td><td>${tkLink(a.ticker)}</td><td><span class="chip">${label[a.kind]?(a.kind==='gap'?T('gap',label[a.kind]):a.kind==='ext_move'?T('extended_hours',label[a.kind]):label[a.kind]):esc(a.kind)}</span></td><td class="wrap">${esc(a.message)}</td>
       <td class="mutc">${esc(new Date(a.created_at).toLocaleString())}</td><td><button class="sm" onclick="ackAlert(${a.id})">Dismiss</button></td></tr>`).join('')
       ||'<tr><td class="empty">No active alerts. Sell signals appear here after scans.</td></tr>'}</tbody></table></div>`;
 }
@@ -935,6 +1252,7 @@ async function openTicker(tk){
         <span class="${cls(q.day_change_pct??s.day_change_pct)}">${pct(q.day_change_pct??s.day_change_pct)} today</span>
         ${s.rating?`<span class="rating ${ratingClass(s.rating)}">${esc(s.rating)}</span> <b>${s.score}</b><span class="mutc">signal</span>`:'<span class="mutc">not in the last scan</span>'}
         ${s.is_degen?`<span class="risk risk-${esc(s.risk_tier)}">${esc(s.risk_tier)} RISK</span>`:''}</div>
+      <div id="extBox"></div>
       <div style="margin:10px 0 4px">${sparkline(series)}</div>
       <div class="mgrid" style="margin-top:10px">
         ${mb('1 week',pct1(q.chg_5d),cls(q.chg_5d))}${mb('1 month',pct1(q.chg_1mo),cls(q.chg_1mo))}${mb('3 months',pct1(q.chg_3mo),cls(q.chg_3mo))}${mb(T('rel_volume','Rel volume'),q.rel_volume?q.rel_volume+'x':'—')}
@@ -947,10 +1265,12 @@ async function openTicker(tk){
       <div style="display:flex;gap:6px;margin-top:12px;flex-wrap:wrap">
         <button class="sm" onclick='addWatchQuick(${JSON.stringify(tk)})'>${ic('watch',13)} Watchlist</button>
         <button class="sm" onclick='quickHold(${JSON.stringify(tk)},${price??0})'>${ic('plus',13)} Holding</button>
+        <button class="sm" onclick='paperBuyBox(${JSON.stringify(tk)})'>${ic('flask',13)} Paper buy</button>
         <button class="sm primary" onclick='aiBrief(${JSON.stringify(tk)})'>${ic('sparkles',13)} Explain this</button>
         <a class="btnlink" href="https://finance.yahoo.com/quote/${encodeURIComponent(tk)}" target="_blank" rel="noopener">Yahoo ${ic('ext',11)}</a>
         <a class="btnlink" href="https://finviz.com/quote.ashx?t=${encodeURIComponent(tk)}" target="_blank" rel="noopener">Finviz ${ic('ext',11)}</a>
         <a class="btnlink" href="https://www.tradingview.com/symbols/${encodeURIComponent(tk)}/" target="_blank" rel="noopener">TradingView ${ic('ext',11)}</a></div>
+      <div id="pbBox"></div>
       <div id="aiBox"></div>
       ${Object.keys(comp).length?`<h4>${T('signal_score','Signal breakdown')}</h4>${Object.entries(comp).map(([k,v])=>`<div style="display:flex;align-items:center;gap:8px;margin:3px 0"><span class="mutc" style="width:140px">${COMP_LABEL[k]||k}</span><span class="scorebar" style="flex:1"><i style="width:${v*100}%"></i></span><span class="num" style="width:28px;text-align:right">${(v*100).toFixed(0)}</span></div>`).join('')}`:''}
       ${mix.length?`<h4>Where it's being talked about</h4><div class="chips">${mix.map(([k,v])=>`<span class="chip" style="font-size:11px">${k} <b style="color:var(--txt)">${v}</b></span>`).join('')}
@@ -969,13 +1289,29 @@ async function openTicker(tk){
       ${(s.news||[]).length?`<h4>News</h4>${s.news.map(n=>`<div class="post"><a href="${safeUrl(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a>${n.source?` <span class="mutc">· ${esc(n.source)}</span>`:''}</div>`).join('')}`:''}
       ${(sec.filings||[]).length?`<h4>${T('sec_edgar','Recent SEC filings')}</h4>${sec.filings.map(x=>`<div class="post"><span class="chip">${esc(x.form)}</span> <a href="${safeUrl(x.url)}" target="_blank" rel="noopener">${esc(x.desc||x.form)}</a> <span class="mutc">${esc(x.date)}</span></div>`).join('')}`:''}
       ${(s.risk_reasons||[]).length?`<h4>${T('risk_tier','Risk flags')}</h4><ul class="reasons">${s.risk_reasons.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}`;
+    loadExtMove(tk);
   }catch(e){ $('#drawerBody').innerHTML='Error: '+esc(e.message); }
+}
+// extended-hours / gap line in the drawer; quietly absent when the API has nothing
+async function loadExtMove(tk){
+  let r; try{ r=await api('/api/movers/'+encodeURIComponent(tk)); }catch{ return; }
+  const box=$('#extBox'); if(!box || STATE.drawerTk!==tk || !r) return;
+  const g=r.move_session==='open', v=g ? (r.gap_pct ?? r.move_pct) : r.move_pct;
+  if(v==null) return;
+  const lbl={pre:'Pre-market',post:'After-hours',overnight:'Overnight',open:'Gap at open'}[r.move_session]||r.move_session;
+  const detail = g ? `opened vs ${money(r.reg_close)} prior close${r.move_pct!=null?` · now ${pct1(r.move_pct)}`:''}`
+    : `${money(r.last)} vs ${money(r.reg_close)} close${r.last_time?' · '+etTime(r.last_time):''}${r.gap_pct!=null&&Math.abs(r.gap_pct)>=1?` · last gap ${pct1(r.gap_pct)}`:''}`;
+  box.innerHTML=`<div class="extbox"${r.note?` title="${esc(r.note)}"`:''}>${ic(g?'gap':'moon',14)}<span class="mutc">${T(g?'gap':r.move_session==='overnight'?'overnight_session':'extended_hours', lbl)}</span>
+    <b class="${cls(v)} num">${pct(v)}</b>${r.flag?FLAG():''}<span class="mutc ell" style="font-size:11.5px">${detail}</span><span class="spacer"></span>
+    <div style="width:90px;height:22px;flex:none">${(r.spark||[]).length>1?sparkline(r.spark,90,22,false):''}</div></div>`;
 }
 function mine(tk, price){
   const h=(STATE.portfolio?.holdings||[]).find(x=>x.ticker===tk);
   const bits=[];
   if(h) bits.push(`You hold <b>${h.shares}</b> @ ${money(h.cost_basis)} · <span class="${cls(h.unrealized)}">${money(h.unrealized)} (${pct(h.unrealized_pct)})</span>`);
   if(STATE.watched.has(tk)) bits.push('On your watchlist');
+  const pp=(STATE.paper?.positions||[]).find(x=>x.ticker===tk);
+  if(pp) bits.push(`Paper: <b>${fmtSh(pp.shares)}</b> sh <span class="${cls(pp.pnl)}">${pct(pp.pnl_pct)}</span>`);
   return bits.length?`<div class="minebox">${ic('portfolio',13)} ${bits.join(' · ')}</div>`:'';
 }
 function setDrawerNav(){
@@ -1095,12 +1431,13 @@ async function loadSettings(){
           ${row('Start minimized','',chk('app.start_minimized',s.app.start_minimized))}
           ${row('Port','Fixed so the window/app URL never changes. Restart to apply.',num('app.port',s.app.port,100,1))}
           <div class="pad" id="installHint"></div></div>
-        <div class="panel" id="set-sched"><div class="panel-h"><h2>${ic('clock',15)}Auto-scan</h2><span class="sub">${esc(sch.et_time||'')} · market ${esc(sch.session||'')}${sch.next_due_in_s!=null?' · next in '+Math.round(sch.next_due_in_s/60)+'m':''}</span></div>
+        <div class="panel" id="set-sched"><div class="panel-h"><h2>${ic('clock',15)}Auto-scan</h2><span class="sub">${esc(sch.et_time||'')} · ${esc((sch.session_label||('market '+(sch.session||''))).toLowerCase())}${sch.next_due_in_s!=null?' · next in '+Math.round(sch.next_due_in_s/60)+'m':''}</span></div>
           ${row('Scan automatically','',chk('schedule.auto_scan',s.schedule.auto_scan))}
           ${row('Every (minutes)','',num('schedule.every_minutes',s.schedule.every_minutes,90,1))}
           ${row('Depth','',sel('schedule.depth',s.schedule.depth,['quick','standard','deep','max']))}
           ${row('Market hours only','9:30–16:00 ET, Mon–Fri',chk('schedule.market_hours_only',s.schedule.market_hours_only))}
-          ${row('Include pre/post market','4:00–9:30 and 16:00–20:00 ET',chk('schedule.extended_hours',s.schedule.extended_hours))}</div>
+          ${row(`Include pre/post market${Q('extended_hours')}`,'4:00–9:30 AM and 4:00–8:00 PM ET',chk('schedule.extended_hours',s.schedule.extended_hours))}
+          ${row(`Include overnight session${Q('overnight_session')}`,'9 PM–4 AM ET, Sun–Thu · thin volume',chk('schedule.overnight',s.schedule.overnight))}</div>
         <div class="panel" id="set-notify"><div class="panel-h"><h2>${ic('alerts',15)}Notifications</h2><span class="spacer"></span><button class="sm" onclick="testNotify()">Send test</button></div>
           ${row('Windows notifications','From the tray icon.',chk('notify.desktop',s.notify.desktop))}
           ${row('Discord webhook','Server Settings → Integrations → Webhooks → Copy URL.',secret('notify.discord_webhook',s.notify,'discord_webhook','https://discord.com/api/webhooks/…'))}
@@ -1212,7 +1549,10 @@ function setModeDot(){
   const srcs=c.sources||{};
   $('#modeTxt').innerHTML = (c.demo_mode?'Demo data':'Live')+` · ${srcs.apify?`Apify ${srcs.apify_jobs} jobs`:'no Apify'}`;
 }
-async function refreshSched(){ try{ const s=await api('/api/scheduler');
+async function refreshSched(){
+  pollGet('/api/session').then(setSessChip).catch(()=>{});
+  try{ const s=await pollGet('/api/scheduler');
+  if(!$('#sessChip') || $('#sessChip').hidden) setSessChip({session:s.session, label:s.session_label, note:s.session_note, et_time:s.et_time});
   $('#schedTxt').textContent = s.auto_scan ? `auto every ${s.every_minutes}m${s.next_due_in_s!=null?' · next '+Math.max(1,Math.round(s.next_due_in_s/60))+'m':''} · ${s.session}` : `auto-scan off · market ${s.session}`;
 }catch{} }
 const KEYS=[['Ctrl K','Search tickers, pages, actions & glossary'],['/','Focus search'],['S','Run a scan'],['1 – 9','Jump to the first nine pages'],
@@ -1231,7 +1571,7 @@ let gPending=false;
 document.addEventListener('keydown', e=>{
   const typing=/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'');
   if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='k'){ e.preventDefault(); $('#q').focus(); $('#q').select(); return; }
-  if(e.key==='Escape'){ closeDrawer(); $('#keysModal').classList.remove('open'); }
+  if(e.key==='Escape'){ closeDrawer(); $('#keysModal').classList.remove('open'); closeModal(); }
   if(typing || e.ctrlKey || e.metaKey || e.altKey) return;
   const drawerOpen=$('#drawer').classList.contains('open');
   if(drawerOpen && STATE.drawerTk && (e.key==='ArrowLeft'||e.key==='ArrowRight')){ e.preventDefault(); stepDrawer(e.key==='ArrowLeft'?-1:1); return; }
@@ -1259,14 +1599,17 @@ document.addEventListener('keydown', e=>{
   const [h, sub]=location.hash.replace('#','').split('/');
   if(h==='scan'){ go('dashboard'); runScan(); } else if(TITLES[h]) go(h, sub); else go(store.get('view','dashboard'));
   prefetchViews();
-  if(!store.get('seenTour',false)){ store.set('seenTour',true); setTimeout(()=>toast('New: Learning hub (G then L), sector rotation, earnings moves & source backtests. Press ? for shortcuts.', 7000), 1200); }
+  if(!store.get('seenTour24',false)){ store.set('seenTour24',true); store.set('seenTour',true); setTimeout(()=>toast('New: Paper trading, overnight & gap movers and the market clock. Press ? for shortcuts.', 7000), 1200); }
   setInterval(()=>{ const a=$('#pulseAge'); if(a&&STATE.pulseAt) a.textContent='updated '+ago(new Date(STATE.pulseAt).toISOString()); }, 20000);
   try{ const st0=await api('/api/scan/status'); STATE.lastFinished=(st0.finished||0)*1000; if(st0.running) pollScan(); }catch{}
   refreshSched(); setInterval(refreshSched, 30000);
   // keep prices fresh on the money views without hammering anything (quotes are cached 5 min server-side)
   setInterval(()=>{ if(document.hidden || $('#drawer').classList.contains('open')) return;
     SWR.m.delete('/api/portfolio'); SWR.m.delete('/api/watchlist');
-    if(STATE.view==='portfolio') loadPortfolio(); else if(STATE.view==='watch') loadWatch(); }, 120000);
+    if(STATE.view==='portfolio') loadPortfolio(); else if(STATE.view==='watch') loadWatch();
+    else if(STATE.view==='paper') pollGet('/api/paper').then(d=>{ STATE.paper=d;
+      if(STATE.view!=='paper' || document.querySelector('#view :focus') || $('#sfModal').classList.contains('open')) return;
+      const c=$('#content'), y=c.scrollTop; renderPaper(d); c.scrollTop=y; }).catch(()=>{}); }, 120000);
   // pick up auto-scans that finish while the window is open
   setInterval(async()=>{ try{ const st=await api('/api/scan/status'); if(st.running) pollScan(); else if(st.finished && st.finished*1000>(STATE.lastFinished||0)) pollScan(); }catch{} }, 15000);
 })();

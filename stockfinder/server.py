@@ -33,6 +33,10 @@ WEB_DIR = _web_dir()
 app = FastAPI(title="StockFinder", version=__version__)
 # JSON like the signals list compresses ~8-10x; WebView2/Edge decompress for free.
 app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
+from .routes_movers import router as _movers_router  # noqa: E402
+app.include_router(_movers_router)
+from .routes_paper import router as _paper_router  # noqa: E402
+app.include_router(_paper_router)
 
 DEMO_MODE = False            # toggled by the launcher when nothing is reachable
 SHOW_WINDOW: Callable[[], None] | None = None   # set by the desktop shell
@@ -44,6 +48,8 @@ def _startup() -> None:
     db.init_db()
     scheduler.start()
     jobs.runner.listeners.append(lambda _res: _after_scan())
+    from .engine import paper
+    jobs.runner.listeners.append(paper.on_scan)
     import threading
     threading.Thread(target=_prewarm, daemon=True, name="prewarm").start()
 
@@ -74,7 +80,7 @@ def _prewarm() -> None:
 
 def _after_scan() -> None:
     """New scan = new rows: mark derived caches stale and re-warm them."""
-    cache.invalidate(_k("smart"), _k("buzz"), _k("perf"), _k("tuning"), _k("sources"),
+    cache.invalidate("live:movers", "demo:movers", _k("smart"), _k("buzz"), _k("perf"), _k("tuning"), _k("sources"),
                      _k("pulse"), _k("rotation"))
     import threading
     threading.Thread(target=_prewarm_after, daemon=True).start()
@@ -241,6 +247,12 @@ async def api_changes() -> dict:
             "upgrades": sorted(up, key=key)[:8], "downgrades": sorted(down, key=key)[:8],
             "surges": sorted(surge, key=lambda x: -x["mentions"] / max(1, x["prev_mentions"]))[:8],
             "dropped": gone[:8]}
+
+
+@app.get("/api/session")
+def api_session() -> dict:
+    """Market clock: session (incl. 23/5 overnight), holiday/early-close notes."""
+    return jobs.session_payload()
 
 
 @app.get("/api/scheduler")

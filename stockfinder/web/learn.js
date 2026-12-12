@@ -5,7 +5,7 @@
 const LEARN_CATS = [
   ['basics','StockFinder basics'], ['scoring','Scoring & ratings'], ['social','Social & sentiment'],
   ['smart','Smart money'], ['options','Options'], ['short','Short interest & squeezes'],
-  ['fund','Fundamentals'], ['macro','Market & macro'], ['earn','Earnings'],
+  ['fund','Fundamentals'], ['macro','Market & macro'], ['hours','Trading hours'], ['earn','Earnings'],
   ['risk','Risk & selling'], ['stats','Backtests & stats'], ['data','Data sources'],
 ];
 
@@ -28,6 +28,11 @@ const TERMS = [
 {id:'demo_mode', term:'Demo data', cat:'basics', short:'Made-up sample data the app shows when it can\'t reach any live source.',
  body:'If StockFinder starts without internet (or behind a strict firewall/VPN), it switches to DEMO so you can still explore every screen. Restart the app once you\'re online to go LIVE.',
  why:'The sidebar shows LIVE or Demo data at the bottom.', watch:'Never act on demo numbers. They\'re fake.', where:['dashboard','Sidebar'], related:[]},
+{id:'paper_trading', term:'Paper trading', cat:'basics', short:'Trading with fake money at real prices, to test a strategy before risking anything.',
+ body:'The Paper page is a separate pretend account (default $10,000). Buy by dollar amount and sell at the last price; positions, a trade log and an equity curve track the result. The optional <b>auto-trader</b> follows the signals for you: after each scan it buys new signals that match your rules (Strong Buy by default) and exits on take-profit, stop-loss, a time limit or a downgrade.',
+ why:'It answers what the Performance tab can\'t: if you had actually <i>traded</i> these signals with real position sizes and exits, would you beat just buying the S&P 500?',
+ watch:'Paper fills are kind: just a small simulated <a data-term="slippage">slippage</a> (0.05% per fill by default), no commissions and no nerves. Real results are usually worse, and it\'s easy to be brave with fake money.',
+ where:['paper','Paper'], related:['benchmark','max_drawdown','win_rate','slippage']},
 
 // --------------------------------------------------------------- scoring --
 {id:'signal_score', term:'Signal score', cat:'scoring', short:'0–100 blend of six components. Higher = more attention, better tone, better tape, smarter money.',
@@ -170,6 +175,28 @@ const TERMS = [
  body:'Higher yields make future profits worth less today, which hits high-P/E tech hardest. Shown as a dashboard tile (^TNX).',
  why:'A key driver behind growth-vs-value rotation.', watch:'The relationship flips sometimes (e.g. rising yields on strong growth).', where:['dashboard','Dashboard'], related:['rotation']},
 
+// --------------------------------------------------------- trading hours --
+{id:'overnight_session', term:'Overnight session (23/5 trading)', cat:'hours', short:'Trading from 9 PM to 4 AM ET, Sunday–Thursday nights. US stocks have traded about 23 hours a day, 5 days a week since Dec 6, 2026.',
+ body:'Since <b>December 6, 2026</b> the US trading day runs almost around the clock: <b>overnight</b> 9 PM–4 AM ET, <a data-term="extended_hours">pre-market</a> 4–9:30 AM, the regular session 9:30 AM–4 PM, after-hours 4–8 PM, then a one-hour break from 8 to 9 PM. Overnight trading runs on Nasdaq, NYSE Arca, Cboe EDGX, MEMX and the 24X exchange. It is still <b>under 1% of daily volume</b>.',
+ why:'Turn on Settings → Auto-scan → Include overnight session to keep scanning through the night. The dashboard\'s Overnight & gap movers panel shows how your names traded while the regular market was shut, and the chip in the top bar shows which session is live.',
+ watch:'Thin volume means wide <a data-term="bid_ask_spread">spreads</a> and prices one order can push around. Treat overnight moves as early hints, use limit orders, and expect part of the move to fade, or grow, at the 9:30 open.',
+ where:['dashboard','Dashboard → Overnight & gap movers'], related:['extended_hours','gap','bid_ask_spread','slippage']},
+{id:'extended_hours', term:'Extended hours (pre-market & after-hours)', cat:'hours', short:'Trading outside 9:30–4:00 ET: pre-market 4–9:30 AM and after-hours 4–8 PM. Fewer traders, bigger jumps.',
+ body:'Earnings and big news usually land outside the regular session (see <a data-term="bmo_amc">BMO / AMC</a>), so the first reaction happens in extended hours. StockFinder measures the move as the <b>last extended-hours print vs the last regular close</b>. During regular hours it shows the change vs the prior close and the <a data-term="gap">gap at the open</a> instead.',
+ why:'Held and watched names that move past the threshold (default 4%) get a flag and raise an "Extended-hours move" alert, so you hear about an after-hours earnings drop before the open. The Watchlist and Portfolio show an "Ext. hrs" column.',
+ watch:'Extended-hours prices come from far fewer trades. A 6% after-hours pop on light volume can vanish at the open, and most brokers only accept limit orders outside regular hours.',
+ where:['dashboard','Dashboard → Overnight & gap movers'], related:['overnight_session','gap','bmo_amc','bid_ask_spread']},
+{id:'gap', term:'Gap (gap up / gap down)', cat:'hours', short:'When a stock opens well above (gap up) or below (gap down) the previous close, leaving an empty space on the chart.',
+ body:'Gap % = today\'s 9:30 open vs yesterday\'s 4:00 PM close. Gaps happen because news arrives while the regular market is shut (earnings, guidance, FDA decisions, economic data, a big move in futures), so buyers and sellers agree on a new price before the bell. A <b>gap fill</b> is when price later drifts back to the prior close. Small gaps on no news often fill; gaps on big news and heavy volume (breakaway gaps) often don\'t.',
+ why:'The movers panel shows each name\'s gap during the session, and a held or watched stock that gaps past the threshold raises a "Gap at open" alert.',
+ watch:'A stop-loss doesn\'t protect you through a gap. If a stock closes at $50 and opens at $40, a stop at $47 fills near $40. Size positions for the gap, not just the stop.',
+ where:['alerts','Alerts'], related:['extended_hours','overnight_session','stop_loss']},
+{id:'bid_ask_spread', term:'Bid-ask spread', cat:'hours', short:'The difference between the best price buyers offer (bid) and the best price sellers ask. Wide spread = costly to trade.',
+ body:'If the bid is $10.00 and the ask is $10.10, buying and immediately selling costs 10 cents a share, 1%. Big stocks in regular hours trade a penny wide. Small caps, options and the <a data-term="overnight_session">overnight session</a> can be many times wider, because fewer people are quoting.',
+ why:'Explains why extended-hours moves in the movers panel are "hints, not settled prices", and why paper fills are better than real ones.',
+ watch:'The "last price" can sit anywhere inside a wide spread. Always check the bid and ask before trading in thin hours.',
+ where:['dashboard','Dashboard → Overnight & gap movers'], related:['slippage','extended_hours','penny']},
+
 // ------------------------------------------------------------------ earn --
 {id:'eps', term:'EPS & surprise', cat:'earn', short:'Earnings per share. "Surprise" = actual EPS vs analysts\' estimate, in %.',
  body:'Companies report quarterly. Beating estimates is normal (companies guide low). What moves stocks is the size of the surprise and, even more, <b>guidance</b> for next quarter.',
@@ -212,6 +239,16 @@ const TERMS = [
 {id:'watch_target', term:'Watchlist target', cat:'risk', short:'A price you set on a watchlist name; you get an alert when the price crosses it either way.',
  body:'Works for "buy below $X" and "sell above $X" alike, because the alert fires on the <i>cross</i>.',
  why:'Pushes like sell alerts (toggle in Settings → Notifications).', watch:'Checks happen at scan time, so turn on auto-scan for timely alerts.', where:['watch','Watchlist'], related:[]},
+{id:'slippage', term:'Slippage', cat:'risk', short:'The difference between the price you expected and the price you actually got.',
+ body:'A market order fills at whatever the other side offers. In big stocks during regular hours that\'s usually a cent or two. In penny stocks, fast markets or <a data-term="overnight_session">overnight</a> trading, the <a data-term="bid_ask_spread">spread</a> can be several percent, and a large order eats through several price levels.',
+ why:'Paper trades here charge a small fixed slippage (0.05% per fill by default), which is realistic for big stocks in regular hours. Knock more off paper results for small caps and extended-hours trades.',
+ watch:'Use limit orders in thin markets. A "+8% after hours" quote isn\'t necessarily a price you can sell at.',
+ where:['paper','Paper'], related:['paper_trading','bid_ask_spread','penny']},
+{id:'max_drawdown', term:'Max drawdown', cat:'risk', short:'The worst drop from a peak to a later low: the most the account was ever underwater.',
+ body:'If equity peaks at $11,000 and later falls to $9,900 before recovering, that drawdown is 10%. Max drawdown is the biggest such drop over the whole history. It measures pain, not return.',
+ why:'Shown on the Paper page. Two strategies with the same return are not equal if one fell 30% along the way.',
+ watch:'Losses compound against you: a 20% drawdown needs +25% to get back to even, and a 50% drawdown needs +100%.',
+ where:['paper','Paper'], related:['benchmark','position_size','stop_loss']},
 
 // ----------------------------------------------------------------- stats --
 {id:'backtest', term:'Backtest', cat:'stats', short:'Checking how a strategy would have performed on past data.',
@@ -222,7 +259,7 @@ const TERMS = [
  why:'The "label" every backtest here learns from.', watch:'Calls of different ages are not equal, and a 30-day-old call has had more time to move.', where:['perf','Performance'], related:['backtest']},
 {id:'win_rate', term:'Win rate', cat:'stats', short:'Share of calls that are up since they were made.',
  body:'A 45% win rate can still make money if winners are big and losers are small. Always read it with average and median return.',
- why:'Shown per rating and per source.', watch:'In a rising market most stocks are up, so compare against the baseline.', where:['perf','Performance'], related:['forward_return','excess_return']},
+ why:'Shown per rating and per source, and on the Paper page for closed paper trades.', watch:'In a rising market most stocks are up, so compare against the baseline.', where:['perf','Performance'], related:['forward_return','excess_return','benchmark']},
 {id:'excess_return', term:'Edge (excess return)', cat:'stats', short:'Average return of tickers WITH a feature minus those WITHOUT it, from the same scans.',
  body:'Comparing against tickers from the same scans cancels most of the market\'s overall up/down move, so you measure the source itself, not the tape.',
  why:'The main number in source backtests.', watch:'Edge with a low t-stat is probably luck.', where:['perf','Performance → Sources'], related:['t_stat','baseline']},
@@ -244,6 +281,11 @@ const TERMS = [
 {id:'contrarian', term:'Contrarian signal', cat:'stats', short:'A source whose mentions predict LOWER returns — useful as a fade or warning, not a buy.',
  body:'If TikTok hype consistently precedes drops, a TikTok spike is a reason for caution.',
  why:'Source backtests label these explicitly.', watch:'Can flip as audiences change.', where:['perf','Performance → Sources'], related:['crowded','t_stat']},
+{id:'benchmark', term:'Benchmark (vs S&P / SPY)', cat:'stats', short:'What you measure results against. Here: the same starting cash simply put into the S&P 500 (SPY) on day one.',
+ body:'"vs S&P" = your paper return minus the return of SPY, an ETF that tracks the S&P 500, over the same period. +1.6 pts means you beat the index by 1.6 percentage points. The dashed grey line on the equity curve is that hypothetical SPY account.',
+ why:'Beating zero is easy in a bull market. Beating the index is the bar any stock-picking method has to clear to be worth the effort and the risk.',
+ watch:'Weeks of data are anecdote. Compare over months, and check the drawdown too: matching the S&P with twice the swings isn\'t a win.',
+ where:['paper','Paper'], related:['paper_trading','baseline','max_drawdown']},
 
 // ------------------------------------------------------------------ data --
 {id:'apify', term:'Apify & Actors', cat:'data', short:'Cloud scraping platform. An "Actor" is a ready-made scraper you run with JSON input; you pay per result/run.',
@@ -255,6 +297,7 @@ const TERMS = [
 {id:'sec_edgar', term:'SEC EDGAR', cat:'data', short:'The SEC\'s free public database of company filings: Form 4, 8-K, 10-Q, S-1 and more.',
  body:'StockFinder reads it directly. The SEC asks for a contact in the User-Agent (Settings → Free sources → SEC contact) and ≤10 requests/second, which the app respects.',
  why:'Primary-source insider trades and dilution warnings.', watch:'Filings are legal documents. The headline form type says a lot, but read the details before acting.', where:['smart','Smart money'], related:['form4','dilution']},
+
 ];
 
 const GUIDES = [
@@ -301,6 +344,13 @@ const GUIDES = [
  ['Sources next','"Which sources predict?" compares tickers seen on each source with those that weren\'t, from the same scans. Read <a data-term="excess_return">edge</a> together with <a data-term="t_stat">t-stat</a>.'],
  ['Cut what doesn\'t pay','A paid Apify source sitting at "noise" after 50+ observations is probably wasting credits. A <a data-term="contrarian">contrarian</a> one is a warning signal, which is still useful.'],
  ['Tune slowly','Apply tuned weights only when the <a data-term="out_of_sample">out-of-sample</a> check is green. Re-check monthly, not daily (<a data-term="overfitting">overfitting</a>).'],
+]},
+{id:'paper', title:'Testing the signals with paper trading', mins:3, steps:[
+ ['Keep it realistic','Open <b>Paper</b>. It starts with $10,000 of fake money. Keep positions around $500, about 5% of the account each, which is a sensible <a data-term="position_size">position size</a>.'],
+ ['Let the rules trade','Switch on the auto-trader with Strong Buy only and the default exits (take profit, stop loss, a time limit). Every scan then trades the signals without your opinions getting in the way.'],
+ ['Add your own picks','Use Quick trade, or "Paper buy" in any ticker drawer, and write down why. The log marks manual and auto trades separately, so you can compare your picks with the machine\'s.'],
+ ['Judge against the index','Watch <a data-term="benchmark">vs S&P</a>, not just P&L. Read <a data-term="win_rate">win rate</a> next to <a data-term="max_drawdown">max drawdown</a>: a high win rate with one huge loss is still a bad system.'],
+ ['Give it time, then adjust','Run it for at least a month before changing rules. Paper fills only model a tiny <a data-term="slippage">slippage</a>, so a strategy that only barely beats SPY on paper probably won\'t with real money.'],
 ]},
 {id:'rotation', title:'Sector rotation in 5 minutes', mins:3, steps:[
  ['Why sectors','Stocks mostly move with their sector. Knowing where money is flowing tells you where to look.'],

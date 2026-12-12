@@ -1,4 +1,4 @@
-# 📈 StockFinder v2.3
+# 📈 StockFinder v2.4
 
 A self-hosted stock signal scanner, portfolio tracker and sell-alert engine that runs
 as a **desktop app you can pin to your taskbar**. It reads Reddit, StockTwits, X,
@@ -129,6 +129,13 @@ news, and ✨ Explain this.
 Keyboard: `Ctrl+K` search · `S` scan · `1`–`9` switch tabs · `Esc` close drawer.
 
 ---
+
+## New in v2.4 — 23/5 markets, paper trading, gap movers
+
+- **23-hour market support.** Since Dec 6, 2026 the big US exchanges trade 9 PM–4 AM ET overnight (Sun–Thu) on top of pre-market, regular hours and after-hours. The app now knows every session, the 8–9 PM daily break, and NYSE holidays / 1 PM early closes through 2028. A chip in the top bar shows the live session; Settings → Auto-scan has an optional **overnight** toggle (off by default — overnight is under 1% of volume).
+- **Overnight & gap movers** (dashboard panel, ticker drawer, Watchlist "Ext. hrs" column): pre-market, after-hours and overnight moves for your holdings, watchlist and top signals, plus the gap at the open. Holdings/watchlist names that move ≥ 4% (configurable) raise an alert and a push notification.
+- **Paper trading** (new Paper tab): a fake-money account ($10k default) to test whether the signals actually make money. Trade manually from the tab, the ticker drawer or Ctrl+K, or turn on the **auto-trader**: it buys signals matching your rules after each scan and exits on take-profit, stop-loss, a time limit or a downgrade. Tracks equity vs the S&P 500, win rate and max drawdown. Accounts made while offline (demo prices) are wiped automatically once the app is live.
+- **Learning hub:** new Trading hours category and terms (overnight session, extended hours, gaps, bid-ask spread, paper trading, slippage, max drawdown, benchmark) plus a "Testing the signals with paper trading" guide.
 
 ## New in v2.3 — speed pass
 

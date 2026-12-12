@@ -268,6 +268,30 @@ DEFAULTS: dict[str, Any] = {
         "depth": "standard",
         "market_hours_only": True,   # 9:30-16:00 ET, Mon-Fri (pre/post adds 4-20)
         "extended_hours": False,
+        "overnight": False,          # also scan in the 9 PM-4 AM overnight session (23/5 since Dec 2026)
+    },
+    "gaps": {
+        "enabled": True,
+        "threshold_pct": 4.0,        # alert when a held/watched stock moves this much outside regular hours or gaps at the open
+        "scope_top_signals": 25,     # also show extended-hours moves for this many top signals
+        "notify": True,
+    },
+    "paper": {
+        "starting_cash": 10000.0,
+        "slippage_bps": 5,           # simulated cost per fill (0.05%)
+        "auto": {
+            "enabled": False,
+            "ratings": ["Strong Buy"],   # which signal ratings the auto-trader buys
+            "min_score": 70,
+            "allow_degen": False,
+            "position_usd": 500.0,
+            "max_positions": 10,
+            "take_profit_pct": 20.0,
+            "stop_loss_pct": 8.0,
+            "max_hold_days": 10,
+            "exit_on_downgrade": True,
+            "regular_hours_only": True,
+        },
     },
     "app": {
         "port": 8765,                # fixed so the window / PWA URL is stable
