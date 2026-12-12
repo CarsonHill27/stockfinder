@@ -1,0 +1,6 @@
+# Desktop shell: native window (pinnable to the taskbar) + system tray.
+# Optional — if these fail to install, StockFinder falls back to an Edge
+# app-mode window, which still works, it just groups under Edge on the taskbar.
+pywebview>=5.3            # uses Edge WebView2 (built into Windows 10/11) via pythonnet
+pystray>=0.19
+pillow>=10.4

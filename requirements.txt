@@ -1,0 +1,10 @@
+# StockFinder core — all pure-Python or prebuilt wheels, no compiler needed.
+# Lower bounds only so pip picks builds that match your Python (3.10 – 3.14).
+fastapi>=0.110
+uvicorn>=0.27
+vaderSentiment>=3.3.2
+requests>=2.31
+feedparser>=6.0.10
+pyyaml>=6.0
+python-multipart>=0.0.9
+tzdata>=2024.1            # market-hours scheduling on Windows (zoneinfo data)

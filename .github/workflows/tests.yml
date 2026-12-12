@@ -1,0 +1,25 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: |
+          pip install -r requirements.txt
+          pip install pytest httpx
+      - name: Run tests (offline, demo data only)
+        run: python -m pytest -q tests
+      - name: JS syntax check
+        run: |
+          node -e "new Function(require('fs').readFileSync('stockfinder/web/app.js','utf8'))"
+          node -e "new Function(require('fs').readFileSync('stockfinder/web/learn.js','utf8'))"

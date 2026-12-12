@@ -1,0 +1,188 @@
+# StockFinder configuration
+# Copy to config.yaml and edit. All values have sane defaults.
+#
+# SCAN DEPTH (scan.depth) trades wall-clock for breadth:
+#   quick    ~20s  hot posts only, no comments/stocktwits/news mining
+#   standard ~1m   hot+rising, comments, stocktwits, news mining   <- default
+#   deep     ~3m   +new listing, 2 pages, more per-ticker news
+#   max      ~6m   +top listing, 3 pages, min_mentions=1 (very noisy)
+# You can also pick depth per-scan from the dashboard dropdown.
+#
+# Every source below is free and needs no API key.
+
+reddit:
+  serious_subs:
+  - stocks
+  - investing
+  - StockMarket
+  - SecurityAnalysis
+  - ValueInvesting
+  - dividends
+  - financialindependence
+  - options
+  - thetagang
+  - Daytrading
+  - swingtrading
+  - algotrading
+  - stockstobuytoday
+  - InvestmentClub
+  - UndervaluedStonks
+  - DueDiligenceArchive
+  - Wallstreetbetsnew
+  - StocksAndTrading
+  - TradingEdge
+  - EducatedInvesting
+  - ValueStocks
+  - GrowthStocks
+  degen_subs:
+  - wallstreetbets
+  - wallstreetbetsELITE
+  - shortsqueeze
+  - pennystocks
+  - Superstonk
+  - smallstreetbets
+  - WallStreetbetsELITE
+  - Shortsqueeze
+  - RobinHoodPennyStocks
+  - PennyStocksDD
+  - Baystreetbets
+  - SqueezePlays
+  - StockMarketChat
+  - Trakstocks
+  - 10xPennyStocks
+  - TheRaceTo10Million
+  - maxjustrisk
+  post_limit: 75
+  listings:
+  - hot
+  - rising
+  listing: hot
+  include_comments: true
+  pages: 1
+  client_id: ''
+  client_secret: ''
+  user_agent: stockfinder/1.0 (personal research tool)
+stocktwits:
+  enabled: true
+  include_trending: true
+  per_symbol: 30
+  extra_symbols: []
+news:
+  market_feeds:
+  - https://feeds.a.dj.com/rss/RSSMarketsMain.xml
+  - https://feeds.a.dj.com/rss/RSSWSJD.xml
+  - https://www.cnbc.com/id/100003114/device/rss/rss.html
+  - https://www.cnbc.com/id/10000664/device/rss/rss.html
+  - https://www.cnbc.com/id/15839135/device/rss/rss.html
+  - https://feeds.content.dowjones.io/public/rss/mw_topstories
+  - https://feeds.content.dowjones.io/public/rss/mw_marketpulse
+  - https://feeds.content.dowjones.io/public/rss/mw_realtimeheadlines
+  - https://finance.yahoo.com/news/rssindex
+  - https://www.investing.com/rss/news_25.rss
+  - https://www.investing.com/rss/stock_Indices.rss
+  - https://www.investing.com/rss/news_285.rss
+  - https://seekingalpha.com/market_currents.xml
+  - https://seekingalpha.com/feed.xml
+  - https://www.benzinga.com/feed
+  - https://www.fool.com/feeds/index.aspx
+  - https://www.zerohedge.com/fullrss2.xml
+  - https://feeds.marketwatch.com/marketwatch/marketpulse/
+  - https://www.nasdaq.com/feed/rssoutbound?category=Markets
+  - https://www.businessinsider.com/sai/rss
+  - https://news.google.com/rss/search?q=stock+market&hl=en-US&gl=US&ceid=US:en
+  - https://news.google.com/rss/search?q=earnings+beat+OR+guidance&hl=en-US&gl=US&ceid=US:en
+  - https://news.google.com/rss/search?q=analyst+upgrade+OR+downgrade&hl=en-US&gl=US&ceid=US:en
+  scan_headlines_for_tickers: true
+  use_ticker_aggregators: true
+  per_ticker_lookup: true
+  max_articles_per_ticker: 8
+  max_news_tickers: 30
+market:
+  finnhub_api_key: ''
+  history_days: 90
+  use_yfinance_fundamentals: false
+weights:
+  mention_volume: 0.25
+  mention_velocity: 0.2
+  social_sentiment: 0.25
+  news_sentiment: 0.15
+  price_momentum: 0.15
+  smart_money: 0.10      # v2: insiders + congress + options flow + analysts
+thresholds:
+  strong_buy: 75
+  buy: 60
+  watch: 45
+  min_mentions: 2
+degen:
+  max_price: 25.0
+  min_mentions: 5
+  velocity_spike: 2.0
+  max_suggested_pct_of_portfolio: 2.0
+alerts:
+  take_profit_pct: 25.0
+  stop_loss_pct: -12.0
+  trailing_stop_pct: 15.0
+  sentiment_reversal: true
+scan:
+  universe_extra_tickers: []
+  store_history: true
+  depth: standard
+  expand_ticker_universe: true
+  max_tickers_scored: 250
+
+# =============================== v2 ==========================================
+# Everything below can also be edited in the app: Settings (⚙).
+
+# --- Apify: X/Twitter, TikTok, YouTube, congress trades, Finviz insiders -----
+apify:
+  token: ""                   # console.apify.com → Settings → API & Integrations
+  enabled: true
+  top_n_tickers: 15           # names fed into {cashtags} / {tickers}
+  max_charge_usd_per_run: 0.50
+  # jobs:                     # defaults live in stockfinder/config.py; override
+  #   x_cashtags:             # any field here, or add your own job:
+  #     enabled: true
+  #     actor: apidojo/tweet-scraper
+  #     every_minutes: 120
+  #     max_items: 300
+  #     input: {searchTerms: "{cashtags}", sort: Latest, maxItems: 300}
+
+# --- Free, no-key extras -----------------------------------------------------
+extras:
+  apewisdom: true
+  yahoo_fundamentals: true
+  options_flow: true
+  options_tickers: 25
+  sec_insiders: true
+  sec_tickers: 25
+  sec_contact: "StockFinder personal research tool you@example.com"
+
+# --- Optional keys -----------------------------------------------------------
+keys:
+  finnhub: ""
+  anthropic: ""
+  anthropic_model: claude-haiku-5-5
+  alpaca_key: ""
+  alpaca_secret: ""
+  alpaca_paper: true
+
+notify:
+  desktop: true
+  discord_webhook: ""
+  ntfy_topic: ""
+  on_sell_alerts: true
+  on_new_strong_buy: true
+  on_degen_spike: false
+
+schedule:
+  auto_scan: false
+  every_minutes: 30
+  depth: standard
+  market_hours_only: true
+  extended_hours: false
+
+app:
+  port: 8765
+  close_to_tray: true
+  start_minimized: false
+  launch_at_startup: false

@@ -1,0 +1,114 @@
+"""Shared HTTP plumbing: browser-ish headers, a tiny TTL cache, and Yahoo's crumb.
+
+Most free finance endpoints answer a plain `requests.get` only if the request
+looks like it came from a browser. A few (Yahoo's quoteSummary and options
+chains) also want a "crumb" — a CSRF-style token tied to a cookie. We fetch that
+pair once, keep it on a shared Session, and refresh it when Yahoo rejects it.
+"""
+from __future__ import annotations
+
+import threading
+import time
+from typing import Any
+
+import requests
+
+UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+      "(KHTML, like Gecko) Chrome/131.0 Safari/537.36")
+BROWSER_HEADERS = {
+    "User-Agent": UA,
+    "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "en-US,en;q=0.9",
+}
+
+
+# ----------------------------------------------------------------- caching ---
+class TTLCache:
+    """Thread-safe dict with per-entry expiry. Good enough for one process."""
+
+    def __init__(self, ttl: float):
+        self.ttl = ttl
+        self._d: dict[str, tuple[float, Any]] = {}
+        self._lock = threading.Lock()
+
+    def get(self, key: str):
+        with self._lock:
+            hit = self._d.get(key)
+            if hit and time.time() - hit[0] < self.ttl:
+                return hit[1]
+        return None
+
+    def put(self, key: str, value: Any) -> Any:
+        with self._lock:
+            self._d[key] = (time.time(), value)
+        return value
+
+    def clear(self) -> None:
+        with self._lock:
+            self._d.clear()
+
+
+def get_json(url: str, params: dict | None = None, headers: dict | None = None,
+             timeout: float = 15, session: requests.Session | None = None):
+    """GET → parsed JSON, or None on any failure (never raises)."""
+    try:
+        h = dict(BROWSER_HEADERS)
+        h.update(headers or {})
+        r = (session or requests).get(url, params=params or {}, headers=h,
+                                      timeout=timeout)
+        if r.status_code != 200:
+            return None
+        return r.json()
+    except Exception:
+        return None
+
+
+# ------------------------------------------------------------- yahoo crumb ---
+class _YahooSession:
+    def __init__(self) -> None:
+        self.s = requests.Session()
+        self.s.headers.update(BROWSER_HEADERS)
+        self.crumb: str | None = None
+        self.fetched = 0.0
+        self.lock = threading.Lock()
+
+    def _refresh(self) -> None:
+        # fc.yahoo.com sets the A3 cookie (it 404s, that's expected), then the
+        # crumb endpoint hands back a token bound to that cookie.
+        try:
+            self.s.get("https://fc.yahoo.com", timeout=10, allow_redirects=True)
+        except Exception:
+            pass
+        try:
+            r = self.s.get("https://query1.finance.yahoo.com/v1/test/getcrumb",
+                           timeout=10)
+            txt = (r.text or "").strip()
+            self.crumb = txt if r.status_code == 200 and txt and "<" not in txt else None
+        except Exception:
+            self.crumb = None
+        self.fetched = time.time()
+
+    def get(self, url: str, params: dict | None = None, timeout: float = 15):
+        with self.lock:
+            if not self.crumb or time.time() - self.fetched > 3600:
+                self._refresh()
+            crumb = self.crumb
+        p = dict(params or {})
+        if crumb:
+            p["crumb"] = crumb
+        try:
+            r = self.s.get(url, params=p, timeout=timeout)
+            if r.status_code in (401, 403):  # stale crumb: refresh once, retry
+                with self.lock:
+                    self._refresh()
+                    if self.crumb:
+                        p["crumb"] = self.crumb
+                r = self.s.get(url, params=p, timeout=timeout)
+            if r.status_code != 200:
+                return None
+            return r.json()
+        except Exception:
+            return None
+
+
+yahoo = _YahooSession()

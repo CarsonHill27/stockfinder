@@ -1,0 +1,475 @@
+"""SQLite persistence layer. Stores holdings, watchlist, scan history & signals."""
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Iterator
+
+from .config import DATA_DIR
+
+DB_PATH = DATA_DIR / "stockfinder.db"
+_lock = threading.Lock()
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS holdings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ticker TEXT NOT NULL,
+    shares REAL NOT NULL,
+    cost_basis REAL NOT NULL,           -- per-share average cost
+    bought_at TEXT,                      -- ISO date
+    peak_price REAL DEFAULT 0,           -- high-water mark since buy (for trailing stop)
+    take_profit_pct REAL,                -- per-holding override; NULL => use config default
+    stop_loss_pct REAL,
+    trailing_stop_pct REAL,
+    notes TEXT DEFAULT '',
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS watchlist (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ticker TEXT NOT NULL UNIQUE,
+    target_price REAL,
+    note TEXT DEFAULT '',
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS scans (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ran_at TEXT NOT NULL,
+    kind TEXT NOT NULL,                  -- 'full' | 'degen'
+    summary TEXT                          -- JSON: counts, top tickers
+);
+
+CREATE TABLE IF NOT EXISTS signals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    scan_id INTEGER,
+    ran_at TEXT NOT NULL,
+    ticker TEXT NOT NULL,
+    score REAL,
+    rating TEXT,                          -- Strong Buy / Buy / Watch / Neutral / Avoid
+    price REAL,
+    mentions INTEGER,
+    social_sentiment REAL,
+    news_sentiment REAL,
+    momentum REAL,
+    is_degen INTEGER DEFAULT 0,
+    risk_score REAL DEFAULT 0,
+    detail TEXT,                          -- JSON blob of the full row
+    FOREIGN KEY (scan_id) REFERENCES scans(id)
+);
+
+CREATE TABLE IF NOT EXISTS alerts_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    ticker TEXT NOT NULL,
+    kind TEXT NOT NULL,                  -- take_profit / stop_loss / trailing_stop / sentiment_reversal
+    message TEXT NOT NULL,
+    price REAL,
+    acknowledged INTEGER DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS apify_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    job TEXT NOT NULL,
+    ran_at TEXT NOT NULL,
+    ok INTEGER NOT NULL,
+    item_count INTEGER DEFAULT 0,
+    error TEXT,
+    items TEXT                            -- JSON: normalised rows
+);
+
+CREATE TABLE IF NOT EXISTS kv (
+    k TEXT PRIMARY KEY,
+    v TEXT,
+    updated_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS earnings_snapshots (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ticker TEXT NOT NULL,
+    report_date TEXT NOT NULL,
+    timing TEXT,
+    price REAL,
+    implied_pct REAL,          -- straddle / price, last value before the report
+    typical_pct REAL,          -- average absolute past move at snapshot time
+    actual_pct REAL,           -- filled in after the report (2-day window)
+    captured_at TEXT,
+    settled_at TEXT,
+    UNIQUE(ticker, report_date)
+);
+
+CREATE INDEX IF NOT EXISTS idx_apify_job ON apify_runs(job, id);
+CREATE INDEX IF NOT EXISTS idx_signals_ticker ON signals(ticker);
+CREATE INDEX IF NOT EXISTS idx_signals_scan ON signals(scan_id);
+CREATE INDEX IF NOT EXISTS idx_scans_kind ON scans(kind, id);
+CREATE INDEX IF NOT EXISTS idx_signals_ran_at ON signals(ran_at);
+"""
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+@contextmanager
+def get_conn() -> Iterator[sqlite3.Connection]:
+    conn = sqlite3.connect(DB_PATH, timeout=30)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA temp_store=MEMORY")
+    conn.execute("PRAGMA cache_size=-16000")   # ~16 MB page cache per connection
+    try:
+        yield conn
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def init_db() -> None:
+    with _lock, get_conn() as conn:
+        conn.executescript(SCHEMA)
+
+
+def row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
+    return {k: row[k] for k in row.keys()}
+
+
+# --- Holdings ---------------------------------------------------------------
+def add_holding(ticker: str, shares: float, cost_basis: float,
+                bought_at: str | None = None, **overrides) -> int:
+    with _lock, get_conn() as conn:
+        cur = conn.execute(
+            """INSERT INTO holdings
+               (ticker, shares, cost_basis, bought_at, peak_price,
+                take_profit_pct, stop_loss_pct, trailing_stop_pct, notes, created_at)
+               VALUES (?,?,?,?,?,?,?,?,?,?)""",
+            (ticker.upper(), float(shares), float(cost_basis), bought_at, 0.0,
+             overrides.get("take_profit_pct"), overrides.get("stop_loss_pct"),
+             overrides.get("trailing_stop_pct"), overrides.get("notes", ""), now_iso()),
+        )
+        return cur.lastrowid
+
+
+def list_holdings() -> list[dict]:
+    with get_conn() as conn:
+        return [row_to_dict(r) for r in conn.execute(
+            "SELECT * FROM holdings ORDER BY ticker")]
+
+
+def update_holding(hid: int, **fields) -> None:
+    if not fields:
+        return
+    cols = ", ".join(f"{k}=?" for k in fields)
+    with _lock, get_conn() as conn:
+        conn.execute(f"UPDATE holdings SET {cols} WHERE id=?",
+                     (*fields.values(), hid))
+
+
+def delete_holding(hid: int) -> None:
+    with _lock, get_conn() as conn:
+        conn.execute("DELETE FROM holdings WHERE id=?", (hid,))
+
+
+def update_peak(ticker: str, price: float) -> None:
+    with _lock, get_conn() as conn:
+        conn.execute(
+            "UPDATE holdings SET peak_price=? WHERE ticker=? AND peak_price < ?",
+            (price, ticker.upper(), price))
+
+
+# --- Watchlist --------------------------------------------------------------
+def add_watch(ticker: str, target_price: float | None = None, note: str = "") -> None:
+    with _lock, get_conn() as conn:
+        conn.execute(
+            """INSERT INTO watchlist (ticker, target_price, note, created_at)
+               VALUES (?,?,?,?)
+               ON CONFLICT(ticker) DO UPDATE SET target_price=excluded.target_price,
+                                                 note=excluded.note""",
+            (ticker.upper(), target_price, note, now_iso()))
+
+
+def list_watch() -> list[dict]:
+    with get_conn() as conn:
+        return [row_to_dict(r) for r in conn.execute(
+            "SELECT * FROM watchlist ORDER BY ticker")]
+
+
+def delete_watch(ticker: str) -> None:
+    with _lock, get_conn() as conn:
+        conn.execute("DELETE FROM watchlist WHERE ticker=?", (ticker.upper(),))
+
+
+# --- Scans & signals --------------------------------------------------------
+def save_scan(kind: str, summary: dict, rows: list[dict]) -> int:
+    with _lock, get_conn() as conn:
+        cur = conn.execute(
+            "INSERT INTO scans (ran_at, kind, summary) VALUES (?,?,?)",
+            (now_iso(), kind, json.dumps(summary)))
+        scan_id = cur.lastrowid
+        ran_at = now_iso()
+        for r in rows:
+            conn.execute(
+                """INSERT INTO signals
+                   (scan_id, ran_at, ticker, score, rating, price, mentions,
+                    social_sentiment, news_sentiment, momentum, is_degen,
+                    risk_score, detail)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (scan_id, ran_at, r["ticker"], r.get("score"), r.get("rating"),
+                 r.get("price"), r.get("mentions"), r.get("social_sentiment"),
+                 r.get("news_sentiment"), r.get("momentum"),
+                 1 if r.get("is_degen") else 0, r.get("risk_score", 0),
+                 json.dumps(r)))
+        return scan_id
+
+
+_latest_memo: dict[str, Any] = {}
+
+
+def latest_scan(kind: str = "full") -> dict | None:
+    """Newest scan + its rows. Parsing ~150 JSON rows on every request was the
+    single most repeated cost in the app, so the parsed result is memoised and
+    reused until a newer scan id appears."""
+    with get_conn() as conn:
+        scan = conn.execute(
+            "SELECT * FROM scans WHERE kind=? ORDER BY id DESC LIMIT 1",
+            (kind,)).fetchone()
+        if not scan:
+            return None
+        memo = _latest_memo.get(kind)
+        if memo and memo["scan"]["id"] == scan["id"]:
+            return memo
+        sigs = conn.execute(
+            "SELECT detail FROM signals WHERE scan_id=? ORDER BY score DESC",
+            (scan["id"],)).fetchall()
+    res = {"scan": row_to_dict(scan), "rows": [json.loads(s["detail"]) for s in sigs]}
+    _latest_memo[kind] = res
+    return res
+
+
+def ticker_history(ticker: str, limit: int = 60) -> list[dict]:
+    """Return past signals for a ticker to track how a call has aged."""
+    with get_conn() as conn:
+        rows = conn.execute(
+            """SELECT ran_at, score, rating, price, mentions
+               FROM signals WHERE ticker=? ORDER BY id DESC LIMIT ?""",
+            (ticker.upper(), limit)).fetchall()
+        return [row_to_dict(r) for r in rows]
+
+
+def prior_mentions(ticker: str) -> int:
+    """Mentions from the most recent prior scan (for velocity).
+
+    Called *before* the current scan is persisted, so the newest stored row IS
+    the previous scan — no OFFSET. (Using OFFSET 1 here compared against two
+    scans ago and made velocity lag by a cycle.)
+    """
+    with get_conn() as conn:
+        row = conn.execute(
+            """SELECT mentions FROM signals WHERE ticker=?
+               ORDER BY id DESC LIMIT 1""", (ticker.upper(),)).fetchone()
+        return int(row["mentions"]) if row and row["mentions"] else 0
+
+
+# --- Alerts -----------------------------------------------------------------
+def log_alert(ticker: str, kind: str, message: str, price: float | None) -> bool:
+    """Store an alert. Returns True if it was newly created, False if de-duped."""
+    with _lock, get_conn() as conn:
+        # de-dup: skip if same unacknowledged alert already exists today
+        existing = conn.execute(
+            """SELECT 1 FROM alerts_log
+               WHERE ticker=? AND kind=? AND acknowledged=0
+               AND date(created_at)=date(?)""",
+            (ticker.upper(), kind, now_iso())).fetchone()
+        if existing:
+            return False
+        conn.execute(
+            """INSERT INTO alerts_log (created_at, ticker, kind, message, price)
+               VALUES (?,?,?,?,?)""",
+            (now_iso(), ticker.upper(), kind, message, price))
+        return True
+
+
+def list_alerts(include_ack: bool = False) -> list[dict]:
+    q = "SELECT * FROM alerts_log"
+    if not include_ack:
+        q += " WHERE acknowledged=0"
+    q += " ORDER BY created_at DESC LIMIT 200"
+    with get_conn() as conn:
+        return [row_to_dict(r) for r in conn.execute(q)]
+
+
+def ack_alert(alert_id: int) -> None:
+    with _lock, get_conn() as conn:
+        conn.execute("UPDATE alerts_log SET acknowledged=1 WHERE id=?", (alert_id,))
+
+
+# --- Apify job cache --------------------------------------------------------
+def apify_save_run(job: str, ok: bool, item_count: int, error: str | None,
+                   items: list[dict]) -> None:
+    with _lock, get_conn() as conn:
+        conn.execute(
+            """INSERT INTO apify_runs (job, ran_at, ok, item_count, error, items)
+               VALUES (?,?,?,?,?,?)""",
+            (job, now_iso(), 1 if ok else 0, item_count, error,
+             json.dumps(items, default=str)))
+        # keep the table small: last 20 runs per job is plenty of history
+        conn.execute(
+            """DELETE FROM apify_runs WHERE job=? AND id NOT IN
+               (SELECT id FROM apify_runs WHERE job=? ORDER BY id DESC LIMIT 20)""",
+            (job, job))
+
+
+def apify_last_run(job: str) -> dict | None:
+    with get_conn() as conn:
+        r = conn.execute(
+            "SELECT id, job, ran_at, ok, item_count, error FROM apify_runs "
+            "WHERE job=? ORDER BY id DESC LIMIT 1", (job,)).fetchone()
+        return row_to_dict(r) if r else None
+
+
+def apify_last_ok(job: str, max_age_hours: float = 48) -> dict | None:
+    from datetime import timedelta
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=max_age_hours)).isoformat()
+    with get_conn() as conn:
+        r = conn.execute(
+            "SELECT ran_at, items FROM apify_runs WHERE job=? AND ok=1 AND ran_at>=? "
+            "ORDER BY id DESC LIMIT 1", (job, cutoff)).fetchone()
+        if not r:
+            return None
+        try:
+            items = json.loads(r["items"] or "[]")
+        except Exception:
+            items = []
+        return {"ran_at": r["ran_at"], "items": items}
+
+
+# --- earnings move snapshots ---------------------------------------------
+def earnings_snapshot_upsert(ticker: str, report_date: str, timing: str,
+                             price: float | None, implied: float | None,
+                             typical: float | None) -> None:
+    """Keep the *latest pre-report* implied move (it updates until the report)."""
+    with _lock, get_conn() as conn:
+        conn.execute(
+            """INSERT INTO earnings_snapshots
+               (ticker, report_date, timing, price, implied_pct, typical_pct, captured_at)
+               VALUES (?,?,?,?,?,?,?)
+               ON CONFLICT(ticker, report_date) DO UPDATE SET
+                 timing=excluded.timing, price=excluded.price,
+                 implied_pct=excluded.implied_pct, typical_pct=excluded.typical_pct,
+                 captured_at=excluded.captured_at
+               WHERE earnings_snapshots.actual_pct IS NULL""",
+            (ticker, report_date, timing, price, implied, typical, now_iso()))
+
+
+def earnings_unsettled(before: str) -> list[dict]:
+    with get_conn() as conn:
+        rows = conn.execute(
+            """SELECT * FROM earnings_snapshots WHERE actual_pct IS NULL
+               AND report_date < ? ORDER BY report_date""", (before,)).fetchall()
+    return [row_to_dict(r) for r in rows]
+
+
+def earnings_settle(sid: int, actual: float) -> None:
+    with _lock, get_conn() as conn:
+        conn.execute("UPDATE earnings_snapshots SET actual_pct=?, settled_at=? WHERE id=?",
+                     (actual, now_iso(), sid))
+
+
+def earnings_settled(limit: int = 100) -> list[dict]:
+    with get_conn() as conn:
+        rows = conn.execute(
+            """SELECT * FROM earnings_snapshots WHERE actual_pct IS NOT NULL
+               ORDER BY report_date DESC LIMIT ?""", (limit,)).fetchall()
+    return [row_to_dict(r) for r in rows]
+
+
+# --- tiny key/value store (cached snapshots: pulse, earnings, etc.) ---------
+def kv_set(k: str, v: Any) -> None:
+    with _lock, get_conn() as conn:
+        conn.execute(
+            """INSERT INTO kv (k, v, updated_at) VALUES (?,?,?)
+               ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated_at=excluded.updated_at""",
+            (k, json.dumps(v, default=str), now_iso()))
+
+
+def kv_get(k: str, max_age_seconds: float | None = None) -> Any:
+    with get_conn() as conn:
+        r = conn.execute("SELECT v, updated_at FROM kv WHERE k=?", (k,)).fetchone()
+    if not r:
+        return None
+    if max_age_seconds is not None:
+        try:
+            age = (datetime.now(timezone.utc) -
+                   datetime.fromisoformat(r["updated_at"])).total_seconds()
+            if age > max_age_seconds:
+                return None
+        except Exception:
+            return None
+    try:
+        return json.loads(r["v"])
+    except Exception:
+        return None
+
+
+_two_memo: dict[str, Any] = {}
+
+
+def last_two_scans(kind: str = "full") -> tuple[list[dict], list[dict], dict]:
+    """Rows of the newest scan and the one before it (for the change log)."""
+    with get_conn() as conn:
+        ids = [r["id"] for r in conn.execute(
+            "SELECT id FROM scans WHERE kind=? ORDER BY id DESC LIMIT 2", (kind,))]
+    memo = _two_memo.get(kind)
+    if memo and memo[0] == ids:
+        return memo[1]
+    res = _last_two_load(ids)
+    _two_memo[kind] = (ids, res)
+    return res
+
+
+def _last_two_load(ids: list[int]) -> tuple[list[dict], list[dict], dict]:
+    with get_conn() as conn:
+        meta = {}
+        out = []
+        for sid in ids:
+            rows = conn.execute("SELECT detail FROM signals WHERE scan_id=?", (sid,)).fetchall()
+            out.append([json.loads(r["detail"]) for r in rows if r["detail"]])
+        if ids:
+            r = conn.execute("SELECT ran_at FROM scans WHERE id=?", (ids[-1],)).fetchone()
+            meta["prev_ran_at"] = r["ran_at"] if len(ids) > 1 else None
+    while len(out) < 2:
+        out.append([])
+    return out[0], out[1], meta
+
+
+def recent_scans(limit: int = 30) -> list[dict]:
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT id, ran_at, summary FROM scans ORDER BY id DESC LIMIT ?",
+            (limit,)).fetchall()
+    out = []
+    for r in rows:
+        try:
+            s = json.loads(r["summary"] or "{}")
+        except Exception:
+            s = {}
+        out.append({"id": r["id"], "ran_at": r["ran_at"], **{
+            k: s.get(k) for k in ("tickers_found", "depth", "used_demo", "top",
+                                  "degen_count")}})
+    return out
+
+
+def mention_series(ticker: str, limit: int = 40) -> list[dict]:
+    """Mentions + score per scan for one ticker, oldest first (drawer chart)."""
+    with get_conn() as conn:
+        rows = conn.execute(
+            """SELECT ran_at, mentions, score, price FROM signals WHERE ticker=?
+               ORDER BY id DESC LIMIT ?""", (ticker.upper(), limit)).fetchall()
+    return [row_to_dict(r) for r in reversed(rows)]
+
+
+if __name__ == "__main__":
+    init_db()
+    print(f"Initialized DB at {DB_PATH}")

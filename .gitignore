@@ -1,0 +1,36 @@
+# --- secrets & personal data: NEVER commit ---
+config.yaml
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.log
+.env
+.env.*
+_v1_backup/
+
+# --- Python ---
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# --- build output ---
+build/
+dist/
+*.exe
+*.whl
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# leftover local folders
+_tmp_up/
+_to_delete/
+tmp_*/
