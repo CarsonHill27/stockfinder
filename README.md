@@ -10,12 +10,16 @@
 ![version](https://img.shields.io/badge/version-2.4.0-4c8dff)
 ![python](https://img.shields.io/badge/python-3.10–3.14-3776ab)
 ![platform](https://img.shields.io/badge/platform-Windows%20·%20macOS%20·%20Linux-555)
+![status](https://img.shields.io/badge/status-work%20in%20progress-orange)
 
 <img src="docs/screenshots/dashboard.png" alt="StockFinder dashboard" width="100%">
 
 </div>
 
 StockFinder reads Reddit, StockTwits, X, TikTok, YouTube, news, SEC filings, congress trades and options flow. It scores every ticker it finds, tracks your portfolio with automatic sell alerts, and lets you **paper-trade the signals** to see whether they actually make money. Everything runs locally: the server only listens on `127.0.0.1`, and your API keys never leave your machine.
+
+> [!CAUTION]
+> **Work in progress.** StockFinder is a personal project under active development. Its signals, scores and auto-trader have **not been tested with real money or real investing** yet. The paper-trading tab exists precisely to find out whether they hold up. Expect bugs, rough edges and breaking changes.
 
 > [!WARNING]
 > **Not financial advice.** StockFinder turns crowd chatter, filings and price action into signals so *your own* research goes faster. Sentiment can be gamed by pump campaigns, congress trades are disclosed weeks late, and options flow is often just hedging.
