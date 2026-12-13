@@ -14,7 +14,7 @@ const rawApi = async (path, opts) => {
 // Any POST/DELETE (saving, adding, scanning…) wipes the cache so nothing stale
 // survives a change you made.
 const SWR = { m:new Map(), inflight:new Map(), FRESH:20000, dirty:false, t:null };
-const READ_POSTS = /\/api\/(earnings\/moves|ai\/brief|notify\/test)/;   // POSTs that only read
+const READ_POSTS = /\/api\/(earnings\/moves|ai\/brief|notify\/test|journal\/bear)/;   // POSTs that only read
 const NOCACHE = /\/api\/(scan\/status|search|health|ai\/|ticker\/)/;
 const swrFetch = path => {
   if(SWR.inflight.has(path)) return SWR.inflight.get(path);
@@ -194,6 +194,8 @@ const TITLES = {dashboard:['Dashboard','The tape, your book and the top signals 
   learn:['Learning hub','What every number means, and how to use it — hover any dotted label in the app'],
   settings:['Settings','Sources, Apify, keys, notifications, schedule & the desktop app']};
 // ---- v2.5 plugin views (registered by /static/mods/*.js) ----
+const SYS_TICKERS = new Set(['DATA','RISK','PORTFOLIO','JOURNAL','SYSTEM']);   // alert sources that aren't stocks
+Object.assign(ICONS, (window.SF&&SF.icons)||{});
 (function mergeModViews(){
   const SECS={Overview:'Overview',Intel:'Intel',Yours:'Yours',System:'System'};
   for(const [id,m] of Object.entries((window.SF&&SF.views)||{})){
@@ -1161,7 +1163,7 @@ async function loadAlerts(){
   for(const [k,m] of Object.entries((window.SF&&SF.alertKinds)||{})){ icon[k]=[m.icon||'alerts',m.tone||'amb']; label[k]=m.label||k; }
   V().innerHTML=`<div class="panel"><div class="panel-h"><h2>${ic('alerts',15)}Active alerts</h2><span class="sub">sell rules, watchlist targets, ${T('gap','gaps')} & ${T('extended_hours','extended-hours moves')} · also pushed to desktop / Discord / ntfy</span>
     ${STATE.alerts.length>1?'<span class="spacer"></span><button class="sm" onclick="ackAll()">Dismiss all</button>':''}</div>
-    <table><tbody>${STATE.alerts.map(a=>`<tr><td class="${(icon[a.kind]||[])[1]||''}">${ic((icon[a.kind]||['alerts'])[0],15)}</td><td>${tkLink(a.ticker)}</td><td><span class="chip">${label[a.kind]?(a.kind==='gap'?T('gap',label[a.kind]):a.kind==='ext_move'?T('extended_hours',label[a.kind]):label[a.kind]):esc(a.kind)}</span></td><td class="wrap">${esc(a.message)}</td>
+    <table><tbody>${STATE.alerts.map(a=>`<tr><td class="${(icon[a.kind]||[])[1]||''}">${ic((icon[a.kind]||['alerts'])[0],15)}</td><td>${SYS_TICKERS.has(a.ticker)?`<span class="mutc">${esc(a.ticker)}</span>`:tkLink(a.ticker)}</td><td><span class="chip">${label[a.kind]?(a.kind==='gap'?T('gap',label[a.kind]):a.kind==='ext_move'?T('extended_hours',label[a.kind]):label[a.kind]):esc(a.kind)}</span></td><td class="wrap">${esc(a.message)}</td>
       <td class="mutc">${esc(new Date(a.created_at).toLocaleString())}</td><td><button class="sm" onclick="ackAlert(${a.id})">Dismiss</button></td></tr>`).join('')
       ||'<tr><td class="empty">No active alerts. Sell signals appear here after scans.</td></tr>'}</tbody></table></div>`;
 }
@@ -1291,6 +1293,7 @@ async function openTicker(tk){
       <div id="pbBox"></div>
       <div id="aiBox"></div>
       ${Object.keys(comp).length?`<h4>${T('signal_score','Signal breakdown')}</h4>${Object.entries(comp).map(([k,v])=>`<div style="display:flex;align-items:center;gap:8px;margin:3px 0"><span class="mutc" style="width:140px">${COMP_LABEL[k]||k}</span><span class="scorebar" style="flex:1"><i style="width:${v*100}%"></i></span><span class="num" style="width:28px;text-align:right">${(v*100).toFixed(0)}</span></div>`).join('')}`:''}
+      <div id="dmQuality"></div><div id="dmJournal"></div><div id="dmRisk"></div>
       ${mix.length?`<h4>Where it's being talked about</h4><div class="chips">${mix.map(([k,v])=>`<span class="chip" style="font-size:11px">${k} <b style="color:var(--txt)">${v}</b></span>`).join('')}
         ${s.explicit_bull||s.explicit_bear?`<span class="chip" style="font-size:11px">ST bulls <b class="pos">${s.explicit_bull||0}</b> / bears <b class="neg">${s.explicit_bear||0}</b></span>`:''}</div>
         <div class="chips" style="margin-top:6px">${(s.subs||[]).slice(0,14).map(x=>`<span class="chip">r/${esc(x)}</span>`).join('')}</div>`:''}

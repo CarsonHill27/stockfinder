@@ -282,6 +282,7 @@ DEFAULTS: dict[str, Any] = {
         "min_quality_for_buy": 40,   # Investor score below this → rating capped at Watch
         "min_market_cap": 300e6,     # below this a name is flagged micro-cap
         "min_dollar_volume": 5e6,    # avg daily $ volume below this is flagged illiquid
+        "max_fetch": 60,             # fundamentals fetched per scan (top names + every Buy); the rest use cache
     },
     "risk": {
         "account_size": 0.0,         # your real trading account size ($); 0 = not set yet
@@ -296,10 +297,12 @@ DEFAULTS: dict[str, Any] = {
         "rebalance_band_pct": 5.0,   # alert when a holding drifts this many points from target
         "dca_amount": 0.0,           # $ invested each period
         "dca_frequency": "biweekly", # weekly | biweekly | semimonthly | monthly
+        "dca_start": None,           # first payday (YYYY-MM-DD) for weekly/biweekly schedules; default next Friday
         "notify_rebalance": True,
     },
     "journal": {
         "review_after_days": 30,     # prompt a review this long after an entry
+        "chase_pct": 5.0,            # buying a stock already up this much today counts as chasing
     },
     "report_card": {
         "min_trades": 50,            # closed paper trades needed before a "ready" verdict

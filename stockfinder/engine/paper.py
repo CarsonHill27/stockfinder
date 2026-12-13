@@ -379,7 +379,7 @@ def reset(starting_cash: float | None = None, quote_fn: QuoteFn | None = None) -
         raise PaperError("Starting cash is unrealistically large.")
     spy = _price(quote_fn, "SPY")
     now = _iso(_now())
-    acct = {"starting_cash": _r2(sc), "started_at": now, "spy_start": spy}
+    acct = {"starting_cash": _r2(sc), "started_at": now, "spy_start": spy, "user_reset": True}
     if _demo_mode():
         acct["demo"] = True
     with _lock:

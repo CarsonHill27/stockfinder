@@ -119,7 +119,10 @@ def wrap(quote_fn: Callable[[str], Any] | None) -> Callable[[str], Any]:
 
 def _is_empty() -> bool:
     paper.init_tables()
-    if db.kv_get(paper.ACCOUNT_KEY):
+    acct = db.kv_get(paper.ACCOUNT_KEY)
+    # a deliberate reset leaves an empty account that must stay empty; an account
+    # auto-created by a scan snapshot (no trades, never reset) still counts as blank
+    if isinstance(acct, dict) and acct.get("user_reset"):
         return False
     with db.get_conn() as conn:
         return conn.execute("SELECT COUNT(*) FROM paper_trades").fetchone()[0] == 0

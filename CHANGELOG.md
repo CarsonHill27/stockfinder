@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.5.0 — 2026-12-12 · Decision-grade: prove it, filter it, size it, journal it
+
+Built to make StockFinder usable for real decisions, without pretending it can make "good calls" by itself.
+
+- **Strategy report card + "Ready for real money?" gate** (Performance and Paper pages). Grades the paper auto-trader with win rate, expectancy, profit factor and per-trade return vs SPY. Adds a bootstrap 90% confidence range and t-stat, signal forward returns by rating at 1/5/20 days, and a walk-forward check that tunes weights on older calls and tests them on newer, unseen ones. The verdict is strict: **Ready** only when every check passes; missing data always means **Not yet**.
+- **Quality layer / Investor score.** A separate 0–100 score from profitability, growth, balance sheet, valuation and cash flow, with micro-cap and illiquidity flags. Buzz-only Strong Buy/Buy names below the quality bar are capped at Watch, with the reason shown. Quality badges in lists, a Company quality section in the ticker drawer, a dashboard panel and a leaderboard.
+- **Risk tools.** 1%-rule position sizing with ATR-based stop suggestions and R-multiple targets, real and paper portfolio exposure by position and sector against your limits, a pre-trade check (limits, degen, low quality, earnings soon), and push alerts when your real portfolio breaks a limit.
+- **Decision journal.** Trade plans with thesis, invalidation, entry/target/stop, emotion and a 9-point pre-trade checklist. **Ask the bear** has Claude argue against the trade. Reviews grade process separately from outcome (deserved success, bad break, dumb luck, poetic justice), with insights by emotion, confidence and checklist completeness, plus review reminders.
+- **Long-term investing tab.** Lot-level tracking across 401(k), Roth/traditional IRA, HSA and taxable accounts. Includes target allocation with drift and a tax-friendly cash-only rebalance plan, a paycheck contribution planner with illustrative projections, short- vs long-term holding periods, FIFO/specific-lot sales and wash-sale warnings. No funds are recommended.
+- **Data health page.** What every source delivered in each scan, a 0–100 scan trust score, and concrete fix hints (blocked Reddit, capped X results, stale Congress filters, bad Apify token), plus alerts when a source goes quiet.
+- **Plugin architecture.** New features live in `web/mods/*.js` and `routes_<feature>.py`, wired in through a small registry (`sf-registry.js`) for pages, page hooks, drawer sections, list badges, commands, icons, glossary terms and alert kinds.
+- Learning hub: about 60 new terms and 4 new guides. Tests: 158 → 299, fully offline (the suite now makes zero network calls).
+
 ## 2.4.0 — 2026-12-12 · 23/5 markets, paper trading, gap movers
 
 - **23-hour market support.** Since Dec 6, 2026 the big US exchanges (Nasdaq, NYSE Arca, Cboe EDGX, MEMX, 24X) trade overnight, 9 PM–4 AM ET Sun–Thu. StockFinder now knows every session (overnight, pre-market, regular, after-hours), the 8–9 PM daily break, and NYSE holidays and 1 PM early closes through 2028. A top-bar chip shows the live session; Settings → Auto-scan has an optional **overnight** toggle (off by default, since overnight is under 1% of volume).

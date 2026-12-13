@@ -22,6 +22,8 @@ const SF = {
   terms: [], guides: [], learnCats: [],   // learnCats entries: [id, 'Label', 'icon']
   // Alert kinds for the Alerts page: SF.alertKinds.rebalance = {icon:'target', tone:'amb', label:'Rebalance'}
   alertKinds: {},
+  // Extra icons (24px stroke paths, same format as ICONS in app.js), merged before the nav is drawn
+  icons: {},
   css(text){ const s=document.createElement('style'); s.textContent=text; document.head.appendChild(s); },
 };
 window.SF = SF;

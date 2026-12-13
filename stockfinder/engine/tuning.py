@@ -307,3 +307,119 @@ def apply_weights(weights: dict[str, float]) -> dict[str, Any]:
     CONFIG["weights"].update({c: round(clean[c], 4) for c in COMPONENTS})
 
     return {"ok": True, "weights": CONFIG["weights"], "written_to": str(cfg_path)}
+
+
+# ------------------------------------------------------------ walk-forward ---
+# `suggest()` already reports a single 60/40 out-of-sample check. The report
+# card wants something stricter before it trusts tuned weights with real money:
+#
+#   * a final **holdout** — tune on the oldest ~70% of calls, then score the
+#     newest ~30% the fit never saw, and compare with the in-sample number;
+#   * **anchored walk-forward folds** — repeatedly train on everything up to a
+#     point in time and test on the next slice, the way the tuner would actually
+#     be used week to week. One lucky split can't carry the verdict.
+#
+# Tuned weights are only "trusted" when they still help on unseen data and the
+# out-of-sample correlation hasn't collapsed relative to the in-sample one.
+
+WF_TEST_FRAC = 0.30        # newest share of observations held out
+WF_FOLDS = 3               # anchored walk-forward folds
+WF_MIN_TEST = 10           # smallest test slice worth scoring
+WF_MAX_DECAY = 0.10        # in-sample − out-of-sample correlation we tolerate
+WF_MIN_EDGE = 0.0          # out-of-sample correlation must beat this
+
+
+def fit_weights(train: list[dict], current: dict[str, float] | None = None) -> dict[str, float] | None:
+    """Weights `suggest()` would recommend from `train` alone (same rules:
+    positive Spearman only, floor, shrinkage toward `current`). None when no
+    component predicted anything in this slice."""
+    current = _normalise({c: float((current or CONFIG["weights"]).get(c, 0.0)) for c in COMPONENTS})
+    if len(train) < 3:
+        return None
+    rets = [o["daily_return_pct"] for o in train]
+    raw = {c: max(0.0, spearman([o["components"][c] for o in train], rets)) for c in COMPONENTS}
+    if sum(raw.values()) <= 0:
+        return None
+    target = _apply_floor(_normalise(raw))
+    step = MAX_STEP * min(1.0, len(train) / CONFIDENT_AT)
+    return _apply_floor({c: current[c] * (1 - step) + target[c] * step for c in COMPONENTS})
+
+
+def walk_forward(obs: list[dict], current: dict[str, float] | None = None,
+                 test_frac: float = WF_TEST_FRAC, folds: int = WF_FOLDS) -> dict[str, Any]:
+    """Out-of-sample evaluation of the tuner. Pure function of `obs`.
+
+    Returns a dict with ``status`` in ``insufficient | no_signal | holds |
+    degrades | fails`` and ``trusted`` (bool) plus the numbers behind it.
+    """
+    current = _normalise({c: float((current or CONFIG["weights"]).get(c, 0.0)) for c in COMPONENTS})
+    data = sorted(obs, key=lambda o: str(o.get("called_at") or ""))
+    n = len(data)
+    base: dict[str, Any] = {"observations": n, "test_frac": test_frac, "trusted": False,
+                            "folds": [], "holdout": None}
+    n_test = int(round(n * test_frac))
+    if n < MIN_OBSERVATIONS or n_test < WF_MIN_TEST:
+        return {**base, "status": "insufficient",
+                "reason": (f"{n} observations — need at least {max(MIN_OBSERVATIONS, int(WF_MIN_TEST / test_frac + 0.999))} "
+                           f"to hold back the newest {test_frac:.0%} as an unseen test set.")}
+
+    train, test = data[:n - n_test], data[n - n_test:]
+    w = fit_weights(train, current)
+    if w is None:
+        return {**base, "status": "no_signal",
+                "reason": "On the older data no component predicted returns, so there is nothing to tune."}
+
+    ins = score_correlation(train, w)
+    oos = score_correlation(test, w)
+    cur_oos = score_correlation(test, current)
+    holdout = {"train_n": len(train), "test_n": len(test),
+               "train_from": train[0].get("called_at"), "test_from": test[0].get("called_at"),
+               "in_sample_corr": round(ins, 4), "out_of_sample_corr": round(oos, 4),
+               "current_oos_corr": round(cur_oos, 4), "decay": round(ins - oos, 4),
+               "delta_vs_current": round(oos - cur_oos, 4),
+               "weights": {c: round(w[c], 4) for c in COMPONENTS}}
+
+    # anchored walk-forward folds over the whole history
+    fold_rows = []
+    k = max(1, int(folds))
+    chunk = n // (k + 1)
+    if chunk >= WF_MIN_TEST // 2:
+        for i in range(1, k + 1):
+            tr = data[:chunk * i]
+            te = data[chunk * i: chunk * (i + 1) if i < k else n]
+            fw = fit_weights(tr, current)
+            if fw is None or len(te) < 3:
+                continue
+            fold_rows.append({"fold": i, "train_n": len(tr), "test_n": len(te),
+                              "oos_corr": round(score_correlation(te, fw), 4),
+                              "current_corr": round(score_correlation(te, current), 4)})
+    fold_mean = (sum(f["oos_corr"] for f in fold_rows) / len(fold_rows)) if fold_rows else None
+    folds_up = sum(1 for f in fold_rows if f["oos_corr"] > WF_MIN_EDGE)
+
+    holds = oos > WF_MIN_EDGE and (ins - oos) <= WF_MAX_DECAY and oos >= cur_oos - 0.01
+    if fold_rows:
+        holds = holds and folds_up * 2 >= len(fold_rows)   # at least half the folds positive
+    if holds:
+        status = "holds"
+    elif oos > WF_MIN_EDGE:
+        status = "degrades"
+    else:
+        status = "fails"
+    reason = {
+        "holds": (f"Tuned on the older {len(train)} calls, the weights still ranked the newer "
+                  f"{len(test)} calls correctly (corr {oos:+.2f} vs {ins:+.2f} in-sample)."),
+        "degrades": (f"Still positive on unseen data ({oos:+.2f}) but much weaker than in-sample "
+                     f"({ins:+.2f}) or no better than the current weights — likely part overfit."),
+        "fails": (f"On the newest {len(test)} calls the tuned weights had no predictive power "
+                  f"(corr {oos:+.2f}). The in-sample fit ({ins:+.2f}) was mostly noise."),
+    }[status]
+    return {**base, "status": status, "trusted": status == "holds", "reason": reason,
+            "holdout": holdout, "folds": fold_rows,
+            "fold_mean_oos": round(fold_mean, 4) if fold_mean is not None else None,
+            "folds_positive": folds_up}
+
+
+def walk_forward_analyse(quote_fn: Callable[[str], dict | None],
+                         min_age_hours: float = 12.0) -> dict[str, Any]:
+    """walk_forward() on the live signal history."""
+    return walk_forward(collect_observations(quote_fn, min_age_hours))
