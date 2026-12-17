@@ -21,5 +21,6 @@ jobs:
         run: python -m pytest -q tests
       - name: JS syntax check
         run: |
-          node -e "new Function(require('fs').readFileSync('stockfinder/web/app.js','utf8'))"
-          node -e "new Function(require('fs').readFileSync('stockfinder/web/learn.js','utf8'))"
+          for f in stockfinder/web/*.js stockfinder/web/mods/*.js; do node --check "$f"; done
+      - name: JS unit tests
+        run: node tests/js/treemap.test.mjs

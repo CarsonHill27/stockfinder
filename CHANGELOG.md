@@ -1,5 +1,21 @@
 # Changelog
 
+## 3.0.0 — 2026-12-17 · Make it mine: new look, real accounts, no paper trading
+
+A full redesign for big screens, a read-only link to real brokerage accounts, and four new tools. Built by a five-agent swarm, then merged and reviewed.
+
+- **"Aurora desk" design.** Deep violet-ink base, jade/rose for gains and losses, a gold Scan button, and signal ratings coloured like loot tiers (Strong Buy legendary, Buy epic, Watch rare, Neutral common, Avoid poor). Bundled Bricolage Grotesque and Geist fonts (offline). Full-bleed layout with no width cap, extra columns at 2048–2560 px, balanced tile grids, a 72 px icon rail (`Ctrl+B`), a live market tape across the top bar, section-coloured panels and one quick page-enter reveal (off under reduced motion). CSS moved to `web/css/sf.css`.
+- **Paper trading removed** everywhere: page, auto-trader, drawer button, commands, journal account, risk source, learning content. Old `paper_*` tables in existing databases are left untouched; old journal rows show as "Archived".
+- **Report card grades the signal track record.** Every past non-degen Buy / Strong Buy call is treated as a hypothetical equal-weight buy held 10 trading days (configurable) and compared with SPY over the same window, minus a 0.20% cost. Same strict six-check gate; missing data still means "Not yet".
+- **Accounts (read-only brokerage link).** SnapTrade Personal (free; connects Fidelity via OAuth) with signed requests and 15-minute auto-sync during market hours, Fidelity Positions CSV import (no keys), and Alpaca. Accounts strip, combined positions, allocation donut, today's movers. Synced positions mirror into Portfolio (manual holdings are never touched), so P/L, sell rules, risk limits and gap alerts work on real holdings. No order code exists anywhere.
+- **Market map.** Squarified treemap of sectors (by index weight), your holdings (by value) or top signals (by score), coloured by 1D/1W/1M move.
+- **Compare.** 2–5 tickers on one normalized chart (1M–5Y) with volatility, max drawdown, a correlation grid and StockFinder's own rating and quality. `Ctrl+K` → "compare nvda amd".
+- **Signal streaks.** "On the Buy list 6 days running" — flame badges, a Streaks strip on Signals and a line in the ticker drawer.
+- **Ask the desk.** AI analyst chat grounded in your scans, holdings, watchlist, alerts and journal, with a visible "what the desk could see" list, streaming answers, threads, and an "Ask the desk about $TK" button in the drawer. Always states the bear case; never gives buy/sell sizes.
+- **Quests.** 19 habit achievements with rarity tiers and an adventurer level: set your risk size, plan before you buy, review trades, add stops, stay diversified, link an account. Never rewards trading volume, returns or degen plays.
+- Risk: broad index funds (VTI, VOO, …) no longer trip the single-stock position limit.
+- Tests: 299 → 338, plus a Node test for the treemap layout. Still zero network calls.
+
 ## 2.5.0 — 2026-12-12 · Decision-grade: prove it, filter it, size it, journal it
 
 Built to make StockFinder usable for real decisions, without pretending it can make "good calls" by itself.

@@ -4,10 +4,10 @@
 
 # StockFinder
 
-**A self-hosted stock research desk — signal scanner, quality and risk checks, a strategy report card, decision journal and long-term investing tracker — that runs as a desktop app you can pin to your taskbar.**
+**A self-hosted stock research desk — signal scanner, linked brokerage accounts, quality and risk checks, a strategy report card, an AI analyst, decision journal and long-term investing tracker — that runs as a full-screen desktop app you can pin to your taskbar.**
 
 [![tests](https://github.com/CarsonHill27/stockfinder/actions/workflows/tests.yml/badge.svg)](https://github.com/CarsonHill27/stockfinder/actions/workflows/tests.yml)
-![version](https://img.shields.io/badge/version-2.5.0-4c8dff)
+![version](https://img.shields.io/badge/version-3.0.0-FFB338)
 ![python](https://img.shields.io/badge/python-3.10–3.14-3776ab)
 ![platform](https://img.shields.io/badge/platform-Windows%20·%20macOS%20·%20Linux-555)
 ![status](https://img.shields.io/badge/status-work%20in%20progress-orange)
@@ -28,6 +28,10 @@ StockFinder reads Reddit, StockTwits, X, TikTok, YouTube, news, SEC filings, con
 
 | | |
 |---|---|
+| 🔗 **Linked accounts** | Read-only Fidelity (and other broker) sync through SnapTrade Personal, or drop Fidelity's positions CSV — every account, position and cost basis flows into Portfolio, risk and alerts. Never places orders |
+| 🗺️ **Market map & Compare** | A full-screen sector / holdings / signals treemap, normalized multi-ticker charts with volatility, drawdown and a correlation grid, and Buy-list streaks |
+| 💬 **Ask the desk** | An AI analyst (your Anthropic key) that sees your scans, holdings, watchlist and journal, always gives the bear case, and teaches the terms it uses |
+| 🏆 **Quests** | MMO-style achievements that only reward good habits — sizing, journaling, diversifying, reviewing — never trading volume or returns |
 | 📡 **Multi-source signals** | Reddit, ApeWisdom, StockTwits, 23 news feeds, plus X / TikTok / YouTube / congress / Finviz insider buys via Apify |
 | 🧮 **0–100 Signal Score** | Six components (volume, velocity, social & news sentiment, momentum, smart money), self-tuning from forward returns |
 | 🏦 **Smart money** | SEC Form 4 insider buys, congress trades, unusual options activity, analyst stance |
