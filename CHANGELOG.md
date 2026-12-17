@@ -17,6 +17,13 @@ An independent review of 3.0 plus a full click-through of every page at 2560, 20
 - Two accounts with the same name ("Individual") are told apart by their last digits.
 - Setup steps note that SnapTrade and Alpaca keys should be treated like passwords.
 
+**Report card (stricter, more honest)**
+- Stock and SPY are always priced at the same moment; calls made outside market hours are bought at the next open, so overnight gaps no longer count as gains you couldn't get.
+- Walk-forward uses fixed 10-day labels and drops training calls whose window overlaps the test period (no peeking at the future).
+- The confidence range resamples whole weeks of calls, since calls held over the same days move together.
+- Drawdown marks open calls to market every day, with realistic slot sizing.
+- New 7th gate check: at most 5% of calls may be unpriced, so faded names can't quietly drop out (survivorship bias). Price history now covers a year and up to 1,000 tickers.
+
 **Risk & numbers**
 - With accounts linked and no account size set, risk sizing and exposure use holdings + linked cash instead of holdings alone.
 - Broad-fund list: added Fidelity zero-fee and Freedom Index target-date funds; QQQ / VUG / SCHG removed, since they're mostly tech and should count toward tech concentration. The Accounts allocation warning ignores broad index funds.
