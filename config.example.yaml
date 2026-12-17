@@ -189,22 +189,16 @@ schedule:
 #   scope_top_signals: 25     # also show extended-hours moves for this many top-scored signals
 #   notify: true              # send a notification when a move crosses the threshold
 
-# --- Paper trading (fake money, for practice) --------------------------------
-# paper:
-#   starting_cash: 10000.0
-#   slippage_bps: 5           # simulated cost per fill (5 bps = 0.05%)
-#   auto:                     # optional auto-trader that follows the scanner's picks
-#     enabled: false
-#     ratings: ["Strong Buy"] # which signal ratings it buys
-#     min_score: 70
-#     allow_degen: false      # skip high-risk "degen" picks unless true
-#     position_usd: 500.0     # dollars per new position
-#     max_positions: 10
-#     take_profit_pct: 20.0   # sell when up this much
-#     stop_loss_pct: 8.0      # sell when down this much
-#     max_hold_days: 10       # sell after this many days regardless
-#     exit_on_downgrade: true # sell if the signal rating drops
-#     regular_hours_only: true # only trade 9:30 AM-4 PM ET
+# --- Strategy report card ("Ready for real money?") ---------------------------
+# Grades the signal track record: every past non-degen Buy / Strong Buy call is a
+# hypothetical equal-weight entry at the call's price, held a fixed number of
+# trading days and compared with SPY over the same days. A backtest, not a promise.
+# report_card:
+#   min_trades: 50            # judged calls needed before a "ready" verdict
+#   min_days: 28              # calendar days those calls must span
+#   max_drawdown_pct: 15.0    # worst fall allowed for the equal-weight call curve
+#   horizon_days: 10          # trading days each hypothetical call is held
+#   cost_pct: 0.20            # round-trip cost subtracted from every call (%)
 
 app:
   port: 8765

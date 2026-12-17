@@ -28,11 +28,6 @@ const TERMS = [
 {id:'demo_mode', term:'Demo data', cat:'basics', short:'Made-up sample data the app shows when it can\'t reach any live source.',
  body:'If StockFinder starts without internet (or behind a strict firewall/VPN), it switches to DEMO so you can still explore every screen. Restart the app once you\'re online to go LIVE.',
  why:'The sidebar shows LIVE or Demo data at the bottom.', watch:'Never act on demo numbers. They\'re fake.', where:['dashboard','Sidebar'], related:[]},
-{id:'paper_trading', term:'Paper trading', cat:'basics', short:'Trading with fake money at real prices, to test a strategy before risking anything.',
- body:'The Paper page is a separate pretend account (default $10,000). Buy by dollar amount and sell at the last price; positions, a trade log and an equity curve track the result. The optional <b>auto-trader</b> follows the signals for you: after each scan it buys new signals that match your rules (Strong Buy by default) and exits on take-profit, stop-loss, a time limit or a downgrade.',
- why:'It answers what the Performance tab can\'t: if you had actually <i>traded</i> these signals with real position sizes and exits, would you beat just buying the S&P 500?',
- watch:'Paper fills are kind: just a small simulated <a data-term="slippage">slippage</a> (0.05% per fill by default), no commissions and no nerves. Real results are usually worse, and it\'s easy to be brave with fake money.',
- where:['paper','Paper'], related:['benchmark','max_drawdown','win_rate','slippage']},
 
 // --------------------------------------------------------------- scoring --
 {id:'signal_score', term:'Signal score', cat:'scoring', short:'0–100 blend of six components. Higher = more attention, better tone, better tape, smarter money.',
@@ -193,7 +188,7 @@ const TERMS = [
  where:['alerts','Alerts'], related:['extended_hours','overnight_session','stop_loss']},
 {id:'bid_ask_spread', term:'Bid-ask spread', cat:'hours', short:'The difference between the best price buyers offer (bid) and the best price sellers ask. Wide spread = costly to trade.',
  body:'If the bid is $10.00 and the ask is $10.10, buying and immediately selling costs 10 cents a share, 1%. Big stocks in regular hours trade a penny wide. Small caps, options and the <a data-term="overnight_session">overnight session</a> can be many times wider, because fewer people are quoting.',
- why:'Explains why extended-hours moves in the movers panel are "hints, not settled prices", and why paper fills are better than real ones.',
+ why:'Explains why extended-hours moves in the movers panel are "hints, not settled prices", and why real fills come out a little worse than the prices a backtest assumes.',
  watch:'The "last price" can sit anywhere inside a wide spread. Always check the bid and ask before trading in thin hours.',
  where:['dashboard','Dashboard → Overnight & gap movers'], related:['slippage','extended_hours','penny']},
 
@@ -241,14 +236,14 @@ const TERMS = [
  why:'Pushes like sell alerts (toggle in Settings → Notifications).', watch:'Checks happen at scan time, so turn on auto-scan for timely alerts.', where:['watch','Watchlist'], related:[]},
 {id:'slippage', term:'Slippage', cat:'risk', short:'The difference between the price you expected and the price you actually got.',
  body:'A market order fills at whatever the other side offers. In big stocks during regular hours that\'s usually a cent or two. In penny stocks, fast markets or <a data-term="overnight_session">overnight</a> trading, the <a data-term="bid_ask_spread">spread</a> can be several percent, and a large order eats through several price levels.',
- why:'Paper trades here charge a small fixed slippage (0.05% per fill by default), which is realistic for big stocks in regular hours. Knock more off paper results for small caps and extended-hours trades.',
+ why:'The report card subtracts a round-trip cost from every call in the signal track record (0.20% by default) to stand in for spread and slippage. That\'s realistic for big stocks in regular hours; knock more off for small caps and extended-hours trades.',
  watch:'Use limit orders in thin markets. A "+8% after hours" quote isn\'t necessarily a price you can sell at.',
- where:['paper','Paper'], related:['paper_trading','bid_ask_spread','penny']},
+ where:['perf','Performance → Report card'], related:['signal_track_record','bid_ask_spread','penny']},
 {id:'max_drawdown', term:'Max drawdown', cat:'risk', short:'The worst drop from a peak to a later low: the most the account was ever underwater.',
  body:'If equity peaks at $11,000 and later falls to $9,900 before recovering, that drawdown is 10%. Max drawdown is the biggest such drop over the whole history. It measures pain, not return.',
- why:'Shown on the Paper page. Two strategies with the same return are not equal if one fell 30% along the way.',
+ why:'The report card measures it on the equal-weight curve of every Buy and Strong Buy call. Two strategies with the same return are not equal if one fell 30% along the way.',
  watch:'Losses compound against you: a 20% drawdown needs +25% to get back to even, and a 50% drawdown needs +100%.',
- where:['paper','Paper'], related:['benchmark','position_size','stop_loss']},
+ where:['perf','Performance → Report card'], related:['benchmark','position_size','stop_loss']},
 
 // ----------------------------------------------------------------- stats --
 {id:'backtest', term:'Backtest', cat:'stats', short:'Checking how a strategy would have performed on past data.',
@@ -259,7 +254,7 @@ const TERMS = [
  why:'The "label" every backtest here learns from.', watch:'Calls of different ages are not equal, and a 30-day-old call has had more time to move.', where:['perf','Performance'], related:['backtest']},
 {id:'win_rate', term:'Win rate', cat:'stats', short:'Share of calls that are up since they were made.',
  body:'A 45% win rate can still make money if winners are big and losers are small. Always read it with average and median return.',
- why:'Shown per rating and per source, and on the Paper page for closed paper trades.', watch:'In a rising market most stocks are up, so compare against the baseline.', where:['perf','Performance'], related:['forward_return','excess_return','benchmark']},
+ why:'Shown per rating and per source, and on the report card for the signal track record.', watch:'In a rising market most stocks are up, so compare against the baseline.', where:['perf','Performance'], related:['forward_return','excess_return','benchmark']},
 {id:'excess_return', term:'Edge (excess return)', cat:'stats', short:'Average return of tickers WITH a feature minus those WITHOUT it, from the same scans.',
  body:'Comparing against tickers from the same scans cancels most of the market\'s overall up/down move, so you measure the source itself, not the tape.',
  why:'The main number in source backtests.', watch:'Edge with a low t-stat is probably luck.', where:['perf','Performance → Sources'], related:['t_stat','baseline']},
@@ -281,11 +276,11 @@ const TERMS = [
 {id:'contrarian', term:'Contrarian signal', cat:'stats', short:'A source whose mentions predict LOWER returns — useful as a fade or warning, not a buy.',
  body:'If TikTok hype consistently precedes drops, a TikTok spike is a reason for caution.',
  why:'Source backtests label these explicitly.', watch:'Can flip as audiences change.', where:['perf','Performance → Sources'], related:['crowded','t_stat']},
-{id:'benchmark', term:'Benchmark (vs S&P / SPY)', cat:'stats', short:'What you measure results against. Here: the same starting cash simply put into the S&P 500 (SPY) on day one.',
- body:'"vs S&P" = your paper return minus the return of SPY, an ETF that tracks the S&P 500, over the same period. +1.6 pts means you beat the index by 1.6 percentage points. The dashed grey line on the equity curve is that hypothetical SPY account.',
+{id:'benchmark', term:'Benchmark (vs S&P / SPY)', cat:'stats', short:'What you measure results against. Here: the same money simply put into the S&P 500 (SPY) over the same days.',
+ body:'"vs SPY" = a call\'s return minus the return of SPY, an ETF that tracks the S&P 500, over the same holding days. +1.6 pts means it beat the index by 1.6 percentage points. On the report card\'s equity curve, the dashed line is the same money put into SPY instead.',
  why:'Beating zero is easy in a bull market. Beating the index is the bar any stock-picking method has to clear to be worth the effort and the risk.',
  watch:'Weeks of data are anecdote. Compare over months, and check the drawdown too: matching the S&P with twice the swings isn\'t a win.',
- where:['paper','Paper'], related:['paper_trading','baseline','max_drawdown']},
+ where:['perf','Performance → Report card'], related:['signal_track_record','baseline','max_drawdown']},
 
 // ------------------------------------------------------------------ data --
 {id:'apify', term:'Apify & Actors', cat:'data', short:'Cloud scraping platform. An "Actor" is a ready-made scraper you run with JSON input; you pay per result/run.',
@@ -344,13 +339,6 @@ const GUIDES = [
  ['Sources next','"Which sources predict?" compares tickers seen on each source with those that weren\'t, from the same scans. Read <a data-term="excess_return">edge</a> together with <a data-term="t_stat">t-stat</a>.'],
  ['Cut what doesn\'t pay','A paid Apify source sitting at "noise" after 50+ observations is probably wasting credits. A <a data-term="contrarian">contrarian</a> one is a warning signal, which is still useful.'],
  ['Tune slowly','Apply tuned weights only when the <a data-term="out_of_sample">out-of-sample</a> check is green. Re-check monthly, not daily (<a data-term="overfitting">overfitting</a>).'],
-]},
-{id:'paper', title:'Testing the signals with paper trading', mins:3, steps:[
- ['Keep it realistic','Open <b>Paper</b>. It starts with $10,000 of fake money. Keep positions around $500, about 5% of the account each, which is a sensible <a data-term="position_size">position size</a>.'],
- ['Let the rules trade','Switch on the auto-trader with Strong Buy only and the default exits (take profit, stop loss, a time limit). Every scan then trades the signals without your opinions getting in the way.'],
- ['Add your own picks','Use Quick trade, or "Paper buy" in any ticker drawer, and write down why. The log marks manual and auto trades separately, so you can compare your picks with the machine\'s.'],
- ['Judge against the index','Watch <a data-term="benchmark">vs S&P</a>, not just P&L. Read <a data-term="win_rate">win rate</a> next to <a data-term="max_drawdown">max drawdown</a>: a high win rate with one huge loss is still a bad system.'],
- ['Give it time, then adjust','Run it for at least a month before changing rules. Paper fills only model a tiny <a data-term="slippage">slippage</a>, so a strategy that only barely beats SPY on paper probably won\'t with real money.'],
 ]},
 {id:'rotation', title:'Sector rotation in 5 minutes', mins:3, steps:[
  ['Why sectors','Stocks mostly move with their sector. Knowing where money is flowing tells you where to look.'],

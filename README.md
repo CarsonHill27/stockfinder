@@ -4,7 +4,7 @@
 
 # StockFinder
 
-**A self-hosted stock research desk — signal scanner, quality and risk checks, paper-trading lab, decision journal and long-term investing tracker — that runs as a desktop app you can pin to your taskbar.**
+**A self-hosted stock research desk — signal scanner, quality and risk checks, a strategy report card, decision journal and long-term investing tracker — that runs as a desktop app you can pin to your taskbar.**
 
 [![tests](https://github.com/CarsonHill27/stockfinder/actions/workflows/tests.yml/badge.svg)](https://github.com/CarsonHill27/stockfinder/actions/workflows/tests.yml)
 ![version](https://img.shields.io/badge/version-2.5.0-4c8dff)
@@ -19,7 +19,7 @@
 StockFinder reads Reddit, StockTwits, X, TikTok, YouTube, news, SEC filings, congress trades and options flow, and scores every ticker it finds. Then it tries hard to keep you honest: a **quality layer** stops buzz alone from making a "Buy", a **strategy report card** refuses to call the signals ready for real money until the statistics say so, **risk tools** size every position, and a **decision journal** grades your process separately from your luck. A **long-term tab** handles the boring core of a portfolio: target mix, paycheck contributions, rebalancing and tax lots. Everything runs locally: the server only listens on `127.0.0.1`, and your API keys never leave your machine.
 
 > [!CAUTION]
-> **Work in progress.** StockFinder is a personal project under active development. Its signals, scores and auto-trader have **not been tested with real money or real investing** yet. The paper-trading tab exists precisely to find out whether they hold up. Expect bugs, rough edges and breaking changes.
+> **Work in progress.** StockFinder is a personal project under active development. Its signals and scores have **not been tested with real money or real investing** yet. The strategy report card exists precisely to find out whether they hold up. Expect bugs, rough edges and breaking changes.
 
 > [!WARNING]
 > **Not financial advice.** StockFinder turns crowd chatter, filings and price action into signals so *your own* research goes faster. Sentiment can be gamed by pump campaigns, congress trades are disclosed weeks late, and options flow is often just hedging.
@@ -31,12 +31,11 @@ StockFinder reads Reddit, StockTwits, X, TikTok, YouTube, news, SEC filings, con
 | 📡 **Multi-source signals** | Reddit, ApeWisdom, StockTwits, 23 news feeds, plus X / TikTok / YouTube / congress / Finviz insider buys via Apify |
 | 🧮 **0–100 Signal Score** | Six components (volume, velocity, social & news sentiment, momentum, smart money), self-tuning from forward returns |
 | 🏦 **Smart money** | SEC Form 4 insider buys, congress trades, unusual options activity, analyst stance |
-| ✅ **Ready for real money?** | Strategy report card: win rate, expectancy, profit factor, edge vs SPY with bootstrap confidence ranges, walk-forward checks and a strict readiness gate |
+| ✅ **Ready for real money?** | Strategy report card that grades the **signal track record** — every past Buy / Strong Buy call as a hypothetical equal-weight buy held 10 trading days vs SPY, after costs — with win rate, expectancy, an equity curve, bootstrap confidence ranges, walk-forward checks and a strict readiness gate |
 | 🏢 **Quality layer** | A separate 0–100 Investor score from profitability, growth, balance sheet, valuation and cash flow; buzz-only names get their rating capped |
 | 🛡️ **Risk tools** | 1%-rule position sizing with ATR-based stops, position and sector exposure limits, and a pre-trade check |
 | 📓 **Decision journal** | Trade plans with a pre-trade checklist, an AI devil's advocate ("Ask the bear"), and process-vs-outcome grading |
 | 🌱 **Long-term investing** | Lot-level tracking across 401(k) / IRA / taxable, target allocation and rebalancing, a paycheck investing planner, holding periods and wash-sale warnings |
-| 🧪 **Paper trading** | Fake-money account with a rule-based auto-trader, equity curve vs the S&P 500, win rate and max drawdown |
 | 🩺 **Data health** | Per-source health for every scan, a scan trust score, and concrete fix hints when a feed is blocked or capped |
 | 🌙 **23/5 market aware** | Overnight, pre-market and after-hours sessions, NYSE holidays, and gap-at-open alerts |
 | 📊 **Proves itself** | Performance tracking, per-source backtests ("does TikTok actually predict anything?") and weight tuning |
@@ -53,8 +52,6 @@ StockFinder reads Reddit, StockTwits, X, TikTok, YouTube, news, SEC filings, con
 | <img src="docs/screenshots/report-card.png" alt="Strategy report card"> | <img src="docs/screenshots/journal.png" alt="Decision journal"> |
 | **Long-term investing** | **Data health** |
 | <img src="docs/screenshots/long-term.png" alt="Long-term investing"> | <img src="docs/screenshots/data-health.png" alt="Data health"> |
-| **Paper trading** | |
-| <img src="docs/screenshots/paper.png" alt="Paper trading"> | |
 
 <sub>Screenshots use the built-in demo data.</sub>
 
@@ -131,28 +128,28 @@ The **Performance** tab measures how past calls actually did; the tuner suggests
 launcher.py              desktop shell: single instance, server, tray, native window
 stockfinder/
   scan.py                scan orchestrator
-  server.py              FastAPI app (+ routes_<feature>.py for movers, paper, report,
+  server.py              FastAPI app (+ routes_<feature>.py for movers, report,
                          health, quality, risk, invest, journal)
   cache.py               stale-while-revalidate cache
   sources/               reddit, stocktwits, news, market, extended-hours, apewisdom, apify,
                          yahoo_plus, sec, macro, calendars, earnings_moves, crypto
-  engine/                scoring, smart_money, degen, alerts, portfolio, paper, gaps,
+  engine/                scoring, smart_money, degen, alerts, portfolio, quotes, gaps,
                          market_calendar, performance, tuning, source_backtest, rotation,
                          report_card, data_health, quality, risk, investing, journal, jobs
   integrations.py        Discord / ntfy / desktop push, Claude briefs, Alpaca
   web/                   dashboard (index.html, app.js, learn.js glossary, icons)
   web/mods/              feature modules that plug into the UI via sf-registry.js
   seed/                  deterministic demo data (used offline and in tests)
-tests/                   299 offline tests
+tests/                   262 offline tests
 docs/screenshots/        README images
 ```
 
-Your data stays local and untracked: `config.yaml` (settings and keys), `data/stockfinder.db` (scans, portfolio, paper trades, journal, long-term lots, alerts) and `data/stockfinder.log`.
+Your data stays local and untracked: `config.yaml` (settings and keys), `data/stockfinder.db` (scans, portfolio, journal, long-term lots, alerts) and `data/stockfinder.log`.
 
 ## Development
 
 ```bash
-python -m pytest -q tests     # 299 tests, fully offline (demo data, no network)
+python -m pytest -q tests     # 262 tests, fully offline (demo data, no network)
 ```
 
 GitHub Actions runs the test suite and a JavaScript syntax check on every push. When nothing live is reachable, the app starts in **demo mode** with deterministic sample data. Accounts or alerts created in demo mode never leak into live tracking.

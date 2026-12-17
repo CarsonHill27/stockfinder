@@ -2,7 +2,9 @@
 // AI devil's advocate. See /static/sf-registry.js for the plug-in points.
 'use strict';
 (function(){
-const ACCTS=[['real','Real'],['paper','Paper'],['long_term','Long-term']];
+const ACCTS=[['real','Real'],['long_term','Long-term']];
+// 'archived' = entries an older version filed under its practice (paper) account; they still load and count.
+const ARCHIVED=['archived','Archived'];
 const ACTS=[['buy','Buy'],['sell','Sell'],['pass','Pass'],['watch','Watch']];
 const EMOS=[['calm','Calm','pos'],['confident','Confident','pos'],['bored','Bored','mutc'],['fomo','FOMO','neg'],['fear','Fear','neg'],['greed','Greed','neg'],['revenge','Revenge','neg']];
 const EMO=Object.fromEntries(EMOS.map(e=>[e[0],e]));
@@ -11,7 +13,7 @@ const HOT=new Set(['fomo','fear','greed','revenge']);
 const J = window.SFJ = { f:{status:'',account:''}, ck:null, ctx:null, stats:null, bear:null, editId:null, entries:[] };
 
 // --------------------------------------------------------------- helpers ---
-const acctLbl=a=>(ACCTS.find(x=>x[0]===a)||[a,a||'—'])[1];
+const acctLbl=a=>([...ACCTS,ARCHIVED].find(x=>x[0]===a)||[a,a||'—'])[1];
 const actLbl=a=>(ACTS.find(x=>x[0]===a)||[a,a||'—'])[1];
 const n2=v=>(v==null||v==='')?null:(isFinite(+v)?+v:null);
 const fmtD=ts=>{ try{ return new Date(ts).toLocaleDateString(undefined,{month:'short',day:'numeric'}); }catch{ return '—'; } };
@@ -79,7 +81,7 @@ function draw(ent, st){
             <td style="text-align:right"><button class="sm primary" onclick="SFJ.open(${e.id},'review')">Review</button></td></tr>`).join('')}</tbody></table></div>`:''}
         <div class="panel">${ph('journal','Decisions', rows.length!==all.length?`${rows.length} of ${all.length}`:'', `<button class="sm primary" onclick="SFJ.plan()">${ic('plus',12)} New trade plan</button>`)}
           <div class="toolbar">${seg('status',[['','All'],['open','Open'],['closed','Closed'],['due','Due'],['reviewed','Reviewed']])}
-            ${seg('account',[['','All accounts'],...ACCTS])}</div>
+            ${seg('account',[['','All accounts'],...ACCTS,...(all.some(e=>e.account==='archived')?[ARCHIVED]:[])])}</div>
           <div class="scroll" style="max-height:620px"><table class="jtab"><thead><tr><th>Ticker</th><th>Action</th><th>Entry · target / stop</th><th>${T('reward_risk_ratio','R:R')}</th><th>Emotion</th><th>${T('pre_trade_checklist','Checklist')}</th><th>Process</th><th>vs SPY</th><th>Status</th></tr></thead><tbody>${tbl}</tbody></table></div>
           <div class="footnote">vs SPY is signed by the decision: a <b>pass</b> or <b>sell</b> scores well when the stock then lagged the S&P 500. Process is judged only on what you knew at the time — checklist, written plan, emotion and size.</div></div>
       </div>
@@ -134,7 +136,7 @@ J.plan = async function(tk, entry){
     <form class="pad" id="jpForm" onsubmit="return SFJ.save(event)" autocomplete="off">
       <div class="jp-cols"><div class="jp-left">
         <div class="jp-top"><label class="f">Ticker<input id="jpT" required spellcheck="false" placeholder="NVDA" value="${esc(e.ticker||tk||'')}" style="width:110px"></label>
-          <label class="f">Account${segs('account',ACCTS)}</label><label class="f">Action${segs('action',ACTS)}</label></div>
+          <label class="f">Account${segs('account',e.account==='archived'?[...ACCTS,ARCHIVED]:ACCTS)}</label><label class="f">Action${segs('action',ACTS)}</label></div>
         <div id="jpCtx" class="jp-ctx mutc">${(e.ticker||tk)?'<span class="loader sm"></span> reading the latest scan…':'Type a ticker to pull its price, signal and earnings date.'}</div>
         <label class="f"><span>${T('thesis','Thesis')} — why am I doing this?</span><textarea id="jpThesis" maxlength="2000" placeholder="In one or two sentences, in my own words. Not 'it's trending'.">${val('thesis')}</textarea></label>
         <label class="f"><span>Catalyst — what should move it, and when?</span><input id="jpCat" maxlength="500" placeholder="e.g. earnings on the 24th, product launch, index inclusion" value="${val('catalyst')}"></label>
@@ -388,7 +390,7 @@ SF.drawer.push(async (tk, d, body)=>{
 });
 
 // ------------------------------------------------------------- registry ---
-SF.views.journal={icon:'journal', label:'Journal', section:'Yours', after:'paper', title:'Decision journal',
+SF.views.journal={icon:'journal', label:'Journal', section:'Yours', after:'portfolio', title:'Decision journal',
   sub:'Trade plans, a pre-trade checklist, the bear case — and honest grades afterwards', live:true, render};
 SF.alertKinds.journal_review={icon:'journal', tone:'amb', label:'Journal review'};
 SF.cmds.push({label:'New trade plan', icon:'journal', hint:'action', run:()=>J.plan()});

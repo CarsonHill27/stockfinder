@@ -219,20 +219,17 @@ def test_exposure_empty_and_unknown_sector():
     assert not ex["sectors"][0]["over_limit"] and ex["notes"]
 
 
-def test_exposure_paper_account():
-    from stockfinder.engine import paper
-    config_paper = copy.deepcopy(config.CONFIG["paper"])
-    try:
-        config.CONFIG["paper"]["slippage_bps"] = 0
-        paper.trade("NVDA", "buy", qf, dollars=2000)
-        ex = risk.exposure("paper", quote_fn=qf)
-        assert ex["basis"] == "paper_equity" and ex["account"] == pytest.approx(10000)
-        assert ex["cash_pct"] == pytest.approx(80.0)
-        assert ex["positions"][0]["weight_pct"] == pytest.approx(20.0)
-        assert ex["breaches"][0]["key"] == "NVDA"
-    finally:
-        config.CONFIG["paper"].clear()
-        config.CONFIG["paper"].update(config_paper)
+def test_legacy_paper_source_is_ignored():
+    """v3.0 removed the paper account: an old caller passing source="paper"
+    gets the real portfolio, never an error and never a paper table."""
+    _hold()
+    ex = risk.exposure("paper", quote_fn=qf)
+    assert ex["source"] == "portfolio" and ex["basis"] == "portfolio_value" and ex["count"] == 4
+    c = risk.check_trade("KO", 500, "paper", quote_fn=qf)
+    assert c["ticker"] == "KO"
+    with db.get_conn() as conn:
+        names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert not any(n.startswith("paper_") for n in names)
 
 
 # --------------------------------------------------------------- pre-trade ---
@@ -396,7 +393,8 @@ def test_routes_size_and_check(client):
     assert c["verdict"] in ("ok", "caution", "blocked") and c["ticker"] == "KO"
     assert client.get("/api/risk/check", params={"ticker": "KO", "dollars": 500}).json()["ticker"] == "KO"
     assert client.post("/api/risk/check", json={"ticker": "KO"}).status_code == 400
-    assert client.post("/api/risk/check", json={"ticker": "KO", "dollars": 5, "source": "x"}).status_code == 400
+    # a legacy/unknown source is accepted and ignored — the real portfolio is the only book
+    assert client.post("/api/risk/check", json={"ticker": "KO", "dollars": 500, "source": "paper"}).json()["ticker"] == "KO"
 
 
 def test_routes_size_falls_back_to_portfolio_value(client):
@@ -413,7 +411,7 @@ def test_routes_exposure_and_atr(client):
     _hold()
     d = client.get("/api/risk/exposure?source=portfolio").json()
     assert d["count"] == 4 and d["breaches"]
-    assert client.get("/api/risk/exposure?source=nope").status_code == 400
+    assert client.get("/api/risk/exposure?source=paper").json()["source"] == "portfolio"
     a = client.get("/api/risk/atr/KO").json()
     assert a["ticker"] == "KO" and a["atr"] > 0
     assert client.get("/api/risk/atr/b@d!").status_code == 400

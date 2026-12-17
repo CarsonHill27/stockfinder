@@ -35,8 +35,6 @@ app = FastAPI(title="StockFinder", version=__version__)
 app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
 from .routes_movers import router as _movers_router  # noqa: E402
 app.include_router(_movers_router)
-from .routes_paper import router as _paper_router  # noqa: E402
-app.include_router(_paper_router)
 
 # v2.5 feature modules: each ships its own APIRouter in stockfinder/routes_<name>.py
 import importlib  # noqa: E402
@@ -60,8 +58,6 @@ def _startup() -> None:
     db.init_db()
     scheduler.start()
     jobs.runner.listeners.append(lambda _res: _after_scan())
-    from .engine import paper
-    jobs.runner.listeners.append(paper.on_scan)
     # v2.5 engines may expose on_scan(result) (called after every scan) and tick() (every ~5 min)
     for name in ("report_card", "data_health", "quality", "risk", "investing", "journal"):
         try:

@@ -36,7 +36,13 @@ from ..config import CONFIG
 QuoteFn = Callable[[str], Any]
 ClosesFn = Callable[[str, datetime], Any]
 
-ACCOUNTS = ("real", "paper", "long_term")
+ACCOUNTS = ("real", "long_term")                 # what a new entry can be filed under
+ARCHIVED = "archived"
+# v3.0 removed paper trading. Entries older versions filed under "paper" still
+# load and still count — they read back as "archived" so they never mix with
+# real-money results. Nothing in the DB is rewritten.
+LEGACY_ACCOUNTS = {"paper": ARCHIVED}
+STORED_ACCOUNTS = (*ACCOUNTS, ARCHIVED)
 ACTIONS = ("buy", "sell", "pass", "watch")
 EMOTIONS = ("calm", "confident", "bored", "fomo", "fear", "greed", "revenge")
 STATUSES = ("open", "closed", "reviewed")
@@ -61,7 +67,7 @@ CREATE TABLE IF NOT EXISTS journal (
     created_at TEXT NOT NULL,
     updated_at TEXT,
     ticker TEXT NOT NULL,
-    account TEXT NOT NULL DEFAULT 'real',      -- real | paper | long_term
+    account TEXT NOT NULL DEFAULT 'real',      -- real | long_term | archived (old 'paper' rows)
     action TEXT NOT NULL DEFAULT 'buy',        -- buy | sell | pass | watch
     thesis TEXT DEFAULT '',
     catalyst TEXT DEFAULT '',
@@ -424,8 +430,14 @@ def _loads(s: Any, default: Any) -> Any:
     return v if isinstance(v, type(default)) else default
 
 
+def _account_out(v: Any) -> str:
+    a = str(v or "real")
+    return LEGACY_ACCOUNTS.get(a, a)
+
+
 def _row_out(r: Any) -> dict:
     d = dict(r)
+    d["account"] = _account_out(d.get("account"))
     d["checklist"] = _loads(d.pop("checklist_json", None), {})
     d["signal_snapshot"] = _loads(d.pop("signal_snapshot_json", None), {})
     d["outcome"] = _loads(d.pop("outcome_json", None), {}) or None
@@ -455,9 +467,11 @@ def _clean(data: dict, partial: bool = False) -> dict:
         if not tk or not _TICKER_RE.match(tk):
             raise JournalError("Enter a valid ticker.")
         out["ticker"] = tk
-    for k, allowed, dflt in (("account", ACCOUNTS, "real"), ("action", ACTIONS, "buy")):
+    for k, allowed, dflt in (("account", STORED_ACCOUNTS, "real"), ("action", ACTIONS, "buy")):
         if k in data or not partial:
             v = str(data.get(k) or dflt).strip().lower().replace("-", "_").replace(" ", "_")
+            if k == "account":
+                v = LEGACY_ACCOUNTS.get(v, v)
             if v not in allowed:
                 raise JournalError(f"{k} must be one of: {', '.join(allowed)}.")
             out[k] = v
@@ -576,8 +590,13 @@ def list_entries(status: str | None = None, ticker: str | None = None,
         q += " AND ticker=?"
         args.append(ticker.strip().upper())
     if account:
-        q += " AND account=?"
-        args.append(account)
+        acct = LEGACY_ACCOUNTS.get(account, account)
+        if acct == ARCHIVED:
+            q += " AND account IN (?, ?)"
+            args += [ARCHIVED, "paper"]
+        else:
+            q += " AND account=?"
+            args.append(acct)
     q += " ORDER BY created_at DESC, id DESC LIMIT ?"
     args.append(int(limit))
     with db.get_conn() as conn:
@@ -779,7 +798,7 @@ def stats() -> dict:
         if sub:
             by_ck[band] = _bucket(sub)
     by_account = {a: _bucket([r for r in graded if r["account"] == a])
-                  for a in ACCOUNTS if any(r["account"] == a for r in graded)}
+                  for a in STORED_ACCOUNTS if any(r["account"] == a for r in graded)}
     quads: dict[str, dict] = {k: {"label": v[0], "note": v[1], "n": 0, "ids": [], "tickers": []}
                               for k, v in QUADRANTS.items()}
     for r in graded:
@@ -1126,11 +1145,11 @@ def tick() -> None:
 _DEMO = [
     ("MSFT", "real", "buy", "calm", 4, 9, 58, 470.0, 540.0, 440.0, 1500.0, 512.3, 662.0, 684.2, "reviewed", "neither",
      "Azure growth re-accelerating and Copilot seats showing up in guidance; quality 85.", "Azure growth below 30% next report", "Waited for a pullback; plan did the work."),
-    ("AMD", "paper", "buy", "fomo", 4, 3, 52, 182.0, 210.0, 168.0, 1200.0, 166.0, 664.0, 676.0, "reviewed", "stop",
+    ("AMD", "real", "buy", "fomo", 4, 3, 52, 182.0, 210.0, 168.0, 1200.0, 166.0, 664.0, 676.0, "reviewed", "stop",
      "Everyone on r/stocks is talking about the new AI chip.", "", "Bought a green candle because of the thread. The stop saved me."),
-    ("GME", "paper", "buy", "fomo", 3, 2, 47, 27.5, 40.0, 22.0, 600.0, 21.1, 667.0, 671.0, "reviewed", "stop",
+    ("GME", "real", "buy", "fomo", 3, 2, 47, 27.5, 40.0, 22.0, 600.0, 21.1, 667.0, 671.0, "reviewed", "stop",
      "Squeeze 2.0, short interest is up.", "", "Held below the stop hoping. Pure hype entry."),
-    ("TSLA", "paper", "buy", "fomo", 2, 3, 44, 352.0, 420.0, 320.0, 800.0, 362.0, 668.0, 671.5, "reviewed", "neither",
+    ("TSLA", "real", "buy", "fomo", 2, 3, 44, 352.0, 420.0, 320.0, 800.0, 362.0, 668.0, 671.5, "reviewed", "neither",
      "Robotaxi hype week.", "", "Up, but SPY was up too and I had no plan. Dumb luck."),
     ("KO", "long_term", "buy", "calm", 3, 9, 41, 72.4, 82.0, 66.0, 1000.0, None, 669.0, 684.2, "reviewed", "neither",
      "Defensive dividend compounder for the long-term bucket; payout covered.", "Dividend cut or volume declines two quarters running", "Boring and fine. It lagged a strong market, which is OK for this bucket."),

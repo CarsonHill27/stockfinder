@@ -63,7 +63,7 @@ def _sizing(b: dict) -> dict:
     account = _opt(b.get("account"), "Account size")
     risk_pct = _opt(b.get("risk_pct"), "Risk per trade %")
     max_pos = _opt(b.get("max_position_pct"), "Max position %")
-    source = "paper" if b.get("source") == "paper" else "portfolio"
+    source = "portfolio"      # the only book; a legacy ?source= is accepted and ignored
 
     if tk and entry is None:
         try:
@@ -85,10 +85,7 @@ def _sizing(b: dict) -> dict:
 
     basis, note = "input", None
     if account is None:
-        if source == "paper":
-            book = risk._positions("paper", None)
-            account, basis, note = book["account"], "paper_equity", "Paper account equity."
-        elif cfg["account_size"] > 0:
+        if cfg["account_size"] > 0:
             account, basis = cfg["account_size"], "setting"
         else:
             book = risk._positions("portfolio", None)
@@ -136,9 +133,8 @@ async def api_risk_size_get(request: Request):
 
 @router.get("/api/risk/exposure")
 async def api_risk_exposure(source: str = "portfolio"):
-    if source not in ("portfolio", "paper"):
-        return _err("source must be portfolio or paper.")
-    return await asyncio.to_thread(risk.exposure, source)
+    # ``source`` is accepted for old clients and ignored: the real portfolio is the only book.
+    return await asyncio.to_thread(risk.exposure, "portfolio")
 
 
 @router.post("/api/risk/check")
@@ -148,10 +144,7 @@ async def api_risk_check(request: Request):
         dollars = _opt(b.get("dollars"), "Amount")
         if dollars is None:
             raise risk.RiskError("Enter a dollar amount above $0.")
-        source = b.get("source") or "portfolio"
-        if source not in ("portfolio", "paper"):
-            raise risk.RiskError("source must be portfolio or paper.")
-        return await asyncio.to_thread(risk.check_trade, b.get("ticker"), dollars, source)
+        return await asyncio.to_thread(risk.check_trade, b.get("ticker"), dollars, "portfolio")
     except risk.RiskError as e:
         return _err(str(e))
 
@@ -163,9 +156,7 @@ async def api_risk_check_get(ticker: str = "", dollars: str = "", source: str = 
         amt = _opt(dollars, "Amount")
         if amt is None:
             raise risk.RiskError("Enter a dollar amount above $0.")
-        if source not in ("portfolio", "paper"):
-            raise risk.RiskError("source must be portfolio or paper.")
-        return await asyncio.to_thread(risk.check_trade, ticker, amt, source)
+        return await asyncio.to_thread(risk.check_trade, ticker, amt, "portfolio")
     except risk.RiskError as e:
         return _err(str(e))
 

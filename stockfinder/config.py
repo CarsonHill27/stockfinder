@@ -305,29 +305,16 @@ DEFAULTS: dict[str, Any] = {
         "chase_pct": 5.0,            # buying a stock already up this much today counts as chasing
     },
     "report_card": {
-        "min_trades": 50,            # closed paper trades needed before a "ready" verdict
-        "min_days": 28,
-        "max_drawdown_pct": 15.0,
+        # The gate grades the signal track record: every past non-degen Buy / Strong Buy
+        # call is a hypothetical equal-weight entry held `horizon_days` trading days.
+        "min_trades": 50,            # judged calls needed before a "ready" verdict
+        "min_days": 28,              # calendar days the judged calls must span
+        "max_drawdown_pct": 15.0,    # worst fall of the equal-weight call curve
+        "horizon_days": 10,          # trading days each hypothetical call is held
+        "cost_pct": 0.20,            # round-trip cost assumption subtracted from every call
     },
     "data_health": {
         "quiet_after_scans": 3,      # warn when a source returns nothing this many scans in a row
-    },
-    "paper": {
-        "starting_cash": 10000.0,
-        "slippage_bps": 5,           # simulated cost per fill (0.05%)
-        "auto": {
-            "enabled": False,
-            "ratings": ["Strong Buy"],   # which signal ratings the auto-trader buys
-            "min_score": 70,
-            "allow_degen": False,
-            "position_usd": 500.0,
-            "max_positions": 10,
-            "take_profit_pct": 20.0,
-            "stop_loss_pct": 8.0,
-            "max_hold_days": 10,
-            "exit_on_downgrade": True,
-            "regular_hours_only": True,
-        },
     },
     "app": {
         "port": 8765,                # fixed so the window / PWA URL is stable
@@ -355,6 +342,17 @@ def _deep_merge(base: dict, override: dict) -> dict:
     return out
 
 
+# Sections older versions wrote to config.yaml that no longer mean anything
+# (v3.0 removed paper trading). They are ignored on load, never an error.
+OBSOLETE_SECTIONS = ("paper",)
+
+
+def _drop_obsolete(cfg: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(cfg, dict):
+        return {}
+    return {k: v for k, v in cfg.items() if k not in OBSOLETE_SECTIONS}
+
+
 def load_config(path: str | os.PathLike | None = None) -> dict[str, Any]:
     """Load config.yaml if present, else fall back to defaults."""
     candidate = Path(path) if path else ROOT / "config.yaml"
@@ -362,7 +360,7 @@ def load_config(path: str | os.PathLike | None = None) -> dict[str, Any]:
     if candidate.exists():
         with open(candidate, "r", encoding="utf-8") as fh:
             user_cfg = yaml.safe_load(fh) or {}
-    return _deep_merge(DEFAULTS, user_cfg)
+    return _deep_merge(DEFAULTS, _drop_obsolete(user_cfg))
 
 
 CONFIG = load_config()
@@ -391,7 +389,7 @@ def save_user_config(patch: dict[str, Any]) -> dict[str, Any]:
     with open(ROOT / "config.yaml", "w", encoding="utf-8") as fh:
         yaml.safe_dump(user, fh, sort_keys=False, default_flow_style=False,
                        allow_unicode=True)
-    merged = _deep_merge(DEFAULTS, user)
+    merged = _deep_merge(DEFAULTS, _drop_obsolete(user))
     for k, v in merged.items():
         if isinstance(v, dict) and isinstance(CONFIG.get(k), dict):
             CONFIG[k].clear()

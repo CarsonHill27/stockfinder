@@ -22,8 +22,8 @@ def _demo() -> bool:
 
 
 def _qf():
-    from .engine import paper
-    return paper.quote_fn_for_app()
+    from .engine import quotes
+    return quotes.quote_fn_for_app()
 
 
 def _prep() -> None:

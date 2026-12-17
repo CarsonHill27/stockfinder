@@ -1,6 +1,6 @@
 // risk module (v2.5) — see /static/sf-registry.js
 // Position-size calculator (ticker drawer + command palette modal), Exposure &
-// limits panel on Portfolio and Paper, risk_limit alerts, glossary + guide.
+// limits panel on Portfolio, risk_limit alerts, glossary + guide.
 // Everything is advisory: nothing here places or blocks an order.
 'use strict';
 (function(){
@@ -59,20 +59,19 @@
   // live. Sizing runs server-side via GET /api/risk/size (rawApi: no client
   // cache, and a GET doesn't wipe the app cache the way a POST would).
   R.mount = function(root, opt){
-    const st = {tk:opt.ticker, src:'portfolio', touched:{}, seq:0, atrStop:null};
+    const st = {tk:opt.ticker, touched:{}, seq:0, atrStop:null};
     root.innerHTML = `<div class="rkin">
         <label class="f"><span>Entry $</span><input data-k="entry" type="number" step="any" min="0" value="${opt.price??''}"></label>
         <label class="f"><span>${T('stop_loss','Stop')} $</span><input data-k="stop" type="number" step="any" min="0"></label>
         <label class="f"><span>Account $</span><input data-k="account" type="number" step="any" min="0"></label>
         <label class="f"><span>${T('risk_per_trade','Risk')} %</span><input data-k="risk_pct" type="number" step="any" min="0" max="10"></label></div>
-      <div class="rkctl"><div class="segs sm"><button type="button" class="seg on" data-src="portfolio">Real account</button><button type="button" class="seg" data-src="paper">Paper</button></div>
-        <span class="mutc rkatr"></span><span class="spacer" style="flex:1"></span></div>
+      <div class="rkctl"><span class="mutc rkatr"></span><span class="spacer" style="flex:1"></span></div>
       <div class="rkout"><span class="loader sm"></span> <span class="mutc">sizing…</span></div>`;
     const inp = k => root.querySelector(`[data-k="${k}"]`);
     let t=null;
     const run = async () => {
       const my = ++st.seq, out = root.querySelector('.rkout');
-      const q = {ticker:st.tk, source:st.src, entry:inp('entry').value};
+      const q = {ticker:st.tk, entry:inp('entry').value};
       for(const k of ['stop','account','risk_pct']) if(st.touched[k]) q[k]=inp(k).value;
       let d;
       try{ d = await rawApi('/api/risk/size?'+qs(q)); }
@@ -91,9 +90,6 @@
     };
     const later = () => { clearTimeout(t); t=setTimeout(run, 320); };
     root.querySelectorAll('[data-k]').forEach(el=>el.addEventListener('input', ()=>{ st.touched[el.dataset.k]=true; later(); }));
-    root.querySelectorAll('[data-src]').forEach(b=>b.onclick=()=>{ st.src=b.dataset.src;
-      root.querySelectorAll('[data-src]').forEach(x=>x.classList.toggle('on', x===b));
-      st.touched.account=false; inp('account').value=''; run(); });
     root.addEventListener('click', e=>{ if(e.target.closest('[data-reset]')){ e.preventDefault();
       st.touched.stop=false; if(st.atrStop!=null) inp('stop').value=st.atrStop; run(); } });
     run();
@@ -119,7 +115,7 @@
       ...(c.notes||[]).map(x=>`<li>${esc(x)}</li>`)].join('');
     const p=c.position||{}, s=c.sector_weight||{}, ca=c.cash||{};
     return `<div class="rkchk"><div class="vh"><span class="${tone}">${ic(icon,14)}</span><b class="${tone}">${lbl}</b>
-        <span class="mutc">pre-trade check · ${c.source==='paper'?'paper account':'real portfolio'} · advisory only</span></div>
+        <span class="mutc">pre-trade check · your portfolio · advisory only</span></div>
       <div class="imp"><span>${esc(c.ticker)} <b>${f1(p.before_pct)} → ${f1(p.after_pct)}</b> / ${p.limit}%</span>
         <span>${esc(c.sector)} <b>${f1(s.before_pct)} → ${f1(s.after_pct)}</b>${s.exempt?' (no limit)':' / '+s.limit+'%'}</span>
         ${ca.after_pct!=null?`<span>Cash <b>${f1(ca.before_pct)} → ${f1(ca.after_pct)}</b> / min ${ca.limit}%</span>`:''}
@@ -136,7 +132,7 @@
     box.className='rkd'; box.open = store.get('rkOpen', true);
     box.innerHTML = `<summary>${ic('scale',14)}<b>Position size</b><span class="mutc">· how many shares fit your risk rules</span></summary><div class="rkbody"></div>`;
     const slot = body.querySelector('#dmRisk');
-    const anchor = body.querySelector('#aiBox') || body.querySelector('#pbBox');
+    const anchor = body.querySelector('#aiBox');
     if(slot) slot.appendChild(box); else if(anchor) anchor.after(box); else body.appendChild(box);
     let mounted=false;
     const go_ = () => { if(!mounted && box.open){ mounted=true; R.mount(box.querySelector('.rkbody'), {ticker:tk, price}); } };
@@ -175,13 +171,13 @@
 
   R.expHtml = function(d){
     const s=d.settings||{}, pos=d.positions||[], secs=d.sectors||[], b=d.beta;
-    const isPaper=d.source==='paper', noAcct=!isPaper && !(s.account_size>0);
+    const noAcct=!(s.account_size>0);
     const lg=d.largest;
     const brs=(d.breaches||[]).length ? `<div class="warnbox">${d.breaches.map(x=>`<div>${ic('shield',13)} ${esc(x.message)}</div>`).join('')}</div>` : '';
-    const sub = isPaper ? 'share of paper equity' : noAcct ? 'share of holdings · no account size set' : `share of your $${Number(s.account_size).toLocaleString()} account`;
+    const sub = noAcct ? 'share of holdings · no account size set' : `share of your $${Number(s.account_size).toLocaleString()} account`;
     const field=(k,lbl,sub,step,w)=>`<div class="setrow"><div class="h">${lbl}${sub?`<small>${sub}</small>`:''}</div><div><input type="number" step="${step}" min="0" data-rs="${k}" value="${s[k]??''}" style="width:${w||100}px"></div></div>`;
     const showSet = noAcct || store.get('rkSet', false);
-    return `${ph('shield', isPaper?'Paper exposure & limits':'Exposure & limits', `<span title="${esc(d.basis_note||'')}">${sub}</span>`,
+    return `${ph('shield', 'Exposure & limits', `<span title="${esc(d.basis_note||'')}">${sub}</span>`,
         `<button class="sm" onclick="SFRisk.openCalc()">${ic('scale',13)} Position size</button><button class="sm" onclick="SFRisk.toggleSet()">${ic('settings',13)} Limits</button>`)}
       <div class="mgrid">
         ${mb('Largest position', lg?`${esc(lg.ticker)} <span class="${lg.weight_pct>s.max_position_pct?'amb':''}">${f1(lg.weight_pct)}</span>`:'—')}
@@ -192,7 +188,7 @@
       ${brs?`<div class="rkbr">${brs}</div>`:(pos.length?`<div class="rkbr"><div class="okbox">${ic('check',13)} Inside every limit you've set.</div></div>`:'')}
       <div class="grid rkcols" style="margin-top:6px">
         <div><div class="rkh">${T('position_size','Positions')}<span class="spacer"></span><span>limit ${s.max_position_pct}% ┆</span></div>
-          ${bars(pos, s.max_position_pct, x=>`${tkLink(x.ticker)}${x.is_degen?'<span class="bdg new" title="Degen play">degen</span>':''}`, {empty:isPaper?'No open paper positions.':'No holdings yet — add some above.'})}</div>
+          ${bars(pos, s.max_position_pct, x=>`${tkLink(x.ticker)}${x.is_degen?'<span class="bdg new" title="Degen play">degen</span>':''}`, {empty:'No holdings yet — add some above.'})}</div>
         <div><div class="rkh">${T('sector_exposure','Sectors')}<span class="spacer"></span><span>limit ${s.max_sector_pct}% ┆</span></div>
           ${bars(secs, s.max_sector_pct, x=>esc(x.sector), {empty:'No sectors yet.'})}</div></div>
       ${(d.notes||[]).length?`<div class="footnote">${d.notes.map(esc).join(' ')}</div>`:''}
@@ -218,9 +214,9 @@
     catch(e){ toast('Couldn\'t save: '+e.message, 5000); }
   };
 
-  // build (or rebuild) the panel on Portfolio / Paper
+  // build (or rebuild) the panel on Portfolio
   R.inject = async function(force){
-    const v=STATE.view; if(v!=='portfolio' && v!=='paper') return;
+    const v=STATE.view; if(v!=='portfolio') return;
     const view=V(); if(!view || !view.querySelector('.stats')) return;   // still loading
     let el=$('#rkExp', view);
     if(el && !force) return;
@@ -228,15 +224,14 @@
       el.innerHTML=`<div class="note"><span class="loader"></span> measuring exposure…</div>`;
       const disc=view.querySelector(':scope > .disclaimer'); if(disc) disc.before(el); else view.appendChild(el); }
     const keepOpen = !$('#rkSet')?.hidden;
-    let d; try{ d=await api('/api/risk/exposure?source='+(v==='paper'?'paper':'portfolio')); }
+    let d; try{ d=await api('/api/risk/exposure?source=portfolio'); }
     catch(e){ if(el.isConnected) el.innerHTML=`<div class="note">Couldn't measure exposure: ${esc(e.message)}</div>`; return; }
     if(!el.isConnected || STATE.view!==v) return;
     el.innerHTML=R.expHtml(d);
     if(force && keepOpen && $('#rkSet')) $('#rkSet').hidden=false;
   };
   SF.after.portfolio=(SF.after.portfolio||[]); SF.after.portfolio.push(()=>R.inject());
-  SF.after.paper=(SF.after.paper||[]); SF.after.paper.push(()=>R.inject());
-  // Portfolio/Paper also re-render without go() (after a trade or adding a
+  // Portfolio also re-renders without go() (after adding a
   // holding) — put the panel back whenever the view is redrawn.
   let obsT=null;
   const watch=()=>{ const v=document.getElementById('view'); if(!v) return setTimeout(watch, 200);

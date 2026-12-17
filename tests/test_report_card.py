@@ -1,8 +1,11 @@
-"""Strategy report card: stats math, readiness gate, walk-forward, routes.
+"""Strategy report card: signal track record, stats math, readiness gate,
+walk-forward, routes.
 
 Temp DB per test, fake quotes, no network; config.yaml is never written.
 """
 import copy
+import json
+from collections import defaultdict
 import math
 import os
 import random
@@ -15,7 +18,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from stockfinder import cache, config, db  # noqa: E402
-from stockfinder.engine import paper, report_card as rc, tuning  # noqa: E402
+from stockfinder.engine import report_card as rc, tuning  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -24,11 +27,9 @@ def fresh(monkeypatch):
     db.DB_PATH = os.path.join(tempfile.mkdtemp(), "t.db")
     db.init_db()
     db._latest_memo.clear()
-    saved_paper = copy.deepcopy(config.CONFIG["paper"])
     saved_rc = copy.deepcopy(config.CONFIG.get("report_card"))
-    config.CONFIG["paper"]["slippage_bps"] = 0
-    config.CONFIG["report_card"] = {"min_trades": 50, "min_days": 28, "max_drawdown_pct": 15.0}
-    monkeypatch.setattr(paper, "_session", lambda: "open")
+    config.CONFIG["report_card"] = {"min_trades": 50, "min_days": 28, "max_drawdown_pct": 15.0,
+                                    "horizon_days": 10, "cost_pct": 0.2}
 
     def no_write(patch):
         raise AssertionError("save_user_config must not be called in tests")
@@ -37,59 +38,139 @@ def fresh(monkeypatch):
         for k in [k for k in cache._mem if k.endswith("report_card")]:
             del cache._mem[k]
     yield
-    config.CONFIG["paper"].clear()
-    config.CONFIG["paper"].update(saved_paper)
     config.CONFIG["report_card"] = saved_rc
     db.DB_PATH = old_path
     db._latest_memo.clear()
 
 
-def _t(ts, tk, side, sh, px, src="auto", pnl=None):
-    return {"ts": ts, "ticker": tk, "side": side, "shares": sh, "price": px,
-            "value": sh * px, "pnl": pnl, "source": src, "reason": ""}
+D0 = datetime(2026, 3, 2, 15, tzinfo=timezone.utc)          # a Monday
 
 
-# --------------------------------------------------------------- trade stats --
-def test_round_trips_and_trade_stats():
-    trades = [
-        _t("2026-01-01T15:00:00+00:00", "AAA", "buy", 10, 100),
-        _t("2026-01-03T15:00:00+00:00", "AAA", "sell", 10, 110),          # +100, +10%
-        _t("2026-01-02T15:00:00+00:00", "BBB", "buy", 10, 50, "manual"),
-        _t("2026-01-06T15:00:00+00:00", "BBB", "sell", 5, 45, "manual"),  # -25, -10%
-        _t("2026-01-07T15:00:00+00:00", "BBB", "sell", 5, 60, "manual"),  # +50, +20%
-        _t("2026-01-08T15:00:00+00:00", "CCC", "buy", 4, 25),
-        _t("2026-01-09T15:00:00+00:00", "CCC", "sell", 4, 20),            # -20, -20%
+def _row(day, tk, rating="Buy", px=100.0, degen=0, hour=15):
+    dt = D0 + timedelta(days=day)
+    return {"ran_at": dt.replace(hour=hour).isoformat(), "ticker": tk, "rating": rating, "score": 75,
+            "price": px, "is_degen": degen}
+
+
+def _fixed_exit(rets):
+    """exit_fn that sells each ticker at entry × (1 + ret%) exactly at the target time."""
+    entry = {}
+
+    def fn(tk, target):
+        r = rets.get(tk)
+        return None if r is None else (target, entry.get(tk, 100.0) * (1 + r / 100), "test")
+    return fn
+
+
+# ------------------------------------------------------------ track record --
+def test_track_calls_filters_dedupes_and_prices():
+    spy = [(D0 + timedelta(days=i), 500.0 * (1.001 ** i)) for i in range(60)]
+    rows = [
+        _row(0, "AAA", "Strong Buy"),
+        _row(2, "AAA", "Buy"),               # still inside AAA's 10-day window → not counted again
+        _row(20, "AAA", "Buy"),              # window over → a new call
+        _row(1, "BBB", "Buy"),
+        _row(1, "GME", "Strong Buy", degen=1),   # degen plays never count
+        _row(1, "CCC", "Watch"),             # only Buy / Strong Buy are calls
+        _row(3, "DDD", "Buy"),               # no exit price anywhere → unpriced, never guessed
+        _row(40, "EEE", "Buy"),              # horizon not reached yet → pending
     ]
-    closed = rc.round_trips(trades)
-    assert [c["pnl"] for c in closed] == [100.0, -25.0, 50.0, -20.0]
-    assert [c["return_pct"] for c in closed] == [10.0, -10.0, 20.0, -20.0]
-    assert [c["source"] for c in closed] == ["auto", "manual", "manual", "auto"]
-    assert closed[0]["hold_days"] == 2.0
-    s = rc.trade_stats(closed)
-    assert s["n"] == 4 and s["wins"] == 2 and s["losses"] == 2
-    assert s["win_rate"] == 50.0
-    assert s["profit_factor"] == round(150 / 45, 2)
-    assert s["expectancy"] == round(105 / 4, 2)
-    assert s["expectancy_pct"] == 0.0
-    assert s["avg_win"] == 75.0 and s["avg_loss"] == -22.5
-    # no losers yet → profit factor undefined, flagged as infinite (never a fake number)
-    s2 = rc.trade_stats(closed[:1])
-    assert s2["profit_factor"] is None and s2["profit_factor_inf"] is True
-    assert rc.trade_stats([])["win_rate"] is None
+    now = D0 + timedelta(days=45)
+    out = rc.track_calls(rows, 10, now, _fixed_exit({"AAA": 10.0, "BBB": -5.0}), spy, cost_pct=0.2)
+    calls = out["calls"]
+    assert [(c["ticker"], c["rating"]) for c in calls] == [("AAA", "Strong Buy"), ("BBB", "Buy"), ("AAA", "Buy")]
+    assert out["unpriced"] == 1 and out["pending"] == 1
+    a = calls[0]
+    assert a["return_pct"] == 10.0 and a["net_pct"] == 9.8
+    # 10 trading days from a Monday = two calendar weeks
+    assert rc._parse(a["exit_at"]) - rc._parse(a["called_at"]) == timedelta(days=14)
+    assert a["spy_pct"] == pytest.approx((1.001 ** 14 - 1) * 100, abs=1e-3)
+    assert a["excess_net_pct"] == pytest.approx(10.0 - a["spy_pct"] - 0.2, abs=1e-3)
+    # without SPY history the comparison is blank, not made up
+    bare = rc.track_calls(rows, 10, now, _fixed_exit({"AAA": 1.0}), [], 0.2)["calls"]
+    assert all(c["excess_pct"] is None and c["excess_net_pct"] is None for c in bare)
 
 
-def test_spy_attach_uses_holding_window():
-    d0 = datetime(2026, 1, 1, 15, tzinfo=timezone.utc)
-    series = [(d0 + timedelta(days=i), 500 + i * 5) for i in range(10)]
-    closed = [{"opened_at": d0.isoformat(), "closed_at": (d0 + timedelta(days=4)).isoformat(),
-               "return_pct": 10.0}]
-    rc.attach_spy(closed, series)
-    assert closed[0]["spy_pct"] == 4.0 and closed[0]["excess_pct"] == 6.0
-    # no SPY within tolerance → no comparison rather than a made-up one
-    far = [{"opened_at": (d0 + timedelta(days=40)).isoformat(),
-            "closed_at": (d0 + timedelta(days=45)).isoformat(), "return_pct": 1.0}]
-    rc.attach_spy(far, series)
-    assert far[0]["excess_pct"] is None
+def test_call_stats_after_costs():
+    calls = [{"net_pct": 9.8, "excess_net_pct": 5.0, "hold_days": 14},
+             {"net_pct": -5.2, "excess_net_pct": -6.0, "hold_days": 14},
+             {"net_pct": 3.0, "excess_net_pct": None, "hold_days": 12}]
+    s = rc.call_stats(calls)
+    assert s["n"] == 3 and s["wins"] == 2 and s["losses"] == 1 and s["win_rate"] == 66.7
+    assert s["profit_factor"] == round(12.8 / 5.2, 2)
+    assert s["expectancy_pct"] == round((9.8 - 5.2 + 3.0) / 3, 3)
+    assert s["beat_spy_rate"] == 50.0 and s["best_pct"] == 9.8 and s["worst_pct"] == -5.2
+    one = rc.call_stats(calls[:1])
+    assert one["profit_factor"] is None and one["profit_factor_inf"] is True   # never a fake number
+    assert rc.call_stats([])["win_rate"] is None
+
+
+def test_call_curve_equal_weight_and_drawdown():
+    def c(day_in, day_out, net, spy):
+        return {"called_at": (D0 + timedelta(days=day_in)).isoformat(),
+                "exit_at": (D0 + timedelta(days=day_out)).isoformat(), "net_pct": net, "spy_pct": spy}
+    calls = [c(0, 14, 10.0, 1.0), c(1, 15, -20.0, 1.0), c(20, 34, 5.0, 2.0)]
+    cv = rc.call_curve(calls, start=10_000)
+    # at most 2 calls open at once → each gets half the account, never leverage
+    assert cv["slots"] == 2
+    eq = [p["equity"] for p in cv["points"]]
+    assert eq == [10_000, 10_500, 9_500, 9_750]
+    assert cv["max_drawdown_pct"] == round(1000 / 10500 * 100, 2)
+    assert cv["spy_final_pct"] == 2.0 and cv["final_pct"] == -2.5 and cv["vs_spy_pct"] == -4.5
+    assert rc.call_curve([])["max_drawdown_pct"] is None
+    assert rc.max_drawdown_pct([100, 120, 90, 130]) == 25.0
+
+
+def test_signal_track_record_from_stored_scans_and_bars():
+    now = datetime.now(timezone.utc)
+    t0 = now - timedelta(days=60)
+    with db.get_conn() as conn:
+        # AAA: rescanned daily, +1%/day → exit prices come from later scans
+        for day in range(0, 60):
+            ts = (t0 + timedelta(days=day)).isoformat()
+            conn.execute("INSERT INTO signals (scan_id, ran_at, ticker, score, rating, price, is_degen) "
+                         "VALUES (1, ?, 'AAA', 80, 'Strong Buy', ?, 0)", (ts, 100 * (1.01 ** day)))
+            conn.execute("INSERT INTO signals (scan_id, ran_at, ticker, score, rating, price, is_degen) "
+                         "VALUES (1, ?, 'SPY', 50, 'Neutral', ?, 0)", (ts, 500.0))
+        # ZZZ: called once, never rescanned → judged from daily closes instead (no survivorship)
+        conn.execute("INSERT INTO signals (scan_id, ran_at, ticker, score, rating, price, is_degen) "
+                     "VALUES (1, ?, 'ZZZ', 80, 'Buy', 50, 0)", ((t0 + timedelta(days=1)).isoformat(),))
+    bars_calls = []
+
+    def bars(tk):
+        bars_calls.append(tk)
+        if tk != "ZZZ":
+            return []
+        return [{"t": (t0 + timedelta(days=d)).date().isoformat(), "c": 55.0} for d in range(0, 60)]
+    tr = rc.signal_track_record(None, bars, now, horizon=10, cost_pct=0.2)
+    by = defaultdict(list)
+    for c in tr["calls"]:
+        by[c["ticker"]].append(c)
+    assert 3 <= len(by["AAA"]) <= 5                  # one hypothetical position at a time
+    # 10 trading days = 12-17 calendar days of +1%/day, depending on weekends and holidays
+    assert all(c["exit_source"] == "scan" and 11 < c["return_pct"] < 20 for c in by["AAA"])
+    assert all(c["spy_pct"] == 0.0 for c in by["AAA"])
+    assert len(by["ZZZ"]) == 1 and by["ZZZ"][0]["exit_source"] == "close"
+    assert by["ZZZ"][0]["return_pct"] == pytest.approx(10.0)
+    assert "SPY" not in by                            # Neutral rows are never calls
+
+
+def test_report_uses_config_horizon_and_cost(monkeypatch):
+    from stockfinder import server
+    monkeypatch.setattr(server, "DEMO_MODE", False)
+    config.CONFIG["report_card"].update(horizon_days=5, cost_pct=0.5, min_calls=3, min_days=1)
+    now = datetime.now(timezone.utc)
+    with db.get_conn() as conn:
+        for day in range(0, 30):
+            ts = (now - timedelta(days=30 - day)).isoformat()
+            conn.execute("INSERT INTO signals (scan_id, ran_at, ticker, score, rating, price, is_degen) "
+                         "VALUES (1, ?, 'AAA', 80, 'Buy', 100, 0)", (ts,))
+    r = rc.report(None)
+    assert r["track"]["horizon_days"] == 5 and r["track"]["cost_pct"] == 0.5
+    assert r["config"]["min_calls"] == 3
+    assert r["track"]["judged"] >= 3
+    assert all(c["net_pct"] == -0.5 for c in r["track"]["recent"])     # flat price: cost is the loss
+    assert r["checks"][0]["id"] == "calls" and r["checks"][0]["pass"] is True
 
 
 # --------------------------------------------------------------- confidence --
@@ -128,45 +209,41 @@ def _conf(mean, lo, hi, n):
 
 
 def test_gate_insufficient_data_is_never_ready():
-    g = rc.gate(n_trades=4, days=10, conf=_conf(5.0, -1.0, 12.0, 4), mean_excess_net=4.8,
-                n_spy=4, account_vs_spy=3.0, max_dd=2.0, wf={"status": "insufficient"})
+    g = rc.gate(n_calls=4, days=10, conf=_conf(5.0, -1.0, 12.0, 4), mean_excess_net=4.8,
+                n_spy=4, max_dd=2.0, wf={"status": "insufficient"})
     assert g["status"] == "not_yet"
     by = {c["id"]: c["pass"] for c in g["checks"]}
-    assert by["trades"] is False and by["days"] is False
+    assert by["calls"] is False and by["days"] is False
     assert by["beats_spy"] is None and by["significant"] is None and by["walk_forward"] is None
     assert by["drawdown"] is True
     assert g["hints"]
 
 
 def test_gate_all_pass_is_ready():
-    g = rc.gate(n_trades=60, days=40, conf=_conf(0.8, 0.1, 1.5, 60), mean_excess_net=0.6,
-                n_spy=60, account_vs_spy=4.0, max_dd=8.0, wf=WF_OK)
+    g = rc.gate(n_calls=60, days=40, conf=_conf(0.8, 0.1, 1.5, 60), mean_excess_net=0.6,
+                n_spy=60, max_dd=8.0, wf=WF_OK)
     assert g["status"] == "ready" and g["passed"] == g["total"] and not g["hints"]
 
 
 def test_gate_failing_cases():
     # drawdown over the limit fails even early
-    g = rc.gate(n_trades=5, days=5, conf=_conf(1, -1, 3, 5), mean_excess_net=0.8, n_spy=5,
-                account_vs_spy=1, max_dd=22.0, wf=WF_OK)
+    g = rc.gate(n_calls=5, days=5, conf=_conf(1, -1, 3, 5), mean_excess_net=0.8, n_spy=5, max_dd=22.0, wf=WF_OK)
     assert g["status"] == "failing" and "drawdown" in g["hard_fail"]
     # significantly negative edge with a reasonable sample
-    g = rc.gate(n_trades=25, days=20, conf=_conf(-2, -3, -1, 25), mean_excess_net=-2.2, n_spy=25,
-                account_vs_spy=-5, max_dd=5, wf=WF_OK)
+    g = rc.gate(n_calls=25, days=20, conf=_conf(-2, -3, -1, 25), mean_excess_net=-2.2, n_spy=25, max_dd=5, wf=WF_OK)
     assert g["status"] == "failing" and "negative_edge" in g["hard_fail"]
     # full sample that still lags SPY after costs
-    g = rc.gate(n_trades=55, days=30, conf=_conf(0.1, -0.5, 0.7, 55), mean_excess_net=-0.1, n_spy=55,
-                account_vs_spy=-1, max_dd=5, wf=WF_OK)
+    g = rc.gate(n_calls=55, days=30, conf=_conf(0.1, -0.5, 0.7, 55), mean_excess_net=-0.1, n_spy=55, max_dd=5, wf=WF_OK)
     assert g["status"] == "failing" and "lags_spy" in g["hard_fail"]
     # full sample, positive but not significant → not yet (not failing, not ready)
-    g = rc.gate(n_trades=55, days=30, conf=_conf(0.4, -0.2, 1.0, 55), mean_excess_net=0.2, n_spy=55,
-                account_vs_spy=1, max_dd=5, wf=WF_OK)
+    g = rc.gate(n_calls=55, days=30, conf=_conf(0.4, -0.2, 1.0, 55), mean_excess_net=0.2, n_spy=55, max_dd=5, wf=WF_OK)
     assert g["status"] == "not_yet"
     assert {c["id"]: c["pass"] for c in g["checks"]}["significant"] is False
 
 
 def test_gate_uses_config_thresholds():
-    g = rc.gate(n_trades=12, days=8, conf=_conf(0.8, 0.1, 1.5, 12), mean_excess_net=0.6,
-                n_spy=12, account_vs_spy=1, max_dd=4, wf=WF_OK,
+    g = rc.gate(n_calls=12, days=8, conf=_conf(0.8, 0.1, 1.5, 12), mean_excess_net=0.6,
+                n_spy=12, max_dd=4, wf=WF_OK,
                 cfg={"min_trades": 10, "min_days": 7, "max_drawdown_pct": 5})
     assert g["status"] == "ready"
 
@@ -233,9 +310,15 @@ def test_live_empty_report_is_sane(monkeypatch):
     q = lambda t: {"price": 500.0} if t == "SPY" else None
     r = rc.report(q)
     assert r["verdict"]["status"] == "not_yet"
-    assert r["progress"]["trades"]["have"] == 0
+    assert r["progress"]["calls"]["have"] == 0 and r["track"]["judged"] == 0
+    assert r["track"]["curve"]["max_drawdown_pct"] is None
+    by = {c["id"]: c["pass"] for c in r["checks"]}
+    assert by["drawdown"] is None and by["beats_spy"] is None     # missing data is never a pass
     assert r["signals"]["note"] and r["walk_forward"]["status"] == "insufficient"
-    assert r["hints"]
+    assert r["hints"] and "paper" not in (r["summary"] + " ".join(r["hints"])).lower()
+    with db.get_conn() as conn:                     # no paper tables are created any more
+        names = {x[0] for x in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert not any(n.startswith("paper_") for n in names)
 
 
 @pytest.fixture
@@ -254,14 +337,16 @@ def test_routes_demo_verdict_is_honest(client):
     r = client.get("/api/report/card")
     assert r.status_code == 200
     d = r.json()
-    assert d["demo"] is True and d["scope"] == "auto"
-    assert d["verdict"]["status"] == "not_yet"          # ~4-6 closed trades: never "ready"
+    assert d["demo"] is True and d["scope"] == "signals"
+    # a populated demo, but honest: the 90% range still crosses zero → "Not yet", never "Ready"
+    assert d["verdict"]["status"] == "not_yet"
     by = {c["id"]: c["pass"] for c in d["checks"]}
-    assert by["trades"] is False and by["significant"] is None
-    assert any(v is True for v in by.values())          # partially filled
-    assert d["paper"]["by_source"]["all"]["n"] >= 4
+    assert by["calls"] is True and by["days"] is True and by["significant"] is False
+    assert d["track"]["judged"] >= 50 and d["track"]["stats"]["n"] == d["track"]["judged"]
+    assert len(d["track"]["curve"]["points"]) > 10 and d["track"]["recent"]
     assert d["signals"]["buckets"] and d["walk_forward"]["status"] != "insufficient"
-    assert "luck" in d["summary"]
+    assert "luck" in d["summary"] and "backtest" in d["disclaimer"]
+    assert "paper" not in json.dumps(d).lower()
     r2 = client.post("/api/report/refresh")
     assert r2.status_code == 200 and r2.json()["verdict"] == d["verdict"]
     # deterministic: same answer twice
@@ -273,3 +358,15 @@ def test_on_scan_never_raises(monkeypatch):
     rc.on_scan({"summary": {}})
     monkeypatch.undo()
     rc.on_scan(None)
+
+
+def test_old_config_with_paper_section_still_loads(tmp_path):
+    """config.yaml files written before v3.0 may still carry a paper: block.
+    Loading must not crash, and the obsolete section is simply ignored."""
+    p = tmp_path / "config.yaml"
+    p.write_text("paper:\n  starting_cash: 25000\n  auto:\n    enabled: true\n"
+                 "report_card:\n  min_trades: 40\n", encoding="utf-8")
+    cfg = config.load_config(p)
+    assert "paper" not in cfg
+    assert cfg["report_card"]["min_trades"] == 40 and cfg["report_card"]["horizon_days"] == 10
+    assert cfg["keys"]["alpaca_paper"] is True            # Alpaca's own setting is unrelated and kept

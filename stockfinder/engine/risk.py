@@ -11,8 +11,7 @@ before you click Buy at your broker:
 * ``atr_info()``    — ATR(14) from daily bars → a volatility-based stop
                       suggestion (entry − 2×ATR).
 * ``exposure()``    — position / sector weights, top-3 concentration, cash %,
-                      beta and limit breaches for the real portfolio or the
-                      paper account.
+                      beta and limit breaches for the real portfolio.
 * ``check_trade()`` — what a proposed buy would do to those weights, plus
                       degen / low-quality / earnings-soon cautions, ending in a
                       plain-English verdict: ok / caution / blocked-by-your-rules.
@@ -504,35 +503,16 @@ def betas_for(tickers: list[str], rows: dict[str, dict] | None = None,
     return out
 
 
-def _default_quote_fn(source: str) -> QuoteFn:
-    if source == "paper":
-        from . import paper
-        return paper.quote_fn_for_app()
+def _default_quote_fn(source: str = "portfolio") -> QuoteFn:
     from stockfinder import server
     return server._qfn()
 
 
 def _positions(source: str, quote_fn: QuoteFn | None) -> dict:
-    """Normalise the real portfolio / paper account to {positions, invested, cash, account, basis}."""
-    if source == "paper":
-        from . import paper
-        qf = quote_fn or _default_quote_fn("paper")
-        if _demo():
-            try:
-                from ..seed import demo_paper
-                demo_paper.seed_if_empty(qf)
-            except Exception:
-                pass
-        st = paper.state(qf)
-        acct = st.get("account") or {}
-        pos = [{"ticker": p["ticker"], "value": float(p.get("value") or 0), "price": p.get("price"),
-                "shares": p.get("shares")} for p in st.get("positions") or []]
-        invested = sum(p["value"] for p in pos)
-        cash = float(acct.get("cash") or 0)
-        equity = float(acct.get("equity") or (invested + cash))
-        return {"positions": pos, "invested": invested, "cash": cash, "account": equity,
-                "basis": "paper_equity",
-                "basis_note": "Paper account equity (cash + positions)."}
+    """Normalise the real portfolio to {positions, invested, cash, account, basis}.
+
+    ``source`` is accepted for backward compatibility and ignored: the real
+    portfolio is the only book (v3.0 removed the paper account)."""
     from . import portfolio
     qf = quote_fn or _default_quote_fn("portfolio")
     vp = portfolio.value_portfolio(qf)
@@ -562,7 +542,7 @@ def exposure(source: str = "portfolio", quote_fn: QuoteFn | None = None,
              rows: dict[str, dict] | None = None, demo: bool | None = None,
              _book: dict | None = None) -> dict:
     """Position + sector weights, concentration, cash %, beta and limit breaches."""
-    source = "paper" if source == "paper" else "portfolio"
+    source = "portfolio"   # the only book; old callers may still pass "paper"
     demo = _demo() if demo is None else demo
     cfg = settings()
     book = _book or _positions(source, quote_fn)
@@ -677,7 +657,7 @@ def check_trade(ticker: str, dollars: float, source: str = "portfolio",
     amt = _num(dollars)
     if amt is None or amt <= 0:
         raise RiskError("Enter a dollar amount above $0.")
-    source = "paper" if source == "paper" else "portfolio"
+    source = "portfolio"   # the only book; old callers may still pass "paper"
     demo = _demo() if demo is None else demo
     rows = _rows_by_ticker() if rows is None else rows
     book = _book or _positions(source, quote_fn)

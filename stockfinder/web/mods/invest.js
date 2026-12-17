@@ -459,7 +459,7 @@
     planNext(){ go('invest'); setTimeout(()=>{ const el=$('#ivDca'); if(el){ el.scrollIntoView({block:'center'}); $('#ivAmt')?.focus(); } }, 450); }};
 
   // ------------------------------------------------------- registration --
-  SF.views.invest = {icon:SF.icons?'pie':'target', label:'Long-term', section:'Yours', after:'paper', live:true,
+  SF.views.invest = {icon:SF.icons?'pie':'target', label:'Long-term', section:'Yours', after:'portfolio', live:true,
     title:'Long-term investing', sub:'Your core: target mix, paycheck plan, rebalancing and tax lots', render};
   SF.alertKinds.rebalance = {icon:'target', tone:'amb', label:'Rebalance'};
   SF.cmds.push({label:'Open Long-term investing', icon:SF.icons?'pie':'target', hint:'page', run:()=>go('invest')});
@@ -485,7 +485,7 @@
   SF.terms.push(
   {id:'core_satellite', term:'Core / satellite', cat:'invest', short:'Most money in a boring, diversified "core"; a small "satellite" slice for individual picks and experiments.',
    body:'The <b>core</b> (often 80–95%) sits in low-cost, broad funds held for years and topped up from every paycheck. The <b>satellite</b> is a small, capped slice for the stocks you research here, so a bad pick can\'t sink the plan.',
-   why:'StockFinder\'s signals, Paper and Portfolio tabs are satellite tools; the Long-term page tracks the core.', watch:'Decide the satellite cap in advance and don\'t refill it from the core after losses.', where:W, related:['index_fund','asset_allocation','position_size']},
+   why:'StockFinder\'s Signals and Portfolio pages are satellite tools; the Long-term page tracks the core.', watch:'Decide the satellite cap in advance and don\'t refill it from the core after losses.', where:W, related:['index_fund','asset_allocation','position_size']},
   {id:'index_fund', term:'Index fund', cat:'invest', short:'A fund that simply holds everything in a market index instead of picking stocks.',
    body:'An index fund tracks a list such as the whole US market or the S&P 500. Because nobody is paid to pick stocks, fees are usually very low. Over long periods most actively managed funds have trailed comparable index funds after fees.',
    why:'Broad index funds are the textbook building block of a long-term core.', watch:'"Index" doesn\'t mean diversified — a narrow sector index is still a concentrated bet. Check what the index actually holds.', where:W, related:['etf','expense_ratio','core_satellite']},
@@ -541,7 +541,7 @@
     ['Use tax-advantaged accounts','After the match, guides typically look at a <a data-term="roth_ira">Roth</a> or <a data-term="traditional_ira">traditional IRA</a>, more 401(k), or an HSA if eligible. Contribution and income limits change every year — check the current IRS figures.'],
     ['Build a low-cost broad core','Pick a target <a data-term="asset_allocation">asset allocation</a> you can stick with through a big drop, then fill it with broad, low-<a data-term="expense_ratio">cost</a> <a data-term="index_fund">index funds</a>. StockFinder doesn\'t recommend specific funds — compare what your accounts offer.'],
     ['Automate it','Set a fixed amount per paycheck (<a data-term="dollar_cost_averaging">DCA</a>) and enter it in the Long-term page\'s paycheck plan. New money goes to whatever is underweight, which keeps <a data-term="rebalancing">rebalancing</a> tax-friendly.'],
-    ['Keep the satellite small','Use a small, capped slice for individual picks from Signals — and test them in Paper first. If the satellite loses, the core plan doesn\'t change (<a data-term="core_satellite">core/satellite</a>).'],
+    ['Keep the satellite small','Use a small, capped slice for individual picks from Signals — and check the strategy report card (Performance) before trusting the signals. If the satellite loses, the core plan doesn\'t change (<a data-term="core_satellite">core/satellite</a>).'],
     ['Check yearly, not daily','Review your mix once or twice a year or when a drift alert fires. Before selling in a taxable account, look at <a data-term="tax_lot">tax lots</a> and the <a data-term="wash_sale">wash-sale</a> window. This is general education, not advice — a fee-only planner or tax pro can tailor it.'],
   ]});
 })();

@@ -144,6 +144,33 @@ def test_crud_and_validation(monkeypatch):
         journal.get_entry(e["id"])
 
 
+def test_legacy_paper_entries_load_as_archived():
+    """v3.0 removed paper trading: old rows filed under 'paper' must still load,
+    read back as 'archived', stay out of 'real', and never be rewritten."""
+    q = Quotes(ACME=100.0)
+    real = journal.create_entry(_plan(), q)
+    old = journal.create_entry(_plan(), q)
+    with db.get_conn() as conn:                     # what an old version left behind
+        conn.execute("UPDATE journal SET account='paper' WHERE id=?", (old["id"],))
+    e = journal.get_entry(old["id"])
+    assert e["account"] == "archived"
+    assert [x["id"] for x in journal.list_entries(account="archived")] == [old["id"]]
+    assert [x["id"] for x in journal.list_entries(account="paper")] == [old["id"]]
+    assert [x["id"] for x in journal.list_entries(account="real")] == [real["id"]]
+    assert {x["account"] for x in journal.list_entries()} == {"real", "archived"}
+    with db.get_conn() as conn:                     # the stored value is untouched
+        assert conn.execute("SELECT account FROM journal WHERE id=?", (old["id"],)).fetchone()[0] == "paper"
+    # editing an archived entry keeps it archived; new entries can't pick "paper" back up as paper
+    u = journal.update_entry(old["id"], {"lesson": "Practice run.", "account": "archived"})
+    assert u["account"] == "archived"
+    n = journal.create_entry(_plan(account="paper"), q)
+    assert n["account"] == "archived"
+    assert "paper" not in journal.ACCOUNTS
+    journal.close_entry(old["id"], 110.0, q)
+    st = journal.stats()
+    assert "paper" not in st.get("by_account", {})
+
+
 def test_snapshot_uses_latest_scan_row():
     db.save_scan("full", {}, [{"ticker": "ACME", "score": 71, "rating": "Buy", "price": 99, "quality_score": 64,
                                "components": {"mention_volume": 0.4}, "mentions": 12}])
@@ -294,10 +321,10 @@ def test_bear_case_api_error_is_not_cached(monkeypatch):
 # ---------------------------------------------------- demo seed & leak guard ---
 def test_demo_seed_and_leak_guard():
     from stockfinder import server
-    from stockfinder.seed import demo_paper
+    from stockfinder.engine import quotes
     from stockfinder.seed.sample_data import SAMPLE_QUOTES
     server.DEMO_MODE = True
-    qf = demo_paper.wrap(lambda t: {"ticker": t, **SAMPLE_QUOTES[t]} if t in SAMPLE_QUOTES else None)
+    qf = quotes.demo_wrap(lambda t: {"ticker": t, **SAMPLE_QUOTES[t]} if t in SAMPLE_QUOTES else None)
     assert journal.seed_demo_if_empty(qf) is True
     assert journal.seed_demo_if_empty(qf) is False             # only once
     st = journal.stats()
@@ -339,9 +366,9 @@ def test_tick_alerts_once_per_due_entry(monkeypatch):
 def test_routes_roundtrip(monkeypatch):
     from fastapi.testclient import TestClient
     from stockfinder import server
-    from stockfinder.engine import paper
+    from stockfinder.engine import quotes
     q = Quotes(ACME=100.0)
-    monkeypatch.setattr(paper, "quote_fn_for_app", lambda: q)
+    monkeypatch.setattr(quotes, "quote_fn_for_app", lambda: q)
     from stockfinder.engine import journal as _j
     monkeypatch.setattr(_j, "closes_fn_for_app", lambda: (lambda t, since: []))   # stay offline
     c = TestClient(server.app)
