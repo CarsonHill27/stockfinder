@@ -102,7 +102,7 @@
           <div class="panel" id="ivAlloc">${allocPanel()}</div>
           <div class="panel">${ph('layers',`${T('tax_lot','Tax lots')}`, empty?'':`${d.lots.length} open · ${T('short_term_capital_gains','short-term')} = held 1 year or less`)}
             ${lotsTable()}</div>
-          <div class="panel">${ph('portfolio','Accounts', 'labels only — StockFinder never connects to a broker')}${acctTable()}</div>
+          <div class="panel">${ph('portfolio','Accounts', 'the lots you enter here — linked brokerage accounts live on the Accounts page')}${acctTable()}</div>
           <div class="panel" id="ivTargets">${targetsPanel()}</div>
           ${(d.sales||[]).length?`<div class="panel">${ph('rotate','Recorded sales', 'realized gains · newest first')}${salesTable()}</div>`:''}
         </div>

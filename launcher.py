@@ -263,9 +263,19 @@ def main() -> None:
     if not args.browser:
         try:
             import webview  # pywebview
+            class DesktopApi:
+                """Called from the page as window.pywebview.api.* (F11 → fullscreen)."""
+                def toggle_fullscreen(self):
+                    try:
+                        state["window"].toggle_fullscreen()
+                        return True
+                    except Exception:
+                        return False
+
             win = webview.create_window(
-                "StockFinder", url, width=1440, height=920, min_size=(980, 640),
-                background_color="#0D0A1C", text_select=True,
+                "StockFinder", url, width=1600, height=960, min_size=(980, 640),
+                background_color="#0D0A1C", text_select=True, js_api=DesktopApi(),
+                maximized=bool(CONFIG["app"].get("start_maximized", True)),
                 hidden=args.tray or bool(CONFIG["app"].get("start_minimized")))
             state["window"] = win
 
@@ -305,7 +315,8 @@ def main() -> None:
         if edge:
             prof = Path(os.environ.get("LOCALAPPDATA", str(DATA_DIR))) / "StockFinder" / "edge"
             subprocess.Popen([edge, f"--app={url}", f"--user-data-dir={prof}",
-                              "--window-size=1440,920"])
+                              "--window-size=1600,960"]
+                             + (["--start-maximized"] if CONFIG["app"].get("start_maximized", True) else []))
         else:
             webbrowser.open(url)
 

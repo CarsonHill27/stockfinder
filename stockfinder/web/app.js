@@ -953,11 +953,18 @@ async function loadWatch(){
     ${list.map(w=>`<tr><td>${tkLink(w.ticker)}</td><td class="num">${money(w.price)}</td><td class="num ${cls(w.day_change_pct)}">${pct(w.day_change_pct)}</td><td class="num">${extCell(mv[w.ticker])}</td>
       <td>${miniSpark(w.spark)}</td><td class="num">${w.target_price?money(w.target_price):'—'}</td><td class="num ${w.to_target_pct!=null&&Math.abs(w.to_target_pct)<=3?'amb':cls(w.to_target_pct)}">${pct1(w.to_target_pct)}</td>
       <td>${w.rating?`<span class="rating ${ratingClass(w.rating)}">${esc(w.rating)} ${w.score}</span>`:'<span class="mutc">—</span>'}</td><td>${esc(w.note||'')}</td>
-      <td><button class="sm danger" onclick='delWatch(${JSON.stringify(w.ticker)})'>✕</button></td></tr>`).join('')||'<tr><td colspan="10" class="empty">Nothing on your watchlist yet.</td></tr>'}
+      <td><button class="sm danger" onclick='delWatch(${JSON.stringify(w.ticker)})'>✕</button></td></tr>`).join('')||`<tr><td colspan="10" class="empty">Nothing on your watchlist yet. Add a name above${watchIdeas()}</td></tr>`}
     </tbody></table></div></div>`;
 }
 async function addWatch(e){ e.preventDefault(); await post('/api/watchlist/add',{ticker:$('#wT').value,target_price:$('#wP').value,note:$('#wN').value}); toast('Added'); await loadWatch(); return false; }
 async function addWatchQuick(tk){ await post('/api/watchlist/add',{ticker:tk}); toast(tk+' added to watchlist'); }
+// empty-watchlist helper: one-click adds from the top non-degen signals
+function watchIdeas(){
+  const ideas=(STATE.recs||[]).filter(r=>!r.degen && /buy/i.test(r.rating||'')).slice(0,6);
+  if(!ideas.length) return '.';
+  return ', or start with today\'s top signals:<div class="row" style="justify-content:center;gap:8px;margin-top:10px;flex-wrap:wrap">'
+    + ideas.map(r=>`<button class="sm" onclick='addWatchQuick(${JSON.stringify(r.ticker)}).then(loadWatch)'>${ic('plus',13)} ${esc(r.ticker)}</button>`).join('')+'</div>';
+}
 async function delWatch(tk){ await api('/api/watchlist/'+encodeURIComponent(tk),{method:'DELETE'}); await loadWatch(); }
 
 // =============================================================== alerts ====
@@ -1253,6 +1260,7 @@ async function loadSettings(){
           ${row('Close button hides to tray','Keeps auto-scans and alerts running in the background.',chk('app.close_to_tray',s.app.close_to_tray))}
           ${row('Launch at Windows startup','Starts quietly in the tray when you log in.',chk('app.launch_at_startup',s.app.launch_at_startup))}
           ${row('Start minimized','',chk('app.start_minimized',s.app.start_minimized))}
+          ${row('Open maximized','Fill the screen on launch. F11 toggles full screen.',chk('app.start_maximized',s.app.start_maximized!==false))}
           ${row('Port','Fixed so the window/app URL never changes. Restart to apply.',num('app.port',s.app.port,100,1))}
           <div class="pad" id="installHint"></div></div>
         <div class="panel" id="set-sched"><div class="panel-h"><h2>${ic('clock',15)}Auto-scan</h2><span class="sub">${esc(sch.et_time||'')} · ${esc((sch.session_label||('market '+(sch.session||''))).toLowerCase())}${sch.next_due_in_s!=null?' · next in '+Math.round(sch.next_due_in_s/60)+'m':''}</span></div>
@@ -1378,8 +1386,11 @@ async function refreshSched(){
   if(!$('#sessChip') || $('#sessChip').hidden) setSessChip({session:s.session, label:s.session_label, note:s.session_note, et_time:s.et_time});
   $('#schedTxt').textContent = s.auto_scan ? `auto every ${s.every_minutes}m${s.next_due_in_s!=null?' · next '+Math.max(1,Math.round(s.next_due_in_s/60))+'m':''} · ${s.session}` : `auto-scan off · market ${s.session}`;
 }catch{} }
+const GOTO={d:'dashboard',s:'signals',p:'portfolio',a:'accounts',m:'map',c:'compare',k:'desk',j:'journal',w:'watch',l:'learn',q:'quests',r:'perf',h:'health',t:'settings'};
 const KEYS=[['Ctrl K','Search tickers, pages, actions & glossary'],['/','Focus search'],['S','Run a scan'],['1 – 9','Jump to the first nine pages'],
-  ['G then L','Open the Learning hub'],['← / →','Previous / next ticker in the open list'],['Esc','Close drawer / dialogs'],['?','This shortcut list'],
+  ['G then D · S · P · A','Dashboard · Signals · Portfolio · Accounts'],['G then M · C · K','Market map · Compare · Ask the desk'],
+  ['G then J · W · L · Q','Journal · Watchlist · Learn · Quests'],['G then R · H · T','Report card · Data health · Settings'],
+  ['Ctrl B','Collapse / expand the sidebar'],['F11','Full screen'],['← / →','Previous / next ticker in the open list'],['Esc','Close drawer / dialogs'],['?','This shortcut list'],
   ['Space · J · K','Flashcards: flip · again · got it']];
 function showKeys(){
   $('#keysBody').innerHTML=ph('keyboard','Keyboard shortcuts','','<button class="sm" onclick="$(\'#keysModal\').classList.remove(\'open\')">✕</button>')
@@ -1390,10 +1401,17 @@ function showKeys(){
 // back/forward + deep links like #learn/iv_crush
 window.addEventListener('hashchange', ()=>{ const [h, sub]=location.hash.replace('#','').split('/');
   if(TITLES[h] && (h!==STATE.view || (sub||null)!==(STATE.sub||null))) go(h, sub); });
+function toggleFullscreen(){
+  const api=window.pywebview&&window.pywebview.api;
+  if(api&&api.toggle_fullscreen){ api.toggle_fullscreen(); return; }
+  if(document.fullscreenElement) document.exitFullscreen().catch(()=>{});
+  else document.documentElement.requestFullscreen?.().catch(()=>{});
+}
 let gPending=false;
 document.addEventListener('keydown', e=>{
   const typing=/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'');
   if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='k'){ e.preventDefault(); $('#q').focus(); $('#q').select(); return; }
+  if(e.key==='F11'){ e.preventDefault(); toggleFullscreen(); return; }
   if(e.key==='Escape'){ closeDrawer(); $('#keysModal').classList.remove('open'); closeModal(); }
   if(typing || e.ctrlKey || e.metaKey || e.altKey) return;
   const drawerOpen=$('#drawer').classList.contains('open');
@@ -1403,7 +1421,7 @@ document.addEventListener('keydown', e=>{
     if(e.key==='k'||e.key==='K'){ nextCard(true); return; }
     if(e.key==='j'||e.key==='J'){ nextCard(false); return; }
   }
-  if(gPending){ gPending=false; if(e.key==='l'||e.key==='L'){ go('learn'); return; } }
+  if(gPending){ gPending=false; const to=GOTO[e.key.toLowerCase()]; if(to && TITLES[to]){ e.preventDefault(); go(to); return; } }
   if(e.key==='g'||e.key==='G'){ gPending=true; setTimeout(()=>gPending=false, 900); return; }
   if(e.key==='?'){ e.preventDefault(); showKeys(); return; }
   if(e.key==='/'){ e.preventDefault(); $('#q').focus(); }

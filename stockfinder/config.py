@@ -329,6 +329,7 @@ DEFAULTS: dict[str, Any] = {
         "port": 8765,                # fixed so the window / PWA URL is stable
         "close_to_tray": True,
         "start_minimized": False,
+        "start_maximized": True,      # open the window filling the screen
         "launch_at_startup": False,
     },
     "scan": {
