@@ -138,5 +138,28 @@
       document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) refreshTape(); });
     });
   }
-  window.SFShell = {refreshTape, setRail};
+  // ---- balanced wrap: tile grids never leave a lonely orphan row (e.g. 13 + 2) ----
+  // For each grid, find how many columns fit, then spread the items evenly over the rows needed.
+  const BAL = [['.tiles.idx', 165], ['#pulseBox .heat', 124]];
+  function balance(){
+    for(const [sel, min] of BAL){
+      document.querySelectorAll(sel).forEach(el=>{
+        const n = el.children.length, w = el.clientWidth; if(!n || !w) return;
+        const gap = parseFloat(getComputedStyle(el).columnGap) || 8;
+        const fit = Math.max(1, Math.floor((w + gap) / (min + gap)));
+        const rows = Math.ceil(n / fit), cols = Math.ceil(n / rows);
+        const v = `repeat(${cols},minmax(0,1fr))`;
+        if(el.style.gridTemplateColumns !== v) el.style.gridTemplateColumns = v;
+      });
+    }
+  }
+  let balQ = 0;
+  const balSoon = () => { if(!balQ) balQ = requestAnimationFrame(()=>{ balQ = 0; balance(); }); };
+  window.addEventListener('DOMContentLoaded', ()=>{
+    const view = document.getElementById('view');
+    if(view) new MutationObserver(balSoon).observe(view, {childList:true, subtree:true});
+    if(window.ResizeObserver){ const c = document.getElementById('content'); if(c) new ResizeObserver(balSoon).observe(c); }
+    else window.addEventListener('resize', balSoon);
+  });
+  window.SFShell = {refreshTape, setRail, balance};
 })();
