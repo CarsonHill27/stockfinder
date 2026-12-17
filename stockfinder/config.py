@@ -246,7 +246,16 @@ DEFAULTS: dict[str, Any] = {
         "anthropic_model": "claude-haiku-5-5",
         "alpaca_key": "",     # read-only position sync
         "alpaca_secret": "",
-        "alpaca_paper": True,
+        "alpaca_paper": False,  # Alpaca sandbox (testing only) — real accounts use live keys
+        # SnapTrade Personal API key (free for personal use; links Fidelity read-only)
+        "snaptrade_client_id": "",
+        "snaptrade_consumer_key": "",
+    },
+    # Linked brokerage accounts (Accounts page). Read-only: StockFinder never places orders.
+    "brokerage": {
+        "auto_sync": True,           # re-read linked accounts during market hours
+        "sync_minutes": 15,
+        "mirror_to_portfolio": True, # synced positions appear on Portfolio (tagged, never touching manual rows)
     },
     "notify": {
         "desktop": True,          # Windows toast via the tray app
@@ -368,6 +377,7 @@ CONFIG = load_config()
 # Keys whose values are secrets: never echoed back to the UI in full.
 SECRET_PATHS = [("apify", "token"), ("keys", "finnhub"), ("keys", "anthropic"),
                 ("keys", "alpaca_key"), ("keys", "alpaca_secret"),
+                ("keys", "snaptrade_client_id"), ("keys", "snaptrade_consumer_key"),
                 ("notify", "discord_webhook")]
 
 

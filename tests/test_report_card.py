@@ -369,4 +369,4 @@ def test_old_config_with_paper_section_still_loads(tmp_path):
     cfg = config.load_config(p)
     assert "paper" not in cfg
     assert cfg["report_card"]["min_trades"] == 40 and cfg["report_card"]["horizon_days"] == 10
-    assert cfg["keys"]["alpaca_paper"] is True            # Alpaca's own setting is unrelated and kept
+    assert cfg["keys"]["alpaca_paper"] is False           # Alpaca sandbox setting is unrelated (now off by default)

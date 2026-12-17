@@ -855,7 +855,7 @@ function renderPortfolio(){
       <td>${s&&s.rating?`<span class="rating ${ratingClass(s.rating)}">${esc(s.rating)} ${s.score??''}</span>`:'<span class="mutc">—</span>'}</td>
       <td><button class="sm" onclick='editRules(${h.id},${JSON.stringify(h.ticker)},${h.take_profit_pct??'null'},${h.stop_loss_pct??'null'},${h.trailing_stop_pct??'null'})'>Rules</button>
           <button class="sm danger" onclick="delHolding(${h.id})">✕</button></td></tr>`; }).join('')
-    : `<tr><td colspan="10" class="empty">No holdings yet. Add one below, import a CSV, or sync from Alpaca.</td></tr>`;
+    : `<tr><td colspan="10" class="empty">No holdings yet. Add one below, import a CSV, or link a brokerage on the Accounts page.</td></tr>`;
   V().innerHTML = `
     <div class="stats">${stat('Value',money(t.market_value),'',`${t.positions??0} positions`)}${stat('Cost',money(t.cost),'','')}
       ${stat('Unrealized',money(t.unrealized),cls(t.unrealized),pct(t.unrealized_pct))}${stat('Today',money(t.day_change_val),cls(t.day_change_val),pct(t.day_change_pct))}</div>
@@ -1274,8 +1274,7 @@ async function loadSettings(){
           ${row('Finnhub','finnhub.io → free key. Better earnings calendar.',secret('keys.finnhub',s.keys,'finnhub','paste key'))}
           ${row('Anthropic (Claude)','console.anthropic.com → API key. Powers “Explain this”.',secret('keys.anthropic',s.keys,'anthropic','sk-ant-…'))}
           ${row('Claude model','',txt('keys.anthropic_model',s.keys.anthropic_model,'claude-haiku-5-5',200))}
-          ${row('Alpaca key / secret','alpaca.markets → paper or live keys. Read-only position sync.',secret('keys.alpaca_key',s.keys,'alpaca_key','key id')+'<br><br>'+secret('keys.alpaca_secret',s.keys,'alpaca_secret','secret'))}
-          ${row('Alpaca paper account','',chk('keys.alpaca_paper',s.keys.alpaca_paper))}</div>
+          </div>
       </div>
       <div class="grid col">
         <div class="panel" id="set-apify"><div class="panel-h"><h2>${ic('cloud',15)}Apify</h2><span class="sub">cloud scrapers for X, TikTok, YouTube, congress & insiders ${Q('apify')}</span><span class="spacer"></span><span id="apUsage" class="mutc"></span></div>

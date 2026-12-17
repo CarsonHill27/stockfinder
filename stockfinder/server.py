@@ -38,7 +38,7 @@ app.include_router(_movers_router)
 
 # v2.5 feature modules: each ships its own APIRouter in stockfinder/routes_<name>.py
 import importlib  # noqa: E402
-V25_MODULES = ("report", "health", "quality", "risk", "invest", "journal", "desk", "analyst", "quests")
+V25_MODULES = ("report", "health", "quality", "risk", "invest", "journal", "desk", "analyst", "quests", "brokerage")
 for _m in V25_MODULES:
     try:
         _mod = importlib.import_module(f"stockfinder.routes_{_m}")
@@ -59,7 +59,7 @@ def _startup() -> None:
     scheduler.start()
     jobs.runner.listeners.append(lambda _res: _after_scan())
     # v2.5 engines may expose on_scan(result) (called after every scan) and tick() (every ~5 min)
-    for name in ("report_card", "data_health", "quality", "risk", "investing", "journal"):
+    for name in ("report_card", "data_health", "quality", "risk", "investing", "journal", "brokerage"):
         try:
             eng = importlib.import_module(f"stockfinder.engine.{name}")
         except ModuleNotFoundError:
@@ -614,10 +614,7 @@ async def api_portfolio_import(req: Request) -> dict:
     return portfolio_engine.import_csv(text)
 
 
-@app.post("/api/alpaca/sync")
-async def api_alpaca_sync() -> dict:
-    from . import integrations
-    return await asyncio.to_thread(integrations.sync_alpaca_into_portfolio)
+# /api/alpaca/sync moved to routes_brokerage.py (Alpaca is one brokerage provider now)
 
 
 # --------------------------------------------------------------- watchlist ---
@@ -742,8 +739,8 @@ async def api_tuning_apply(req: Request) -> dict:
 def _settings_view() -> dict:
     view: dict[str, Any] = {}
     for sec_name in ("apify", "extras", "keys", "notify", "schedule", "app", "weights",
-                     "thresholds", "degen", "alerts", "stocktwits", "rotation"):
-        view[sec_name] = {k: v for k, v in CONFIG[sec_name].items() if k != "jobs"}
+                     "thresholds", "degen", "alerts", "stocktwits", "rotation", "brokerage"):
+        view[sec_name] = {k: v for k, v in (CONFIG.get(sec_name) or {}).items() if k != "jobs"}
     for sec_name, key in SECRET_PATHS:
         val = CONFIG[sec_name].get(key) or ""
         view[sec_name][key] = masked(val)
@@ -767,7 +764,7 @@ async def api_settings_save(req: Request) -> dict:
     if not isinstance(body, dict):
         raise HTTPException(400, "Expected an object")
     allowed = {"apify", "extras", "keys", "notify", "schedule", "app", "weights",
-               "thresholds", "degen", "alerts", "scan", "reddit", "stocktwits", "rotation"}
+               "thresholds", "degen", "alerts", "scan", "reddit", "stocktwits", "rotation", "brokerage"}
     patch = {k: v for k, v in body.items() if k in allowed and isinstance(v, dict)}
     # a masked secret coming back unchanged means "keep the stored one"
     for sec_name, key in SECRET_PATHS:
