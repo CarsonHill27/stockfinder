@@ -612,3 +612,13 @@ form.pad label.f input{width:100%}
 /* big numbers inside mods use the display face too */
 .hg-v b,.qhead .qs,.qgrade,.rc-verdict b,.jq-cell .n,.rc-kv .v,.iv-buy .amt{font-family:var(--f-display);font-stretch:84%}
 .hg-v b{font-size:34px}
+
+/* Short windows (1440p at 125% = 1152 CSS px tall): keep every nav item visible without scrolling */
+@media (max-height:1250px){
+  .nav{padding-top:6px;padding-bottom:6px;margin:0}
+  .navsec{padding-top:11px;padding-bottom:4px}
+}
+@media (max-height:960px){
+  .nav{padding-top:4px;padding-bottom:4px}
+  .navsec{padding-top:8px;padding-bottom:2px}
+}
