@@ -370,7 +370,7 @@ a.tk:hover{color:var(--cyan);text-decoration:none}
 .tile .l>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tile .l .pos,.tile .l .neg{font-weight:600}
 .tile .p{font-family:var(--f-display);font-size:23px;font-weight:700;font-stretch:80%;line-height:1.15}
-.heat{display:grid;grid-template-columns:repeat(auto-fill,minmax(124px,1fr));gap:6px}
+.heat{display:grid;grid-template-columns:repeat(auto-fit,minmax(124px,1fr));gap:6px}
 .hcell{border-radius:var(--r-in);padding:8px 11px;font-size:12.5px;min-height:60px;display:flex;flex-direction:column;justify-content:space-between;border:1px solid rgba(255,255,255,.04)}
 .hcell b{font-size:13px;font-weight:650}
 .hcell .num{font-family:var(--f-display);font-size:16px;font-weight:650;font-stretch:84%}

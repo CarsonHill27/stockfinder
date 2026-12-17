@@ -1423,7 +1423,7 @@ document.addEventListener('keydown', e=>{
   const [h, sub]=location.hash.replace('#','').split('/');
   if(h==='scan'){ go('dashboard'); runScan(); } else if(TITLES[h]) go(h, sub); else go(store.get('view','dashboard'));
   prefetchViews();
-  if(!store.get('seenTour24',false)){ store.set('seenTour24',true); store.set('seenTour',true); setTimeout(()=>toast('New: overnight & gap movers and the market clock. Press ? for shortcuts.', 7000), 1200); }
+  if(!store.get('seenTour30',false)){ store.set('seenTour30',true); store.set('seenTour24',true); store.set('seenTour',true); setTimeout(()=>toast('StockFinder 3.0: new look, Accounts, Market map, Compare, Ask the desk and Quests. Ctrl+B collapses the sidebar, ? shows shortcuts.', 8000), 1200); }
   setInterval(()=>{ const a=$('#pulseAge'); if(a&&STATE.pulseAt) a.textContent='updated '+ago(new Date(STATE.pulseAt).toISOString()); }, 20000);
   try{ const st0=await api('/api/scan/status'); STATE.lastFinished=(st0.finished||0)*1000; if(st0.running) pollScan(); }catch{}
   refreshSched(); setInterval(refreshSched, 30000);
