@@ -829,7 +829,12 @@ async function loadCrypto(){
   loading('checking the coins…');
   try{
     const d=await api('/api/crypto');
-    V().innerHTML=`<div class="grid g3">
+    const majors=(d.majors||[]).filter(c=>c.market_cap>0);
+    const mapPanel = (window.SF&&SF.treemap&&majors.length>1) ? `<div class="panel" style="margin-bottom:16px"><div class="panel-h"><h2>${ic('tmap',15)}Crypto map</h2>
+      <span class="sub">area ∝ √ market cap, so smaller coins stay visible</span><span class="spacer"></span>
+      <div class="segs sm" id="cxPer"><button class="seg on" data-p="24h">24h</button><button class="seg" data-p="7d">7d</button></div></div>
+      <div id="cxMap" style="height:min(360px,38vh);margin:0 12px 12px"></div></div>` : '';
+    V().innerHTML=mapPanel+`<div class="grid g3">
       <div class="panel" style="grid-column:span 2"><div class="panel-h"><h2>${ic('crypto',15)}Majors</h2><span class="sub">CoinGecko</span></div><div class="scroll"><table><thead><tr><th>Coin</th><th>Price</th><th>24h</th><th>7d</th><th>Mkt cap</th></tr></thead><tbody>
         ${(d.majors||[]).map(c=>`<tr><td><b>${esc(c.symbol)}</b> <span class="mutc">${esc(c.name)}</span></td><td class="num">${money(c.price)}</td>
           <td class="num ${cls(c.change_24h)}">${pct(c.change_24h)}</td><td class="num ${cls(c.change_7d)}">${pct(c.change_7d)}</td><td class="num">${capM(c.market_cap)}</td></tr>`).join('')||'<tr><td class="empty">CoinGecko unreachable.</td></tr>'}</tbody></table></div></div>
@@ -839,6 +844,14 @@ async function loadCrypto(){
         <div class="panel"><div class="panel-h"><h2>${ic('buzz',15)}Reddit crypto buzz</h2></div><table><tbody>
           ${(d.reddit_buzz||[]).slice(0,12).map(c=>`<tr><td><b>${esc(c.ticker)}</b></td><td class="num">${c.mentions}</td><td class="num ${cls(c.mention_change_pct)}">${pct1(c.mention_change_pct)}</td></tr>`).join('')||'<tr><td class="mutc">—</td></tr>'}</tbody></table></div>
       </div></div>`;
+    if(mapPanel){
+      const items=per=>majors.map(c=>({id:c.symbol,label:c.symbol,value:Math.sqrt(c.market_cap),
+        change:per==='7d'?c.change_7d:c.change_24h,sub:money(c.price),
+        tip:`<b>${esc(c.name)}</b><br>${money(c.price)} · 24h ${pct(c.change_24h)} · 7d ${pct(c.change_7d)}<br>Mkt cap ${capM(c.market_cap)}`}));
+      const tm=SF.treemap($('#cxMap'), items('24h'), {clamp:6, groups:false, onClick:()=>{}});
+      $$('#cxPer button').forEach(b=>b.onclick=()=>{ $$('#cxPer button').forEach(x=>x.classList.toggle('on',x===b));
+        tm.update(items(b.dataset.p), {clamp:b.dataset.p==='7d'?15:6}); });
+    }
   }catch(e){ V().innerHTML=`<div class="panel"><div class="note">Couldn't load crypto: ${esc(e.message)}</div></div>`; }
 }
 
