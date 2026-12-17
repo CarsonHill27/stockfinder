@@ -562,7 +562,10 @@ def exposure(source: str = "portfolio", quote_fn: QuoteFn | None = None,
         positions.append({"ticker": p["ticker"], "value": _r2(p["value"]), "weight_pct": w(p["value"]),
                           "sector": secs.get(p["ticker"], UNKNOWN), "beta": betas.get(p["ticker"]),
                           "rating": r.get("rating"), "is_degen": bool(r.get("is_degen")),
-                          "over_limit": w(p["value"]) > cfg["max_position_pct"] + 1e-9})
+                          "broad_fund": p["ticker"] in BROAD_FUNDS,
+                          # broad index funds hold hundreds of stocks; a single-stock cap doesn't fit them
+                          "over_limit": p["ticker"] not in BROAD_FUNDS
+                                        and w(p["value"]) > cfg["max_position_pct"] + 1e-9})
     by_sec: dict[str, dict] = {}
     for p in positions:
         s = by_sec.setdefault(p["sector"], {"sector": p["sector"], "value": 0.0, "tickers": []})
@@ -687,7 +690,7 @@ def check_trade(ticker: str, dollars: float, source: str = "portfolio",
 
     blocks: list[str] = []
     cautions: list[str] = []
-    if pos_after > cfg["max_position_pct"] + 1e-9:
+    if tk not in BROAD_FUNDS and pos_after > cfg["max_position_pct"] + 1e-9:
         blocks.append(f"{tk} would be {pos_after:.1f}% of the account — over your "
                       f"{cfg['max_position_pct']:g}% max per position.")
     if sector not in EXEMPT_SECTORS and sec_after > cfg["max_sector_pct"] + 1e-9:

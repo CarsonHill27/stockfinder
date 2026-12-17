@@ -45,6 +45,7 @@ def _summary() -> dict:
 def _purge_on_start() -> None:
     try:
         bk.purge_demo_if_live()
+        _ensure_demo()          # demo mode: seed the sample accounts up front so the dashboard has a book
     except Exception:
         pass
 

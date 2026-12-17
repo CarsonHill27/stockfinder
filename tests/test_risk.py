@@ -193,8 +193,8 @@ def test_exposure_without_account_size_uses_market_value():
     assert ex["largest"] == {"ticker": "VTI", "weight_pct": 40.0}
     assert ex["top3_pct"] == 90.0
     kinds = sorted((b["kind"], b["key"]) for b in ex["breaches"])
-    # VTI 40% > 10% position limit is still a position breach; KO at exactly 10% is not
-    assert kinds == [("position", "AAPL"), ("position", "NVDA"), ("position", "VTI"),
+    # VTI is a broad index fund, so the single-stock cap skips it; KO at exactly 10% is not a breach
+    assert kinds == [("position", "AAPL"), ("position", "NVDA"),
                      ("sector", "Technology")]
     # beta: rows give NVDA/AAPL/KO, VTI unknown offline (SPY fetch mocked away)
     assert ex["beta"]["coverage_pct"] == 60.0

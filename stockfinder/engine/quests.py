@@ -166,6 +166,18 @@ def table_exists(name: str) -> bool:
             is not None
 
 
+def _real_broker_accounts() -> int:
+    """Linked brokerage accounts, ignoring the demo-mode sample (older tables may lack the demo column)."""
+    try:
+        with db.get_conn() as conn:
+            cols = {r[1] for r in conn.execute("PRAGMA table_info(broker_accounts)")}
+    except Exception:
+        return 0
+    if "demo" in cols:
+        return _count("SELECT COUNT(*) FROM broker_accounts WHERE COALESCE(demo,0)=0")
+    return _count("SELECT COUNT(*) FROM broker_accounts")
+
+
 def _count(sql: str, args: tuple = ()) -> int:
     try:
         with db.get_conn() as conn:
@@ -238,7 +250,7 @@ def facts(quote_fn: Callable[[str], Any] | None = None, client: dict | None = No
     except Exception:
         f["targets"], f["dca_amount"] = 0, 0.0
     # brokerage links (table created by the brokerage module, if present)
-    f["brokers"] = _count("SELECT COUNT(*) FROM broker_accounts") if table_exists("broker_accounts") else 0
+    f["brokers"] = _real_broker_accounts() if table_exists("broker_accounts") else 0
     # journal
     j = {"plans": 0, "bear": 0, "pass": 0, "emotion": 0, "reviewed": 0, "lessons": 0, "fullcircle": 0}
     if table_exists("journal"):
