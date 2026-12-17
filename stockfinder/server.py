@@ -869,13 +869,13 @@ _index_memo: dict[str, Any] = {}
 
 
 def _index_html() -> str:
-    """index.html with every /static/*.js URL stamped by its file's mtime (?v=…).
+    """index.html with every /static/*.js and *.css URL stamped by its file's mtime (?v=…).
     The browser may then keep those files for a week without asking the server
     again, and any edit/upgrade changes the stamp so it refetches."""
     import re
     idx = WEB_DIR / "index.html"
     html = idx.read_text(encoding="utf-8")
-    scripts = re.findall(r'/static/([\w./-]+\.js)"', html)
+    scripts = re.findall(r'/static/([\w./-]+\.(?:js|css))"', html)
     key = (int(idx.stat().st_mtime),) + tuple(
         int((WEB_DIR / s).stat().st_mtime) if (WEB_DIR / s).exists() else 0 for s in scripts)
     if _index_memo.get("k") != key:

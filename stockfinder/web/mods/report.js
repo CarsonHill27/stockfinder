@@ -13,10 +13,10 @@ SF.css(`
 .rc-verdict{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:132px;padding:12px 16px;border-radius:12px;border:1px solid var(--line);background:var(--panel2)}
 .rc-verdict .ico{width:22px;height:22px}
 .rc-verdict b{font-size:20px;font-weight:700;line-height:1.1;white-space:nowrap}
-.rc-verdict small{font-size:10.5px;color:var(--mut);text-transform:uppercase;letter-spacing:.4px}
-.rc-verdict.pos{background:#0f2a1c;border-color:#1c4a2e;color:var(--green)}
-.rc-verdict.amb{background:#2a2010;border-color:#4a3a18;color:var(--amber)}
-.rc-verdict.neg{background:#2a1015;border-color:#4a1c24;color:var(--red)}
+.rc-verdict small{font-size:10.5px;color:var(--mut);}
+.rc-verdict.pos{background:var(--gain-t);border-color:var(--gain-b);color:var(--green)}
+.rc-verdict.amb{background:var(--warn-t);border-color:var(--warn-b);color:var(--amber)}
+.rc-verdict.neg{background:var(--loss-t);border-color:var(--loss-b);color:var(--red)}
 .rc-sum{font-size:13px;line-height:1.6;margin:0 0 10px}
 .rc-prog{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px}
 .rc-prog .lbl{display:flex;justify-content:space-between;font-size:11.5px;color:var(--mut)}
@@ -27,12 +27,12 @@ SF.css(`
 .rc-checks li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;padding:8px 16px;border-bottom:1px solid var(--line)}
 .rc-checks li:last-child{border-bottom:none}
 .rc-checks .ci{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;margin-top:1px}
-.rc-checks .ci.pos{background:#0f2a1c}.rc-checks .ci.neg{background:#2a1015}.rc-checks .ci.mutc{background:var(--panel2)}
+.rc-checks .ci.pos{background:var(--gain-t)}.rc-checks .ci.neg{background:var(--loss-t)}.rc-checks .ci.mutc{background:var(--panel2)}
 .rc-checks .t{font-weight:600;font-size:12.5px}
 .rc-checks .d{font-size:11.5px;color:var(--mut);line-height:1.45}
 .rc-kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(136px,1fr));gap:8px;padding:12px 16px}
 .rc-kv>div{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:8px 10px;min-width:0}
-.rc-kv .k{color:var(--mut);font-size:10px;text-transform:uppercase;letter-spacing:.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rc-kv .k{color:var(--mut);font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rc-kv .v{font-size:16px;font-weight:700;white-space:nowrap}
 .rc-kv .v.tight{font-size:14px;letter-spacing:-.2px}
 .rc-kv .s{font-size:11px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -196,7 +196,7 @@ async function rcRefresh(){
     ${rcVerdict(v, true)}
     <div class="meta"><span>Ready for real money? ${Q('readiness_gate')}</span><span><b>${p.trades.have}</b>/${p.trades.need} trades</span><span><b>${Math.floor(p.days.have)}</b>/${p.days.need} days</span><span><b>${v.passed}</b>/${v.total} checks</span></div>
     <div class="txt" title="${esc(d.summary)}">${esc(d.summary)}</div>
-    <button class="sm" onclick="rcOpen()">Report card →</button></div></div>`);
+    <button class="sm" onclick="rcOpen()">Open report card</button></div></div>`);
 });
 
 // Dashboard: one subtle chip, no extra panel.

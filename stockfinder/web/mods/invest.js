@@ -10,7 +10,7 @@
   const S = {d:null, dca:null, reb:null, rebMode:'cash', projMode:'new', sell:null, pvT:null};
   const ACCT_SHORT = {taxable:'Taxable', roth_ira:'Roth IRA', trad_ira:'Trad IRA', '401k':'401(k)', hsa:'HSA'};
   const FREQ = [['weekly','Weekly'],['biweekly','Every 2 weeks'],['semimonthly','Twice a month (15th & last)'],['monthly','Monthly']];
-  const RATE_COL = {'4':'var(--cyan)','7':'var(--accent)','10':'var(--purple)'};
+  const RATE_COL = {'4':'var(--cyan)','7':'var(--gold)','10':'var(--violet)'};
   const fd = (iso, y=true) => { try{ return new Date(iso+'T12:00:00').toLocaleDateString(undefined, y?{month:'short',day:'numeric',year:'numeric'}:{month:'short',day:'numeric'}); }catch{ return iso; } };
   const pts = n => n==null||isNaN(n) ? '—' : (n>0?'+':'')+Number(n).toFixed(1)+' pts';
   const todayIso = () => (S.d&&S.d.today) || new Date().toISOString().slice(0,10);
@@ -24,16 +24,16 @@
 .iv-arow{display:grid;grid-template-columns:64px minmax(0,1fr) 128px 78px;gap:12px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
 .iv-arow:last-child{border-bottom:none}
 .iv-track{position:relative;height:12px;background:var(--panel2);border-radius:6px}
-.iv-band{position:absolute;top:0;bottom:0;background:rgba(76,141,255,.10);border-left:1px dashed #2d4a7a;border-right:1px dashed #2d4a7a}
+.iv-band{position:absolute;top:0;bottom:0;background:var(--cyan-t);border-left:1px dashed var(--cyan-b);border-right:1px dashed var(--cyan-b)}
 .iv-fill{position:absolute;left:0;top:2px;bottom:2px;border-radius:5px;background:var(--accent)}
 .iv-fill.out{background:var(--amber)}.iv-fill.none{background:var(--dim)}
 .iv-tgt{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;background:var(--txt);border-radius:1px}
 .iv-pct{font-size:12.5px;text-align:right;white-space:nowrap}.iv-pct small{color:var(--mut)}
 .iv-legend{display:flex;gap:16px;flex-wrap:wrap;font-size:11.5px;color:var(--mut);padding:0 16px 10px}
 .iv-legend i{display:inline-block;vertical-align:middle;margin-right:6px}
-.bdg.iv-lt{background:#123a2a;color:var(--green)}.bdg.iv-st{background:#33270f;color:var(--amber)}
-.bdg.iv-wash{background:#3a1620;color:#ff8f99}
-.chip.iv-adv{color:#9cc0ff;border-color:#1e3058;background:#111c33}
+.bdg.iv-lt{background:var(--gain-t);color:var(--green)}.bdg.iv-st{background:var(--warn-t);color:var(--amber)}
+.bdg.iv-wash{background:var(--loss-t);color:var(--loss-txt)}
+.chip.iv-adv{color:var(--info-txt);border-color:var(--cyan-b);background:var(--cyan-t)}
 .iv-plan{padding:4px 16px 12px}
 .iv-buy{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
 .iv-buy:last-child{border-bottom:none}
@@ -138,7 +138,7 @@
         <div class="num" style="text-align:right">${r.drift==null?'<span class="mutc">—</span>':`<span class="chip ${out?'amb':''}">${pts(r.drift)}</span>`}</div></div>`; }).join('');
     const leg=al.has_targets?`<div class="iv-legend"><span><i style="width:14px;height:8px;border-radius:3px;background:var(--accent)"></i>current weight</span>
       <span><i style="width:2px;height:12px;background:var(--txt)"></i>target</span>
-      <span><i style="width:14px;height:8px;background:rgba(76,141,255,.18);border:1px dashed #2d4a7a"></i>±${band}-pt band</span>
+      <span><i style="width:14px;height:8px;background:var(--cyan-t);border:1px dashed var(--cyan-b)"></i>±${band}-pt band</span>
       <span><i style="width:14px;height:8px;border-radius:3px;background:var(--amber)"></i>outside the band</span></div>`
       :`<div class="infobox" style="margin:0 16px 12px">No target mix set yet — these are just current weights. Set targets below to see ${T('drift','drift')} and rebalancing plans.</div>`;
     return head+`<div class="iv-alloc">${body}</div>`+leg;
@@ -228,7 +228,7 @@
     const p=S.dca, s=S.d.settings||{};
     const freqSel=`<select id="ivFreq">${FREQ.map(([k,l])=>`<option value="${k}" ${p.frequency===k?'selected':''}>${l}</option>`).join('')}</select>`;
     const tick=p.targets||[];
-    const cols=['var(--accent)','var(--cyan)','var(--purple)','var(--green)','var(--amber)','#ff8a5c','#8b97a7'];
+    const cols=['var(--cyan)','var(--violet)','var(--gold)','var(--pink)','var(--jade)','var(--orange)','var(--mut)'];
     const colOf=tk=>cols[Math.max(0,tick.findIndex(t=>t.ticker===tk))%cols.length];
     const rows=p.amount>0 ? (p.dates||[]).map(r=>`<div class="iv-date"><div><b>${fd(r.date,false)}</b><br><small class="mutc">${money(r.amount)}</small></div>
         <div>${r.split.length?`<div class="chips">${r.split.map(x=>`<span class="chip"><i style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${colOf(x.ticker)}"></i>${esc(x.ticker)} ${money(x.amount)}</span>`).join('')}</div>
@@ -275,7 +275,7 @@
     S.proj={lines, contrib, yrs, n};
     return `<div class="eqleg">${lines.map(l=>`<span><i style="background:${RATE_COL[l.r]||'var(--accent)'}"></i>${l.r}%/yr</span>`).join('')}<span><i class="dash"></i>You put in</span></div>
       <div class="eqwrap"><div class="eqplot" id="ivPj"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" width="100%" height="100%" style="display:block;overflow:visible">
-        ${grid}<path d="${path(contrib)}" fill="none" stroke="#8b97a7" stroke-width="1.5" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"/>
+        ${grid}<path d="${path(contrib)}" fill="none" style="stroke:var(--mut)" stroke-width="1.5" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"/>
         ${lines.map(l=>`<path d="${path(l.v)}" fill="none" stroke="${RATE_COL[l.r]||'var(--accent)'}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`).join('')}</svg>
         <div class="eqx" hidden></div><div class="eqtip" hidden></div></div><div class="eqlabs">${labs}</div></div>
       <div class="eqdates mutc"><span>now</span><span>${Math.round(yrs[n]/3)} yrs</span><span>${Math.round(yrs[n]*2/3)} yrs</span><span>${yrs[n]} yrs</span></div>`;
@@ -286,7 +286,7 @@
     w.onmousemove=e=>{ const r=w.getBoundingClientRect(), i=Math.round(Math.min(1,Math.max(0,(e.clientX-r.left)/r.width))*c.n), px=i/c.n*r.width;
       x.hidden=tip.hidden=false; x.style.left=px+'px';
       tip.innerHTML=`<div class="mutc">after ${c.yrs[i]} year${c.yrs[i]===1?'':'s'}</div>`+c.lines.map(l=>`<div><i style="background:${RATE_COL[l.r]}"></i>${l.r}%/yr <b class="num">${money(l.v[i])}</b></div>`).join('')
-        +`<div><i style="background:#8b97a7"></i>put in <b class="num">${money(c.contrib[i])}</b></div>`;
+        +`<div><i style="background:var(--mut)"></i>put in <b class="num">${money(c.contrib[i])}</b></div>`;
       const tw=tip.offsetWidth; tip.style.left=Math.min(r.width-tw, Math.max(0, px+(px>r.width/2?-tw-10:10)))+'px'; };
     w.onmouseleave=()=>{ x.hidden=tip.hidden=true; };
   }

@@ -19,16 +19,16 @@
 
   SF.css(`
 .bdg.q{font-variant-numeric:tabular-nums;letter-spacing:.2px;text-transform:none}
-.bdg.q-a{background:#0f3a24;color:#41e59a}.bdg.q-b{background:#123a2a;color:var(--green)}.bdg.q-c{background:#2f3512;color:#d8e04a}
-.bdg.q-d{background:#33270f;color:var(--amber)}.bdg.q-f{background:#3a1620;color:var(--red)}.bdg.q-na{background:var(--chip);color:var(--dim)}
-.bdg.qcap{background:transparent;color:var(--amber);border:1px solid #4a3818;padding:0 4px;text-transform:lowercase}
+.bdg.q-a{background:var(--gain-t);color:var(--gain)}.bdg.q-b{background:var(--gain-t);color:var(--green)}.bdg.q-c{background:var(--s3);color:var(--txt)}
+.bdg.q-d{background:var(--warn-t);color:var(--amber)}.bdg.q-f{background:var(--loss-t);color:var(--red)}.bdg.q-na{background:var(--chip);color:var(--dim)}
+.bdg.qcap{background:transparent;color:var(--amber);border:1px solid var(--warn-b);padding:0 4px;text-transform:lowercase}
 .qhead{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px}
 .qgrade{font-size:20px;font-weight:800;width:38px;height:38px;border-radius:9px;display:grid;place-items:center;flex:none}
-.qgrade.q-a{background:#0f3a24;color:#41e59a}.qgrade.q-b{background:#123a2a;color:var(--green)}.qgrade.q-c{background:#2f3512;color:#d8e04a}
-.qgrade.q-d{background:#33270f;color:var(--amber)}.qgrade.q-f{background:#3a1620;color:var(--red)}.qgrade.q-na{background:var(--chip);color:var(--dim);font-size:16px}
+.qgrade.q-a{background:var(--gain-t);color:var(--gain)}.qgrade.q-b{background:var(--gain-t);color:var(--green)}.qgrade.q-c{background:var(--s3);color:var(--txt)}
+.qgrade.q-d{background:var(--warn-t);color:var(--amber)}.qgrade.q-f{background:var(--loss-t);color:var(--red)}.qgrade.q-na{background:var(--chip);color:var(--dim);font-size:16px}
 .qhead .qs{font-size:20px;font-weight:700}.qhead .qs small{font-size:12px;color:var(--mut);font-weight:400}
 .qflags{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px}
-.qflags .chip.neg{color:var(--red);border-color:#4a1e28}.qflags .chip.amb{color:var(--amber);border-color:#4a3818}
+.qflags .chip.neg{color:var(--red);border-color:var(--loss-b)}.qflags .chip.amb{color:var(--amber);border-color:var(--warn-b)}
 .qlegend{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;padding:7px 16px;border-bottom:1px solid var(--line);font-size:11.5px;color:var(--mut)}
 .qlegend .lk{color:var(--txt);cursor:pointer}.qlegend .lk:hover{text-decoration:underline}
 .qboard td .bdg{margin-left:0}
