@@ -52,23 +52,31 @@ def _row(day, tk, rating="Buy", px=100.0, degen=0, hour=15):
             "price": px, "is_degen": degen}
 
 
-def _fixed_exit(rets):
-    """exit_fn that sells each ticker at entry × (1 + ret%) exactly at the target time."""
-    entry = {}
-
-    def fn(tk, target):
-        r = rets.get(tk)
-        return None if r is None else (target, entry.get(tk, 100.0) * (1 + r / 100), "test")
-    return fn
+def _bars_from(d_from, n, fn):
+    """Bars for ``n`` NYSE trading days starting at d_from; fn(index, date) -> (open, close)."""
+    from stockfinder.engine import market_calendar as mc
+    out, d, i = [], d_from, 0
+    while i < n:
+        if mc.is_trading_day(d):
+            o, c = fn(i, d)
+            out.append({"t": d.isoformat(), "o": o, "c": c})
+            i += 1
+        d += timedelta(days=1)
+    return out
 
 
 # ------------------------------------------------------------ track record --
 def test_track_calls_filters_dedupes_and_prices():
-    spy = [(D0 + timedelta(days=i), 500.0 * (1.001 ** i)) for i in range(60)]
+    from datetime import date
+    spy = rc.PriceBook(_bars_from(date(2026, 3, 2), 60, lambda i, d: (500 * 1.001 ** i,) * 2))
+    books = {
+        "AAA": rc.PriceBook(_bars_from(date(2026, 3, 2), 60, lambda i, d: (100.0, 100.0) if i == 0 else (110.0, 110.0))),
+        "BBB": rc.PriceBook(_bars_from(date(2026, 3, 2), 60, lambda i, d: (100.0, 100.0) if i <= 1 else (95.0, 95.0))),
+    }
     rows = [
         _row(0, "AAA", "Strong Buy"),
         _row(2, "AAA", "Buy"),               # still inside AAA's 10-day window → not counted again
-        _row(20, "AAA", "Buy"),              # window over → a new call
+        _row(20, "AAA", "Buy"),              # window over → a new call (a Sunday: bought at Monday's open)
         _row(1, "BBB", "Buy"),
         _row(1, "GME", "Strong Buy", degen=1),   # degen plays never count
         _row(1, "CCC", "Watch"),             # only Buy / Strong Buy are calls
@@ -76,19 +84,26 @@ def test_track_calls_filters_dedupes_and_prices():
         _row(40, "EEE", "Buy"),              # horizon not reached yet → pending
     ]
     now = D0 + timedelta(days=45)
-    out = rc.track_calls(rows, 10, now, _fixed_exit({"AAA": 10.0, "BBB": -5.0}), spy, cost_pct=0.2)
+    book = lambda tk: books.get(tk) or rc.PriceBook()
+    out = rc.track_calls(rows, 10, now, book, spy, cost_pct=0.2)
     calls = out["calls"]
     assert [(c["ticker"], c["rating"]) for c in calls] == [("AAA", "Strong Buy"), ("BBB", "Buy"), ("AAA", "Buy")]
-    assert out["unpriced"] == 1 and out["pending"] == 1
+    assert out["unpriced"] == 1 and out["pending"] == 1 and out["unpriced_tickers"] == ["DDD"]
     a = calls[0]
     assert a["return_pct"] == 10.0 and a["net_pct"] == 9.8
-    # 10 trading days from a Monday = two calendar weeks
-    assert rc._parse(a["exit_at"]) - rc._parse(a["called_at"]) == timedelta(days=14)
-    assert a["spy_pct"] == pytest.approx((1.001 ** 14 - 1) * 100, abs=1e-3)
+    # an intraday call with no SPY quote at that moment: both legs use that session's close
+    assert a["entry_basis"] == "close"
+    # 10 trading days from a Monday close = the close two calendar weeks later (DST starts in between)
+    assert rc._et_day(rc._parse(a["exit_at"])) - rc._et_day(rc._parse(a["entry_at"])) == timedelta(days=14)
+    assert rc._parse(a["exit_at"]) == rc._close_at(rc._et_day(rc._parse(a["exit_at"])))
+    assert a["spy_pct"] == pytest.approx((1.001 ** 10 - 1) * 100, abs=1e-3)
     assert a["excess_net_pct"] == pytest.approx(10.0 - a["spy_pct"] - 0.2, abs=1e-3)
+    assert calls[2]["entry_basis"] == "next_open" and calls[2]["return_pct"] == 0.0
+    assert calls[1]["return_pct"] == -5.0
     # without SPY history the comparison is blank, not made up
-    bare = rc.track_calls(rows, 10, now, _fixed_exit({"AAA": 1.0}), [], 0.2)["calls"]
-    assert all(c["excess_pct"] is None and c["excess_net_pct"] is None for c in bare)
+    bare = rc.track_calls(rows, 10, now, book, rc.PriceBook(), 0.2)["calls"]
+    assert bare and all(c["excess_pct"] is None and c["excess_net_pct"] is None for c in bare)
+    assert all("_marks" not in rc.public_call(c) for c in calls)
 
 
 def test_call_stats_after_costs():
@@ -111,19 +126,20 @@ def test_call_curve_equal_weight_and_drawdown():
                 "exit_at": (D0 + timedelta(days=day_out)).isoformat(), "net_pct": net, "spy_pct": spy}
     calls = [c(0, 14, 10.0, 1.0), c(1, 15, -20.0, 1.0), c(20, 34, 5.0, 2.0)]
     cv = rc.call_curve(calls, start=10_000)
-    # at most 2 calls open at once → each gets half the account, never leverage
-    assert cv["slots"] == 2
+    # usually one call open → each gets the whole account; two at once → half each, never leverage
+    assert cv["slots"] == 1 and cv["max_open"] == 2 and cv["max_exposure_pct"] == 100.0
+    assert cv["method"] == "daily_mark"
     eq = [p["equity"] for p in cv["points"]]
-    assert eq == [10_000, 10_500, 9_500, 9_750]
-    assert cv["max_drawdown_pct"] == round(1000 / 10500 * 100, 2)
-    assert cv["spy_final_pct"] == 2.0 and cv["final_pct"] == -2.5 and cv["vs_spy_pct"] == -4.5
+    assert eq[0] == 10_000 and len(eq) == 1 + 12 + 9        # one point per session with a call open
+    assert cv["max_drawdown_pct"] > 5 and cv["final_pct"] < 0 < cv["spy_final_pct"]
+    assert cv["vs_spy_pct"] == pytest.approx(cv["final_pct"] - cv["spy_final_pct"], abs=0.02)
     assert rc.call_curve([])["max_drawdown_pct"] is None
     assert rc.max_drawdown_pct([100, 120, 90, 130]) == 25.0
 
 
 def test_signal_track_record_from_stored_scans_and_bars():
-    now = datetime.now(timezone.utc)
-    t0 = now - timedelta(days=60)
+    t0 = datetime(2026, 9, 14, 15, 30, tzinfo=timezone.utc)     # a Monday, market open
+    now = t0 + timedelta(days=60)
     with db.get_conn() as conn:
         # AAA: rescanned daily, +1%/day → exit prices come from later scans
         for day in range(0, 60):
@@ -161,8 +177,8 @@ def test_report_uses_config_horizon_and_cost(monkeypatch):
     config.CONFIG["report_card"].update(horizon_days=5, cost_pct=0.5, min_calls=3, min_days=1)
     now = datetime.now(timezone.utc)
     with db.get_conn() as conn:
-        for day in range(0, 30):
-            ts = (now - timedelta(days=30 - day)).isoformat()
+        for day in range(0, 30):      # 15:30 UTC: inside market hours whatever time the test runs
+            ts = (now - timedelta(days=30 - day)).replace(hour=15, minute=30).isoformat()
             conn.execute("INSERT INTO signals (scan_id, ran_at, ticker, score, rating, price, is_degen) "
                          "VALUES (1, ?, 'AAA', 80, 'Buy', 100, 0)", (ts,))
     r = rc.report(None)
@@ -370,3 +386,173 @@ def test_old_config_with_paper_section_still_loads(tmp_path):
     assert "paper" not in cfg
     assert cfg["report_card"]["min_trades"] == 40 and cfg["report_card"]["horizon_days"] == 10
     assert cfg["keys"]["alpaca_paper"] is False           # Alpaca sandbox setting is unrelated (now off by default)
+
+
+# ------------------------------------------------- honesty regressions (v3.0 review) --
+from datetime import date as _date  # noqa: E402
+from stockfinder.engine import market_calendar as _mc  # noqa: E402
+
+UTC = timezone.utc
+
+
+def _daily(d_from, d_to, fn):
+    """Bars on NYSE trading days only; fn(date) -> (open, close)."""
+    out, d = [], d_from
+    while d <= d_to:
+        if _mc.is_trading_day(d):
+            o, c = fn(d)
+            out.append({"t": d.isoformat(), "o": o, "h": max(o, c), "l": min(o, c), "c": c})
+        d += timedelta(days=1)
+    return out
+
+
+def _insert(rows):
+    with db.get_conn() as conn:
+        for ts, tk, rating, px in rows:
+            conn.execute("INSERT INTO signals (scan_id, ran_at, ticker, score, rating, price, is_degen) "
+                         "VALUES (1, ?, ?, 80, ?, ?, 0)", (ts.isoformat(), tk, rating, px))
+
+
+def test_spy_leg_is_priced_at_the_same_moment_as_the_stock():
+    """Review item 2: an intraday call was benchmarked from the previous day's SPY close."""
+    call = datetime(2026, 12, 8, 15, 0, tzinfo=UTC)          # Tue 10:00 ET, market open
+    _insert([(call, "FLAT", "Buy", 50.0)])
+
+    def bars(tk):
+        if tk == "SPY":
+            return _daily(_date(2026, 11, 30), _date(2027, 1, 15),
+                          lambda d: (100.0, 100.0) if d <= _date(2026, 12, 7) else (110.0, 110.0))
+        return _daily(_date(2026, 11, 30), _date(2027, 1, 15), lambda d: (50.0, 50.0))
+    tr = rc.signal_track_record(None, bars, datetime(2027, 1, 10, tzinfo=UTC), horizon=10, cost_pct=0.2)
+    c = tr["calls"][0]
+    assert c["return_pct"] == pytest.approx(0.0, abs=1e-9)
+    assert c["spy_pct"] == pytest.approx(0.0, abs=1e-9)        # was +10 (Dec 7 close → later)
+    assert c["excess_pct"] == pytest.approx(0.0, abs=1e-9)      # was −10
+
+
+def test_off_hours_calls_enter_at_the_next_regular_open():
+    """Review item 3: a weekend / overnight call booked the next morning's gap as gain."""
+    sat = datetime(2026, 12, 12, 14, 0, tzinfo=UTC)          # Saturday manual scan
+    night = datetime(2026, 12, 15, 2, 0, tzinfo=UTC)         # Mon 9 PM ET, overnight session
+    _insert([(sat, "GAPU", "Buy", 50.0), (night, "GAPN", "Strong Buy", 40.0)])
+
+    def bars(tk):
+        a, b = _date(2026, 11, 30), _date(2027, 1, 20)
+        if tk == "GAPU":       # Friday close 50, Monday opens at 60 and stays there
+            return _daily(a, b, lambda d: (50.0, 50.0) if d <= _date(2026, 12, 11) else (60.0, 60.0))
+        if tk == "GAPN":       # Monday close 40, Tuesday opens at 44 and stays there
+            return _daily(a, b, lambda d: (40.0, 40.0) if d <= _date(2026, 12, 14) else (44.0, 44.0))
+        if tk == "SPY":        # SPY gaps up 2% at Tuesday's open too
+            return _daily(a, b, lambda d: (100.0, 100.0) if d <= _date(2026, 12, 14) else (102.0, 102.0))
+        return []
+    tr = rc.signal_track_record(None, bars, datetime(2027, 1, 15, tzinfo=UTC), horizon=10, cost_pct=0.2)
+    by = {c["ticker"]: c for c in tr["calls"]}
+    assert by["GAPU"]["entry"] == 60.0 and by["GAPU"]["return_pct"] == pytest.approx(0.0, abs=1e-9)
+    assert by["GAPN"]["entry"] == 44.0 and by["GAPN"]["return_pct"] == pytest.approx(0.0, abs=1e-9)
+    assert by["GAPN"]["spy_pct"] == pytest.approx(0.0, abs=1e-9)     # SPY also from Tuesday's open
+    assert by["GAPU"]["entry_basis"] == "next_open"
+    assert rc._parse(by["GAPU"]["entry_at"]).date() == _date(2026, 12, 14)
+
+
+def test_block_bootstrap_resamples_whole_weeks():
+    """Review item 4: calls in the same week move together; an i.i.d. bootstrap overstates confidence."""
+    week_means = [3.0, -1.5, 2.5, -1.0, 2.0, -0.5, 1.5, -1.2]
+    xs, wk = [], []
+    for w, m in enumerate(week_means):
+        for i in range(10):
+            xs.append(m + (i - 4.5) * 0.01)
+            wk.append(f"2026-W{w + 10}")
+    iid = rc.confidence(xs)
+    blk = rc.confidence(xs, groups=wk)
+    assert iid["ci_low"] > 0                      # the naive interval claims an edge…
+    assert blk["ci_low"] < 0 < blk["ci_high"]     # …the week-block one honestly doesn't
+    assert blk["key"] == "inconclusive" and blk["blocks"] == 8
+    assert rc.confidence(xs, groups=wk) == blk    # deterministic (seeded)
+    assert blk["se"] > iid["se"]                  # clustered SE, consistent with the interval
+
+
+def test_curve_marks_open_calls_daily_and_sizes_off_typical_load():
+    """Review item 5: P/L only booked at exit + slices sized for the busiest moment hid drawdowns."""
+    call = datetime(2026, 9, 14, 15, 30, tzinfo=UTC)          # Mon, market open
+    _insert([(call, "DIP", "Buy", 100.0)])
+
+    def bars(tk):
+        a, b = _date(2026, 9, 1), _date(2026, 11, 30)
+        if tk == "DIP":   # falls 30% mid-window, recovers fully by the exit
+            mid = (_date(2026, 9, 18), _date(2026, 9, 24))
+            return _daily(a, b, lambda d: (70.0, 70.0) if mid[0] <= d <= mid[1] else (100.0, 100.0))
+        return _daily(a, b, lambda d: (500.0, 500.0)) if tk == "SPY" else []
+    tr = rc.signal_track_record(None, bars, datetime(2026, 11, 1, tzinfo=UTC), horizon=10, cost_pct=0.2)
+    cv = rc.call_curve(tr["calls"])
+    assert cv["max_drawdown_pct"] >= 29.0          # was 0.2 (only the exit was booked)
+
+    # six losing calls one after another, plus one busy week with four calls open at once
+    def c(day_in, day_out, net):
+        return {"called_at": (D0 + timedelta(days=day_in)).isoformat(),
+                "exit_at": (D0 + timedelta(days=day_out)).isoformat(), "net_pct": net, "spy_pct": 0.0}
+    calls = [c(14 * i, 14 * i + 13, -10.0) for i in range(6)]
+    calls += [c(100, 113, 0.0) for _ in range(4)]
+    cv = rc.call_curve(calls, start=10_000)
+    assert cv["slots"] == 1 and cv["max_open"] == 4
+    assert cv["max_exposure_pct"] <= 100.0         # never leveraged on the busy days
+    assert cv["max_drawdown_pct"] > 40             # was ~14% with 1/4 slices for every call
+
+
+def test_fading_names_are_not_capped_out_and_gate_refuses_unpriced():
+    """Review item 6: past 60 tickers, calls silently became 'unpriced' and dropped out."""
+    base = datetime(2026, 9, 14, 15, 30, tzinfo=UTC)
+    rows = []
+    for i in range(70):
+        d = base + timedelta(days=7 * (i // 5) + i % 5)      # weekdays only
+        rows.append((d, f"T{i:02d}", "Buy", 10.0))
+    _insert(rows)
+
+    def bars(tk):
+        return _daily(_date(2026, 9, 1), _date(2027, 2, 1), lambda d: (11.0, 11.0) if tk != "SPY" else (500.0, 500.0))
+    tr = rc.signal_track_record(None, bars, datetime(2027, 1, 30, tzinfo=UTC), horizon=10, cost_pct=0.2)
+    assert tr["unpriced"] == 0 and len(tr["calls"]) == 70
+
+    g = rc.gate(n_calls=60, days=40, conf=_conf(0.8, 0.1, 1.5, 60), mean_excess_net=0.6,
+                n_spy=60, max_dd=8.0, wf=WF_OK, unpriced=4)
+    by = {x["id"]: x for x in g["checks"]}
+    assert by["coverage"]["pass"] is False and g["status"] == "not_yet"
+    assert "4 of 64" in by["coverage"]["detail"]
+    ok = rc.gate(n_calls=60, days=40, conf=_conf(0.8, 0.1, 1.5, 60), mean_excess_net=0.6,
+                 n_spy=60, max_dd=8.0, wf=WF_OK, unpriced=3)
+    assert ok["status"] == "ready"
+
+
+def test_walk_forward_embargoes_overlapping_training_labels():
+    """Review item 1: training labels whose window reaches into the test period leak the future."""
+    obs = _wf_obs(150, 1.0, 1.0)
+    for o in obs:
+        o["label_end"] = (rc._parse(o["called_at"]) + timedelta(days=5)).isoformat()
+    res = tuning.walk_forward(obs, current={c: 1 / 6 for c in tuning.COMPONENTS})
+    ho = res["holdout"]
+    test_from = rc._parse(ho["test_from"])
+    leaky = sum(1 for o in obs[:105] if rc._parse(o["label_end"]) > test_from)
+    assert leaky == 9 and ho["embargoed"] == leaky and ho["train_n"] == 105 - leaky
+    for f in res["folds"]:
+        assert f["embargoed"] >= 1
+
+
+def test_walk_forward_labels_are_fixed_horizon_not_todays_quote():
+    """Review item 1: labels ran from the call to TODAY's quote, overlapping later test calls."""
+    now = datetime(2026, 12, 1, tzinfo=UTC)
+    call = datetime(2026, 9, 14, 15, 30, tzinfo=UTC)
+    comps = {c: 0.5 for c in tuning.COMPONENTS}
+    with db.get_conn() as conn:
+        conn.execute("INSERT INTO signals (scan_id, ran_at, ticker, score, rating, price, detail) "
+                     "VALUES (1, ?, 'RUN', 70, 'Watch', 100, ?)",
+                     (call.isoformat(), json.dumps({"components": comps})))
+
+    def bars(tk):     # +10% by the 10-day exit, then +50% more long after it
+        return _daily(_date(2026, 9, 1), _date(2026, 12, 1),
+                      lambda d: (100.0, 100.0) if d <= _date(2026, 9, 14)
+                      else (110.0, 110.0) if d <= _date(2026, 10, 15) else (165.0, 165.0))
+    quote = lambda tk: {"price": 165.0}
+    label = rc.horizon_labeler(quote, bars, now, 10)
+    obs = tuning.collect_horizon_observations(label, now=now)
+    assert len(obs) == 1
+    assert obs[0]["return_pct"] == pytest.approx(10.0)        # not +65% to today's quote
+    assert rc._parse(obs[0]["label_end"]).date() == _date(2026, 9, 28)

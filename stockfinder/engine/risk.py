@@ -276,18 +276,20 @@ def _fetch_bars(ticker: str, rng: str = "6mo") -> list[dict]:
         return []
 
 
-def daily_bars(ticker: str, demo: bool | None = None) -> list[dict]:
-    """~6 months of daily bars [{t,o,h,l,c}] oldest first. [] when unavailable."""
+def daily_bars(ticker: str, demo: bool | None = None, rng: str = "6mo") -> list[dict]:
+    """Daily bars [{t,o,h,l,c}] oldest first (~6 months by default; the report
+    card asks for "1y"). [] when unavailable."""
     tk = ticker.upper()
     demo = _demo() if demo is None else demo
     if demo:
         return _synthetic_bars(tk)
-    hit = _bars_cache.get(tk)
+    key = tk if rng == "6mo" else f"{tk}|{rng}"
+    hit = _bars_cache.get(key)
     if hit and time.time() - hit[0] < _BARS_TTL:
         return hit[1]
-    bars = _fetch_bars(tk)
+    bars = _fetch_bars(tk, rng)
     if bars:
-        _bars_cache[tk] = (time.time(), bars)
+        _bars_cache[key] = (time.time(), bars)
     return bars
 
 
