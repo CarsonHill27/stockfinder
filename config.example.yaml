@@ -164,7 +164,15 @@ keys:
   anthropic_model: claude-haiku-5-5
   alpaca_key: ""
   alpaca_secret: ""
-  alpaca_paper: true
+  alpaca_paper: false   # Alpaca sandbox (testing only)
+  snaptrade_client_id: ""      # SnapTrade Personal API key (Accounts page)
+  snaptrade_consumer_key: ""
+
+# --- Linked brokerage accounts (read-only) -----------------------------------
+brokerage:
+  auto_sync: true
+  sync_minutes: 15
+  mirror_to_portfolio: true
 
 notify:
   desktop: true

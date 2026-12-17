@@ -30,7 +30,9 @@ def value_portfolio(quote_fn=market.quote) -> dict[str, Any]:
 
     for h in holdings:
         q = quote_fn(h["ticker"]) or {}
-        price = _num(q.get("price"), _num(h["cost_basis"]))
+        # linked-account rows fall back to the broker's last price before cost
+        price = (_num(q.get("price"), 0.0) or _num(h.get("broker_price"), 0.0)
+                 or _num(h["cost_basis"]))
         shares = _num(h["shares"])
         cost_basis = _num(h["cost_basis"])
         mkt_value = price * shares
@@ -56,6 +58,7 @@ def value_portfolio(quote_fn=market.quote) -> dict[str, Any]:
             "take_profit_pct": h.get("take_profit_pct"),
             "stop_loss_pct": h.get("stop_loss_pct"),
             "trailing_stop_pct": h.get("trailing_stop_pct"),
+            "source": h.get("source") or "",     # '' = entered by hand; 'broker:<provider>' = synced
         })
         total_value += mkt_value
         total_cost += cost

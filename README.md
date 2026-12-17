@@ -92,7 +92,9 @@ Settings live in **`config.yaml`** next to the app. It's created on first run an
 | Apify token | optional | X, TikTok, YouTube, congress trades, Finviz insider buys, Reddit fallback |
 | Finnhub | optional (free) | better earnings calendar |
 | Anthropic API key | optional | **Explain this**: a bull / bear / what-to-check brief per ticker |
-| Alpaca | optional (free) | read-only portfolio sync |
+| Fidelity positions CSV | no key | **Accounts** page: drop Fidelity's Positions download to see every account and mirror it into Portfolio |
+| SnapTrade Personal API key | optional (free for personal use) | automatic, read-only Fidelity (and other broker) sync every 15 min during market hours |
+| Alpaca | optional (free) | read-only position sync (sandbox switch is for testing only) |
 | Discord webhook / ntfy topic | optional | push alerts to a channel or your phone |
 
 <details>
@@ -139,7 +141,7 @@ stockfinder/
   engine/                scoring, smart_money, degen, alerts, portfolio, paper, gaps,
                          market_calendar, performance, tuning, source_backtest, rotation,
                          report_card, data_health, quality, risk, investing, journal, jobs
-  integrations.py        Discord / ntfy / desktop push, Claude briefs, Alpaca
+  integrations.py        Discord / ntfy / desktop push, Claude briefs
   web/                   dashboard (index.html, app.js, learn.js glossary, icons)
   web/mods/              feature modules that plug into the UI via sf-registry.js
   seed/                  deterministic demo data (used offline and in tests)

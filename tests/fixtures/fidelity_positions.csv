@@ -1,0 +1,18 @@
+﻿Account Number,Account Name,Symbol,Description,Quantity,Last Price,Last Price Change,Current Value,Today's Gain/Loss Dollar,Today's Gain/Loss Percent,Total Gain/Loss Dollar,Total Gain/Loss Percent,Percent Of Account,Cost Basis Total,Average Cost Basis,Type
+Z23456789,Individual,SPAXX**,HELD IN MONEY MARKET,,,,"$1,204.18",,,,,8.71%,,,Cash,
+Z23456789,Individual,AAPL,APPLE INC,12,$232.10,+$1.39,"$2,785.20",+$16.68,+0.60%,+$565.20,+25.46%,20.14%,"$2,220.00",$185.00,Cash,
+Z23456789,Individual,NVDA,NVIDIA CORPORATION,25.5,$178.40,+$5.36,"$4,549.20",+$136.68,+3.10%,"+$1,489.20",+48.67%,32.90%,"$3,060.00",$120.00,Cash,
+Z23456789,Individual,PLTR,PALANTIR TECHNOLOGIES INC CL A,40,$62.40,+$2.51,"$2,496.00",+$100.40,+4.19%,-$104.00,-4.00%,18.05%,"$2,600.00",$65.00,Margin,
+Z23456789,Individual,PLTR,PALANTIR TECHNOLOGIES INC CL A,10,$62.40,+$2.51,$624.00,+$25.10,+4.19%,+$24.00,+4.00%,4.51%,$600.00,$60.00,Cash,
+Z23456789,Individual,KO,COCA-COLA CO,30,$71.20,+$0.14,"$2,136.00",+$4.20,+0.20%,--,--,15.45%,--,--,Cash,
+Z23456789,Individual,Pending Activity,,,,,-$25.00,,,,,,,,,
+248123456,ROTH IRA,FZFXX**,FIDELITY TREASURY ONLY MONEY MARKET FUND,312.55,$1.00,$0.00,$312.55,$0.00,0.00%,,,4.10%,,,Cash,
+248123456,ROTH IRA,FXAIX,FIDELITY 500 INDEX FUND,18.235,$231.04,+$0.92,"$4,213.01",+$16.78,+0.40%,+$713.01,+20.37%,55.30%,"$3,500.00",$191.94,Cash,
+248123456,ROTH IRA,VXUS,VANGUARD TOTAL INTL STOCK ETF,43,$71.30,+$0.14,"$3,065.90",+$6.14,+0.20%,+$215.90,+7.58%,40.60%,"$2,850.00",$66.28,Cash,
+87654,ACME CORP 401(K) PLAN,,FID FREEDOM 2065 K6,120.442,$15.21,+$0.05,"$1,831.92",+$6.02,+0.33%,+$131.92,+7.76%,100.00%,"$1,700.00",$14.11,,
+
+"The data and information in this spreadsheet is provided to you solely for your use and is not for distribution. The spreadsheet is provided for informational purposes only, and is not intended to provide advice, nor should it be construed as an offer to sell, a solicitation of an offer to buy or a recommendation for any security or insurance product by Fidelity or any third party."
+
+"Brokerage services are provided by Fidelity Brokerage Services LLC (FBS), 900 Salem Street, Smithfield, RI 02917. Custody and other services provided by National Financial Services LLC (NFS), Member NYSE, SIPC. Both are Fidelity Investments companies."
+
+"Date downloaded Dec-17-2026 4:05 p.m ET"
