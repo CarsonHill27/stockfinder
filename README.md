@@ -49,13 +49,17 @@ StockFinder reads Reddit, StockTwits, X, TikTok, YouTube, news, SEC filings, con
 
 ## Screenshots
 
-| Signals | Ticker drawer |
+| Linked accounts | Market map |
 |---|---|
-| <img src="docs/screenshots/signals.png" alt="Signals table with quality grades"> | <img src="docs/screenshots/ticker-drawer.png" alt="Ticker drawer"> |
-| **Strategy report card** | **Decision journal** |
-| <img src="docs/screenshots/report-card.png" alt="Strategy report card"> | <img src="docs/screenshots/journal.png" alt="Decision journal"> |
-| **Long-term investing** | **Data health** |
-| <img src="docs/screenshots/long-term.png" alt="Long-term investing"> | <img src="docs/screenshots/data-health.png" alt="Data health"> |
+| <img src="docs/screenshots/accounts.png" alt="Accounts page with linked Fidelity accounts"> | <img src="docs/screenshots/market-map.png" alt="Market map treemap"> |
+| **Signals** | **Ticker drawer** |
+| <img src="docs/screenshots/signals.png" alt="Signals table with loot-tier ratings"> | <img src="docs/screenshots/ticker-drawer.png" alt="Ticker drawer"> |
+| **Compare** | **Ask the desk** |
+| <img src="docs/screenshots/compare.png" alt="Compare tickers"> | <img src="docs/screenshots/ask-the-desk.png" alt="AI analyst chat"> |
+| **Strategy report card** | **Quests** |
+| <img src="docs/screenshots/report-card.png" alt="Strategy report card"> | <img src="docs/screenshots/quests.png" alt="Habit quests"> |
+| **Decision journal** | **Long-term investing** |
+| <img src="docs/screenshots/journal.png" alt="Decision journal"> | <img src="docs/screenshots/long-term.png" alt="Long-term investing"> |
 
 <sub>Screenshots use the built-in demo data.</sub>
 
