@@ -7,7 +7,7 @@
 **A self-hosted stock research desk — signal scanner, linked brokerage accounts, quality and risk checks, a strategy report card, an AI analyst, decision journal and long-term investing tracker — that runs as a full-screen desktop app you can pin to your taskbar.**
 
 [![tests](https://github.com/CarsonHill27/stockfinder/actions/workflows/tests.yml/badge.svg)](https://github.com/CarsonHill27/stockfinder/actions/workflows/tests.yml)
-![version](https://img.shields.io/badge/version-3.0.0-FFB338)
+![version](https://img.shields.io/badge/version-3.0.1-FFB338)
 ![python](https://img.shields.io/badge/python-3.10–3.14-3776ab)
 ![platform](https://img.shields.io/badge/platform-Windows%20·%20macOS%20·%20Linux-555)
 ![status](https://img.shields.io/badge/status-work%20in%20progress-orange)
