@@ -701,6 +701,9 @@ def parse_positions_csv(text: str) -> dict:
         if not is_cash and qty is None and value is None:
             skipped += 1
             continue
+        if not is_cash and not unlisted and not _TICKER_RE.match(tk):   # junk symbol (markup, footnotes)
+            skipped += 1
+            continue
         if price is None and value is not None and qty:
             price = value / qty
         if value is None and price is not None and qty is not None:

@@ -484,3 +484,17 @@ def test_routes_demo(monkeypatch):
     s = c.get("/api/brokerage").json()
     assert s["demo"] and s["totals"]["accounts"] == 3 and s["positions"]
     assert c.post("/api/brokerage/sync").json()["ok"] is False
+
+
+def test_fidelity_csv_skips_junk_symbols_and_handles_bom_crlf_parens():
+    from stockfinder.engine import brokerage as bk
+    src = ('\ufeffAccount Number,Account Name,Symbol,Description,Quantity,Last Price,Current Value,'
+           'Total Gain/Loss Dollar,Cost Basis Total,Average Cost Basis,Type\r\n'
+           'X123,Individual,AAPL,"APPLE INC, COMMON",10,$232.10,"$2,321.00",($100.50),"$2,421.50",$242.15,Margin\r\n'
+           'X123,Individual,<svg onload=x>,evil,1,$1,$1,,$1,$1,Cash\r\n'
+           '\r\n"Date downloaded 12/17/2026 9:00 AM ET"\r\n')
+    r = bk.parse_positions_csv(src)
+    pos = r["accounts"][0]["positions"]
+    assert [p["ticker"] for p in pos] == ["AAPL"]
+    assert pos[0]["total_gain"] == -100.5 and pos[0]["cost_basis_per_share"] == 242.15
+    assert r["skipped"] >= 1
