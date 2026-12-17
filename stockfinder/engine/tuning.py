@@ -5,7 +5,7 @@
 
 Every stored signal keeps its five normalised components (mention volume, velocity,
 social sentiment, news sentiment, price momentum) alongside the price at the time.
-Pair that with today's price and each past signal becomes a labelled training row:
+Pair that with a later price and each past signal becomes a labelled training row:
 
     components -> realised forward return
 
@@ -81,24 +81,9 @@ def spearman(xs: list[float], ys: list[float]) -> float:
 
 
 # --------------------------------------------------------- data preparation --
-def collect_observations(quote_fn: Callable[[str], dict | None],
-                         min_age_hours: float = 12.0,
-                         min_spacing_days: float = 5.0) -> list[dict[str, Any]]:
-    """Past signals that carry components, paired with their realised return.
-
-    Two deliberate choices here, both to stop the fit from lying to us:
-
-    * **Spacing.** Consecutive scans of the same ticker are near-duplicates — a
-      name that trends for a week would otherwise contribute a dozen correlated
-      rows and quietly dominate the fit. We keep at most one observation per
-      ticker per `min_spacing_days`.
-    * **Time normalisation.** A call from 30 days ago has had ten times as long to
-      move as one from 3 days ago, so raw returns aren't comparable across ages —
-      any component that happened to be high in older scans would look predictive
-      purely through elapsed time. We rank on return *per day* instead.
-    """
-    now = datetime.now(timezone.utc)
-    cutoff = now - timedelta(hours=min_age_hours)
+def _component_rows(cutoff: datetime, min_spacing_days: float) -> list[dict[str, Any]]:
+    """Signals at/before ``cutoff`` that carry components, at most one per ticker
+    per ``min_spacing_days`` (consecutive scans of a name are near-duplicates)."""
     kept: dict[str, list[datetime]] = {}
     picked: list[dict] = []
 
@@ -137,6 +122,29 @@ def collect_observations(quote_fn: Callable[[str], dict | None],
             "price_then": float(r["price"]),
             "components": {c: float(comps[c]) for c in COMPONENTS},
         })
+    return picked
+
+
+def collect_observations(quote_fn: Callable[[str], dict | None],
+                         min_age_hours: float = 12.0,
+                         min_spacing_days: float = 5.0) -> list[dict[str, Any]]:
+    """Past signals that carry components, paired with their realised return
+    to today's quote (used by the weight suggester; the report card's
+    walk-forward check uses ``collect_horizon_observations`` instead).
+
+    Two deliberate choices here, both to stop the fit from lying to us:
+
+    * **Spacing.** Consecutive scans of the same ticker are near-duplicates — a
+      name that trends for a week would otherwise contribute a dozen correlated
+      rows and quietly dominate the fit. We keep at most one observation per
+      ticker per `min_spacing_days`.
+    * **Time normalisation.** A call from 30 days ago has had ten times as long to
+      move as one from 3 days ago, so raw returns aren't comparable across ages —
+      any component that happened to be high in older scans would look predictive
+      purely through elapsed time. We rank on return *per day* instead.
+    """
+    now = datetime.now(timezone.utc)
+    picked = _component_rows(now - timedelta(hours=min_age_hours), min_spacing_days)
 
     obs: list[dict[str, Any]] = []
     price_cache: dict[str, float | None] = {}
@@ -157,6 +165,35 @@ def collect_observations(quote_fn: Callable[[str], dict | None],
             "age_days": round(age_days, 2),
             # the value we actually rank on — comparable across call ages
             "daily_return_pct": ret / age_days,
+        })
+    obs.sort(key=lambda o: o["called_at"])
+    return obs
+
+
+def collect_horizon_observations(label_fn: Callable[[str, datetime, float], dict | None],
+                                 now: datetime | None = None, horizon: int = 10,
+                                 min_spacing_days: float = 5.0) -> list[dict[str, Any]]:
+    """Like ``collect_observations`` but every label is the call's return over a
+    *fixed* holding window (``label_fn`` → ``{"return_pct", "label_end"}``, or
+    None while the window is still open / can't be priced).
+
+    Labels that run to today's quote overlap each other and any later test
+    period, which leaks the future into a walk-forward fit. Fixed-horizon labels
+    carry ``label_end`` so ``walk_forward`` can embargo training rows whose
+    window reaches into the test period."""
+    now = now or datetime.now(timezone.utc)
+    obs: list[dict[str, Any]] = []
+    for o in _component_rows(now, min_spacing_days):
+        lab = label_fn(o["ticker"], o["called_dt"], o["price_then"])
+        if not lab or lab.get("return_pct") is None:
+            continue
+        ret = float(lab["return_pct"])
+        obs.append({
+            "ticker": o["ticker"], "called_at": o["called_at"], "components": o["components"],
+            "price_then": o["price_then"], "return_pct": ret,
+            "label_end": lab.get("label_end"), "age_days": float(horizon),
+            # every label covers the same number of sessions, so per-session return ranks the same
+            "daily_return_pct": ret / max(1, horizon),
         })
     obs.sort(key=lambda o: o["called_at"])
     return obs
@@ -345,6 +382,26 @@ def fit_weights(train: list[dict], current: dict[str, float] | None = None) -> d
     return _apply_floor({c: current[c] * (1 - step) + target[c] * step for c in COMPONENTS})
 
 
+def _ts(v: Any) -> datetime | None:
+    try:
+        d = datetime.fromisoformat(str(v))
+    except (TypeError, ValueError):
+        return None
+    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+
+
+def embargo(train: list[dict], test: list[dict]) -> tuple[list[dict], int]:
+    """Drop training rows whose label window ends after the first test call —
+    their labels overlap the test period, so keeping them would leak the
+    future into the fit. Rows without ``label_end`` are kept as they are."""
+    t0 = _ts(test[0].get("called_at")) if test else None
+    if t0 is None:
+        return train, 0
+    kept = [o for o in train
+            if not (o.get("label_end") and (_ts(o["label_end"]) or t0) > t0)]
+    return kept, len(train) - len(kept)
+
+
 def walk_forward(obs: list[dict], current: dict[str, float] | None = None,
                  test_frac: float = WF_TEST_FRAC, folds: int = WF_FOLDS) -> dict[str, Any]:
     """Out-of-sample evaluation of the tuner. Pure function of `obs`.
@@ -364,6 +421,7 @@ def walk_forward(obs: list[dict], current: dict[str, float] | None = None,
                            f"to hold back the newest {test_frac:.0%} as an unseen test set.")}
 
     train, test = data[:n - n_test], data[n - n_test:]
+    train, embargoed = embargo(train, test)
     w = fit_weights(train, current)
     if w is None:
         return {**base, "status": "no_signal",
@@ -376,7 +434,7 @@ def walk_forward(obs: list[dict], current: dict[str, float] | None = None,
                "train_from": train[0].get("called_at"), "test_from": test[0].get("called_at"),
                "in_sample_corr": round(ins, 4), "out_of_sample_corr": round(oos, 4),
                "current_oos_corr": round(cur_oos, 4), "decay": round(ins - oos, 4),
-               "delta_vs_current": round(oos - cur_oos, 4),
+               "delta_vs_current": round(oos - cur_oos, 4), "embargoed": embargoed,
                "weights": {c: round(w[c], 4) for c in COMPONENTS}}
 
     # anchored walk-forward folds over the whole history
@@ -387,10 +445,11 @@ def walk_forward(obs: list[dict], current: dict[str, float] | None = None,
         for i in range(1, k + 1):
             tr = data[:chunk * i]
             te = data[chunk * i: chunk * (i + 1) if i < k else n]
+            tr, emb = embargo(tr, te)
             fw = fit_weights(tr, current)
             if fw is None or len(te) < 3:
                 continue
-            fold_rows.append({"fold": i, "train_n": len(tr), "test_n": len(te),
+            fold_rows.append({"fold": i, "train_n": len(tr), "test_n": len(te), "embargoed": emb,
                               "oos_corr": round(score_correlation(te, fw), 4),
                               "current_corr": round(score_correlation(te, current), 4)})
     fold_mean = (sum(f["oos_corr"] for f in fold_rows) / len(fold_rows)) if fold_rows else None
@@ -419,7 +478,10 @@ def walk_forward(obs: list[dict], current: dict[str, float] | None = None,
             "folds_positive": folds_up}
 
 
-def walk_forward_analyse(quote_fn: Callable[[str], dict | None],
-                         min_age_hours: float = 12.0) -> dict[str, Any]:
-    """walk_forward() on the live signal history."""
-    return walk_forward(collect_observations(quote_fn, min_age_hours))
+def walk_forward_analyse(label_fn: Callable[[str, datetime, float], dict | None],
+                         horizon: int = 10, now: datetime | None = None) -> dict[str, Any]:
+    """walk_forward() on the live signal history, labelled with fixed-horizon
+    returns (``label_fn``, e.g. ``report_card.horizon_labeler``)."""
+    out = walk_forward(collect_horizon_observations(label_fn, now, horizon))
+    out["label_horizon_days"] = horizon
+    return out
