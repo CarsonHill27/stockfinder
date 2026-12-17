@@ -1,5 +1,35 @@
 # Changelog
 
+## 3.0.1 — 2026-12-17 · Polish and hardening pass
+
+An independent review of 3.0 plus a full click-through of every page at 2560, 2048 and 1280 wide.
+
+**Security**
+- The local server now refuses requests from other websites (cross-site requests and DNS-rebinding tricks). Before, any web page open while StockFinder ran could quietly change settings, swap keys or import fake positions.
+- Ask the desk treats headlines, posts and notes strictly as data: text in them can no longer pose as instructions to the AI.
+- Saved keys show as "••••••••" in Settings — not even the last four characters are sent to the page.
+
+**Accounts**
+- Sell rules (stop, target, trailing stop) on synced holdings survive a sync that briefly misses a position.
+- Options and CUSIP-numbered Treasuries / CDs in a Fidelity download now count toward account value (tagged "option" / "bond / CD", never copied to Portfolio). P/L uses Fidelity's cost totals, so options' ×100 multiplier is right.
+- Generic CSVs with both "Price" and "Cost Basis Total" read price as the current price.
+- The Alpaca sandbox switch is gone (it was the last trace of paper trading).
+- Two accounts with the same name ("Individual") are told apart by their last digits.
+- Setup steps note that SnapTrade and Alpaca keys should be treated like passwords.
+
+**Risk & numbers**
+- With accounts linked and no account size set, risk sizing and exposure use holdings + linked cash instead of holdings alone.
+- Broad-fund list: added Fidelity zero-fee and Freedom Index target-date funds; QQQ / VUG / SCHG removed, since they're mostly tech and should count toward tech concentration. The Accounts allocation warning ignores broad index funds.
+- Holdings with no quote today show "—" instead of "+0.0%".
+
+**Quality of life**
+- The desktop window opens maximized (Settings → Open maximized); F11 toggles full screen.
+- G-key page jumps: G then D/S/P/A/M/C/K/J/W/L/Q/R/H/T (press ? for the list).
+- Sidebar fits without scrolling on 1440p at 125% scaling.
+- Saving Settings no longer hides the Brokerage panel.
+- Empty watchlist offers one-click adds from today's top signals.
+- Crypto page gets a crypto map (24h / 7d).
+
 ## 3.0.0 — 2026-12-17 · Make it mine: new look, real accounts, no paper trading
 
 A full redesign for big screens, a read-only link to real brokerage accounts, and four new tools. Built by a five-agent swarm, then merged and reviewed.
