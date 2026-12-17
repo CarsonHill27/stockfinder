@@ -90,9 +90,12 @@ def _sizing(b: dict) -> dict:
         else:
             book = risk._positions("portfolio", None)
             account = book["account"]
-            basis = "portfolio_value"
-            note = ("No account size set — using your holdings' market value. "
-                    "Set your real account size in the risk settings.")
+            if book.get("basis") == "linked":
+                basis, note = "linked", book.get("basis_note")
+            else:
+                basis = "portfolio_value"
+                note = ("No account size set — using your holdings' market value. "
+                        "Set your real account size in the risk settings.")
     if not account or account <= 0:
         raise risk.RiskError("Set your account size first (Portfolio → Exposure → settings).")
 

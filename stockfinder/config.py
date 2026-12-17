@@ -411,6 +411,5 @@ def save_user_config(patch: dict[str, Any]) -> dict[str, Any]:
 
 
 def masked(value: str) -> str:
-    if not value:
-        return ""
-    return ("•" * 6) + value[-4:] if len(value) > 6 else "•" * len(value)
+    """Placeholder for a stored secret: says it's set, reveals nothing (not even the last digits)."""
+    return "••••••••" if value else ""

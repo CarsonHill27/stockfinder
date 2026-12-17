@@ -174,7 +174,9 @@
     const noAcct=!(s.account_size>0);
     const lg=d.largest;
     const brs=(d.breaches||[]).length ? `<div class="warnbox">${d.breaches.map(x=>`<div>${ic('shield',13)} ${esc(x.message)}</div>`).join('')}</div>` : '';
-    const sub = noAcct ? 'share of holdings · no account size set' : `share of your $${Number(s.account_size).toLocaleString()} account`;
+    const sub = !noAcct ? `share of your $${Number(s.account_size).toLocaleString()} account`
+      : d.basis==='linked' ? `share of your linked accounts ($${Math.round(d.account||0).toLocaleString()} incl. cash)`
+      : 'share of holdings · no account size set';
     const field=(k,lbl,sub,step,w)=>`<div class="setrow"><div class="h">${lbl}${sub?`<small>${sub}</small>`:''}</div><div><input type="number" step="${step}" min="0" data-rs="${k}" value="${s[k]??''}" style="width:${w||100}px"></div></div>`;
     const showSet = noAcct || store.get('rkSet', false);
     return `${ph('shield', 'Exposure & limits', `<span title="${esc(d.basis_note||'')}">${sub}</span>`,

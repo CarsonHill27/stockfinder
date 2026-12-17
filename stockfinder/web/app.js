@@ -1374,7 +1374,8 @@ async function saveSettings(){
   try{ await post('/api/settings', patch);
     for(const j of $$('.job')){ try{ await post('/api/apify/job/'+encodeURIComponent(j.dataset.job), collectJob(j.dataset.job)); }catch(e){ toast(e.message); return; } }
     toast('Settings saved');
-    STATE.cfg=await api('/api/config'); setModeDot(); loadSettings();
+    STATE.cfg=await api('/api/config'); setModeDot();
+    await Promise.resolve(loadSettings()); if(STATE.view==='settings') sfAfter('settings');   // re-add module panels
   }catch(e){ toast('Save failed: '+e.message); }
 }
 async function testNotify(){ const r=await post('/api/notify/test'); const k=Object.entries(r.sent||{});

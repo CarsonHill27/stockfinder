@@ -274,7 +274,7 @@
     const body=rows.map(p=>{
       const c=acctColor(d,p.account_id);
       return `<tr class="${p.is_cash?'cash':''}">
-        <td>${p.linkable?tkLink(p.ticker):`<b>${esc(p.is_cash?(p.ticker==='PENDING'?'Pending':p.ticker):p.ticker)}</b>`}${p.is_cash&&p.ticker!=='PENDING'?` <span class="bdg">${T('money_market_core','core cash')}</span>`:''}<span class="desc" title="${esc(p.description||'')}">${esc(p.description||'')}</span></td>
+        <td>${p.linkable?tkLink(p.ticker):`<b>${esc(p.is_cash?(p.ticker==='PENDING'?'Pending':p.ticker):p.ticker)}</b>`}${['option','bond'].includes(p.kind)?` <span class="bdg">${p.kind==='option'?'option':'bond / CD'}</span>`:''}${p.is_cash&&p.ticker!=='PENDING'?` <span class="bdg">${T('money_market_core','core cash')}</span>`:''}<span class="desc" title="${esc(p.description||'')}">${esc(p.description||'')}</span></td>
         <td><span class="acc" title="${esc(p.account_label)}"><i class="bk-dot" style="background:${c}"></i><em>${esc(p.account)}</em></span></td>
         <td class="r">${p.is_cash?'—':fmtSh(p.shares)}</td>
         <td class="r">${p.is_cash?'—':money(p.price)}</td>
@@ -307,7 +307,7 @@
       if(cash&&cash.value>0) items.push({n:'Cash', v:cash.value, c:CASH}); }
     const big = tv>=1e6 ? '$'+(tv/1e6).toFixed(2)+'M' : tv>=1e4 ? '$'+(tv/1e3).toFixed(1)+'K' : money(tv);
     const tabs=[['account','Account'],['ticker','Holding'],['kind','Type']].map(([k,l])=>`<button class="${S.alloc===k?'on':''}" onclick="SFB.alloc('${k}')">${l}</button>`).join('');
-    const top=(d.by_ticker||[]).filter(b=>!b.is_cash)[0];
+    const top=(d.by_ticker||[]).filter(b=>!b.is_cash&&!b.broad)[0];   // broad index funds are diversified by design
     return `<div class="panel yours">${ph(SF.icons&&SF.icons.pie?'pie':'target','Allocation','',`<span class="bk-tabs">${tabs}</span>`)}
       <div class="bk-donut">${donut(items, tv||1, big, S.alloc==='ticker'?'by holding':S.alloc==='kind'?'by account type':'by account')}
         <div class="bk-leg">${items.map(x=>`<div><span class="n"><i class="bk-dot" style="background:${x.c}"></i>${esc(x.n)}</span><span class="p">${tv?(x.v/tv*100).toFixed(1):0}%</span><span class="m">${money(x.v)}</span></div>`).join('')}</div></div>
@@ -353,6 +353,7 @@
           <li>In the <a href="https://dashboard.snaptrade.com" target="_blank" rel="noopener">SnapTrade dashboard</a>, <b>connect Fidelity</b> — you sign in on Fidelity's own page; SnapTrade never sees your password.</li>
           <li>Create a <b>Personal API key</b>. Copy the <b>clientId</b> and the <b>consumerKey</b> (the key is shown once).</li>
           <li>Paste both below and save. StockFinder reads balances and positions only.</li>
+          <li class="mutc">Treat these keys like a password: SnapTrade keys (and Alpaca keys) aren't limited to read-only, even though StockFinder only reads. If SnapTrade offers a read-only connection for Fidelity, pick it.</li>
         </ol>
         <form class="bk-form" onsubmit="return SFB.saveSnap(event)">
           <label>Client ID ${keyState(p.client_id_set)}<input type="password" id="bkCid" autocomplete="off" placeholder="${p.client_id_set?'saved — paste to replace':'clientId'}"></label>
@@ -388,14 +389,13 @@
     return `<div class="panel yours bk-conn">${ph('trend','Alpaca','live account, read-only',status(p))}
       <div class="body">
         ${errBox(p)}
-        ${p.configured?`<div style="display:flex;gap:10px;align-items:center;font-size:12.5px;flex-wrap:wrap"><span class="mutc">${p.sandbox?'Sandbox (testing only)':'Live account'}${p.last_sync?` · last sync ${ago(p.last_sync)}`:''}</span><span class="spacer"></span>
+        ${p.configured?`<div style="display:flex;gap:10px;align-items:center;font-size:12.5px;flex-wrap:wrap"><span class="mutc">Live account${p.last_sync?` · last sync ${ago(p.last_sync)}`:''}</span><span class="spacer"></span>
           <button class="sm primary" onclick="SFB.sync('alpaca')" ${d.demo||d.syncing?'disabled':''}>${ic('sync',12)} Sync now</button>
           <button class="sm ghost" onclick="SFB.disconnect('alpaca')">Disconnect</button></div>`:''}
         <div class="mutc" style="font-size:12.5px;line-height:1.55">If you hold stocks at Alpaca, create API keys at alpaca.markets (read-only use is fine) and paste them here.</div>
         <form class="bk-form" onsubmit="return SFB.saveAlpaca(event)">
           <label>Key ID ${keyState(p.key_set)}<input type="password" id="bkAk" autocomplete="off" placeholder="${p.key_set?'saved — paste to replace':'key id'}"></label>
           <label>Secret ${keyState(p.secret_set)}<input type="password" id="bkAs" autocomplete="off" placeholder="${p.secret_set?'saved — paste to replace':'secret'}"></label>
-          <label class="chk" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="bkAsb" ${p.sandbox?'checked':''}> Alpaca sandbox (testing only)</label>
           <div class="inl"><button class="primary sm" type="submit">${ic('check',12)} Save keys</button></div>
         </form>
       </div></div>`;
@@ -459,7 +459,7 @@
       }catch(err){ toast(err.message, 5000); }
       return false; },
     async saveAlpaca(e){ e.preventDefault();
-      try{ await post('/api/brokerage/settings',{alpaca_key:$('#bkAk').value.trim(), alpaca_secret:$('#bkAs').value.trim(), alpaca_sandbox:$('#bkAsb').checked});
+      try{ await post('/api/brokerage/settings',{alpaca_key:$('#bkAk').value.trim(), alpaca_secret:$('#bkAs').value.trim()});
         await load(true); draw(); toast('Alpaca settings saved');
       }catch(err){ toast(err.message, 5000); }
       return false; },
@@ -521,7 +521,6 @@
       ${row('SnapTrade client ID','SnapTrade dashboard → Personal API key. Links Fidelity read-only.',secret('keys.snaptrade_client_id','snaptrade_client_id','clientId'))}
       ${row('SnapTrade consumer key','Shown once when you create the key. Needs 2FA on your SnapTrade account.',secret('keys.snaptrade_consumer_key','snaptrade_consumer_key','consumerKey'))}
       ${row('Alpaca key / secret','alpaca.markets → API keys. Read-only position sync.',secret('keys.alpaca_key','alpaca_key','key id')+'<br><br>'+secret('keys.alpaca_secret','alpaca_secret','secret'))}
-      ${row('Alpaca sandbox (testing only)','Leave off for a real account.',`<input type="checkbox" data-p="keys.alpaca_paper" ${k.alpaca_paper?'checked':''}>`)}
       ${row('Auto-sync linked accounts','During market hours, plus once after the close.',`<input type="checkbox" data-p="brokerage.auto_sync" ${b.auto_sync!==false?'checked':''}>`)}
       ${row('Sync every (minutes)','',`<input type="number" step="1" min="5" data-p="brokerage.sync_minutes" data-num="1" value="${esc(b.sync_minutes??15)}" style="width:90px">`)}
       ${row('Show synced positions on Portfolio','',`<input type="checkbox" data-p="brokerage.mirror_to_portfolio" ${b.mirror_to_portfolio!==false?'checked':''}>`)}</div>`);

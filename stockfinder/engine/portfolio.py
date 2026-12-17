@@ -39,8 +39,8 @@ def value_portfolio(quote_fn=market.quote) -> dict[str, Any]:
         cost = cost_basis * shares
         unreal = mkt_value - cost
         unreal_pct = (unreal / cost * 100) if cost else 0.0
-        day_change_pct = _num(q.get("day_change_pct"))
-        day_change_val = mkt_value * day_change_pct / 100.0
+        day_change_pct = _num(q.get("day_change_pct"), None)       # None = no quote today ("—", not "+0.0%")
+        day_change_val = mkt_value * day_change_pct / 100.0 if day_change_pct is not None else 0.0
 
         # keep peak high-water mark updated for trailing stops
         if price:

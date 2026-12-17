@@ -676,7 +676,7 @@ def test_settings_save_merges_and_hot_swaps(tmp_path=None):
         assert written["reddit"]["post_limit"] == 33           # untouched keys survive
         assert written["schedule"]["every_minutes"] == 15
         assert config.CONFIG["schedule"]["auto_scan"] is True  # hot-swapped in place
-        assert config.masked("apify_api_abcdef1234").endswith("1234")
+        assert config.masked("apify_api_abcdef1234") == "••••••••"   # set, but reveals nothing
     finally:
         config.ROOT = orig_root
         for k, v in before.items():

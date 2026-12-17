@@ -92,6 +92,19 @@ CREATE TABLE IF NOT EXISTS broker_accounts (
     demo INTEGER NOT NULL DEFAULT 0,
     UNIQUE(provider, external_id)
 );
+-- sell rules of synced holdings that dropped out of a sync, so a temporary miss
+-- (blank quantity, an account briefly absent) doesn't erase stops/targets
+CREATE TABLE IF NOT EXISTS broker_rules (
+    source TEXT NOT NULL,
+    acct TEXT NOT NULL,                -- account external id, or '*' = any account
+    ticker TEXT NOT NULL,
+    take_profit_pct REAL,
+    stop_loss_pct REAL,
+    trailing_stop_pct REAL,
+    peak_price REAL,
+    saved_at TEXT,
+    PRIMARY KEY (source, acct, ticker)
+);
 CREATE TABLE IF NOT EXISTS broker_positions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     account_id INTEGER NOT NULL,
@@ -272,7 +285,7 @@ def snap_signature(consumer_key: str, path: str, query: str, content: Any = None
     if content in ({}, "", None):
         content = None
     payload = json.dumps({"content": content, "path": path, "query": query},
-                         sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+                         sort_keys=True, separators=(",", ":"))
     digest = hmac.new(consumer_key.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256).digest()
     return base64.b64encode(digest).decode("ascii")
 
@@ -525,7 +538,9 @@ def alpaca_configured() -> bool:
 
 
 def alpaca_sandbox() -> bool:
-    return bool((CONFIG.get("keys") or {}).get("alpaca_paper", False))
+    """Paper/sandbox accounts are gone in v3 — StockFinder only links real accounts.
+    An old `alpaca_paper: true` in config.yaml is ignored."""
+    return False
 
 
 def fetch_alpaca(http=requests) -> dict:
@@ -674,13 +689,19 @@ def parse_positions_csv(text: str) -> dict:
         pending = "pending" in (sym_raw + " " + desc).lower() and not rec.get("qty")
         tk = clean_symbol(sym_raw)
         unlisted = False
+        kind_override = None
         qty = num(rec.get("qty"))
         price = num(rec.get("price")) if "price" in rec else None
         value = num(rec.get("value"))
         cost_total = num(rec.get("cost_total"))
         avg = num(rec.get("avg_cost"))
-        if not fidelity and avg is None and "price_or_cost" in rec:
-            avg = num(rec.get("price_or_cost"))
+        if not fidelity and "price_or_cost" in rec:
+            # a lone "Price" column: it's the cost basis only when no cost column exists;
+            # next to "Cost Basis Total" / "Average Cost" it's the current price
+            if avg is None and cost_total is None:
+                avg = num(rec.get("price_or_cost"))
+            elif price is None:
+                price = num(rec.get("price_or_cost"))
         if fidelity and price is None and "price_or_cost" in rec:
             price = num(rec.get("price_or_cost"))
         is_cash = pending or sym_raw.strip().endswith("**") or tk in MONEY_MARKET or "MONEY MARKET" in desc.upper()
@@ -701,9 +722,16 @@ def parse_positions_csv(text: str) -> dict:
         if not is_cash and qty is None and value is None:
             skipped += 1
             continue
-        if not is_cash and not unlisted and not _TICKER_RE.match(tk):   # junk symbol (markup, footnotes)
-            skipped += 1
-            continue
+        if not is_cash and not unlisted and not _TICKER_RE.match(tk):
+            if re.search(r"[^A-Z0-9.\- /]", tk) or value is None:     # markup / footnote junk, or no value
+                skipped += 1
+                continue
+            # real money that isn't a stock symbol: options (-AAPL270115C200) and CUSIP-numbered
+            # Treasuries / CDs (912797…). Count them in the account, never mirror them.
+            opt = re.match(r"^-?[A-Z]{1,6}\d{6}[CP][\d.]+$", tk)
+            unlisted = True
+            kind_override = "option" if opt else ("bond" if re.match(r"^\d[0-9A-Z]{8}$", tk) else "other")
+            tk = tk.lstrip("-")[:24]
         if price is None and value is not None and qty:
             price = value / qty
         if value is None and price is not None and qty is not None:
@@ -711,10 +739,13 @@ def parse_positions_csv(text: str) -> dict:
         if avg is None and cost_total is not None and qty:
             avg = cost_total / qty
         gain = num(rec.get("gain"))
+        if gain is None and value is not None and cost_total is not None and not is_cash:
+            gain = value - cost_total            # options carry a ×100 multiplier, so totals beat per-share math
         if gain is None and value is not None and avg is not None and qty and not is_cash:
             gain = value - avg * qty
         a["positions"].append({
-            "ticker": tk, "description": desc[:120], "kind": "cash" if is_cash else ("unlisted" if unlisted else ""),
+            "ticker": tk, "description": desc[:120],
+            "kind": "cash" if is_cash else (kind_override or ("unlisted" if unlisted else "")),
             "shares": qty, "price": price, "cost_basis_per_share": None if is_cash else avg,
             "market_value": value, "day_change": num(rec.get("day")), "total_gain": None if is_cash else gain,
             "is_cash": is_cash, "bought_at": (rec.get("date") or None) if not fidelity else None})
@@ -833,8 +864,13 @@ def mirror_holdings(provider: str) -> dict:
             n = conn.execute("DELETE FROM holdings WHERE source=?", (src,)).rowcount
         return {"added": 0, "updated": 0, "removed": n}
     with db.get_conn() as conn:
-        pos = conn.execute("""SELECT p.*, a.name AS acct_name, a.institution AS inst FROM broker_positions p
-            JOIN broker_accounts a ON a.id=p.account_id WHERE a.provider=?""", (provider,)).fetchall()
+        pos = conn.execute("""SELECT p.*, a.name AS acct_name, a.institution AS inst, a.external_id AS acct_ext
+            FROM broker_positions p JOIN broker_accounts a ON a.id=p.account_id WHERE a.provider=?""",
+                           (provider,)).fetchall()
+        ext_of = {str(r["id"]): r["external_id"] for r in conn.execute(
+            "SELECT id, external_id FROM broker_accounts WHERE provider=?", (provider,))}
+        saved_rules = {(r["acct"], r["ticker"]): dict(r) for r in conn.execute(
+            "SELECT * FROM broker_rules WHERE source=?", (src,))}
         existing = {r["ext_ref"]: dict(r) for r in conn.execute(
             "SELECT * FROM holdings WHERE source=?", (src,))}
         legacy = [dict(r) for r in conn.execute(
@@ -865,14 +901,25 @@ def mirror_holdings(provider: str) -> dict:
                              (float(p["shares"]), float(cps), price, label, src, ref, p["bought_at"], h["id"]))
                 updated += 1
             else:
+                rules = saved_rules.get((p["acct_ext"], p["ticker"])) or saved_rules.get(("*", p["ticker"])) or {}
                 conn.execute("""INSERT INTO holdings (ticker, shares, cost_basis, bought_at, peak_price, notes,
-                    created_at, source, ext_ref, broker_price) VALUES (?,?,?,?,?,?,?,?,?,?)""",
-                             (p["ticker"], float(p["shares"]), float(cps), p["bought_at"], 0.0, label, now, src,
-                              ref, price))
+                    created_at, source, ext_ref, broker_price, take_profit_pct, stop_loss_pct, trailing_stop_pct)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                             (p["ticker"], float(p["shares"]), float(cps), p["bought_at"],
+                              float(rules.get("peak_price") or 0.0), label, now, src, ref, price,
+                              rules.get("take_profit_pct"), rules.get("stop_loss_pct"),
+                              rules.get("trailing_stop_pct")))
                 added += 1
-        stale = [h["id"] for ref, h in existing.items() if ref not in want]
-        for hid in stale:
-            conn.execute("DELETE FROM holdings WHERE id=?", (hid,))
+        stale = [(ref, h) for ref, h in existing.items() if ref not in want]
+        for ref, h in stale:
+            if any(h.get(k) is not None for k in ("take_profit_pct", "stop_loss_pct", "trailing_stop_pct")):
+                acct = ext_of.get(str(ref).split(":", 1)[0]) or "*"
+                for key in {acct, "*"}:
+                    conn.execute("""INSERT OR REPLACE INTO broker_rules (source, acct, ticker, take_profit_pct,
+                        stop_loss_pct, trailing_stop_pct, peak_price, saved_at) VALUES (?,?,?,?,?,?,?,?)""",
+                                 (src, key, h["ticker"], h.get("take_profit_pct"), h.get("stop_loss_pct"),
+                                  h.get("trailing_stop_pct"), h.get("peak_price"), now))
+            conn.execute("DELETE FROM holdings WHERE id=?", (h["id"],))
     return {"added": added, "updated": updated, "removed": len(stale)}
 
 
@@ -1080,6 +1127,11 @@ def summary() -> dict:
     for p in pos:
         by_acct.setdefault(p["account_id"], []).append(p)
     accounts, positions = [], []
+    # two "Individual" accounts? tell them apart by the last digits everywhere they're shown
+    _names = [a["name"] for a in accts]
+    for a in accts:
+        if _names.count(a["name"]) > 1 and a.get("mask"):
+            a["name"] = f"{a['name']} {a['mask']}"
     tv = tc = tday = tcost = tgain = 0.0
     any_day = False
     as_ofs, syncs = [], []
@@ -1147,6 +1199,12 @@ def summary() -> dict:
         b["value"] += p["value"] or 0
         if p["account"] not in b["accounts"]:
             b["accounts"].append(p["account"])
+    try:
+        from .risk import BROAD_FUNDS
+    except Exception:  # noqa: BLE001
+        BROAD_FUNDS = set()
+    for b in by_ticker.values():
+        b["broad"] = b["ticker"] in BROAD_FUNDS      # index funds aren't a "concentrated bet"
     tick_rows = sorted(by_ticker.values(), key=lambda b: -b["value"])
     for b in tick_rows:
         b["value"] = round(b["value"], 2)

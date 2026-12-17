@@ -33,6 +33,47 @@ WEB_DIR = _web_dir()
 app = FastAPI(title="StockFinder", version=__version__)
 # JSON like the signals list compresses ~8-10x; WebView2/Edge decompress for free.
 app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
+
+# --- local-only guard ---------------------------------------------------------
+# The server listens on 127.0.0.1, but any website open in a browser can still
+# *send* requests to it (CSRF), and a DNS-rebinding page can even read the
+# answers. So: only accept a loopback Host header, and refuse requests that a
+# browser marks as coming from another site.
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]", "::1", "testserver"}   # testserver = pytest client
+
+
+def _host_only(value: str) -> str:
+    v = (value or "").strip().lower()
+    if v.startswith("["):                      # [::1]:8765
+        return v.split("]")[0] + "]"
+    return v.rsplit(":", 1)[0] if v.count(":") == 1 else v
+
+
+class LocalOnlyMiddleware:
+    def __init__(self, inner):
+        self.inner = inner
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.inner(scope, receive, send)
+        headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
+        host = headers.get("host", "")
+        reason = None
+        if _host_only(host) not in LOCAL_HOSTS:
+            reason = "Requests must come from this computer (unexpected Host header)."
+        else:
+            origin = headers.get("origin")
+            if origin and origin.rstrip("/").lower() != f"http://{host}".lower():
+                reason = "Cross-site request blocked."
+            elif headers.get("sec-fetch-site") == "cross-site":
+                reason = "Cross-site request blocked."
+        if reason:
+            res = JSONResponse({"error": reason}, status_code=403)
+            return await res(scope, receive, send)
+        return await self.inner(scope, receive, send)
+
+
+app.add_middleware(LocalOnlyMiddleware)
 from .routes_movers import router as _movers_router  # noqa: E402
 app.include_router(_movers_router)
 

@@ -371,7 +371,7 @@ def test_alpaca_provider_and_legacy_adoption():
     config.CONFIG["keys"]["alpaca_paper"] = True
     http2 = FakeHTTP({"/v2/account": {}, "/v2/positions": []})
     assert bk.sync_provider("alpaca", http=http2)["ok"]
-    assert all(u.startswith(bk.ALPACA_SANDBOX) for u, _ in http2.calls)
+    assert all(u.startswith(bk.ALPACA_LIVE) for u, _ in http2.calls)   # v3: no sandbox, old flag ignored
     assert holdings() == []                                              # no longer held → removed
 
 
@@ -498,3 +498,37 @@ def test_fidelity_csv_skips_junk_symbols_and_handles_bom_crlf_parens():
     assert [p["ticker"] for p in pos] == ["AAPL"]
     assert pos[0]["total_gain"] == -100.5 and pos[0]["cost_basis_per_share"] == 242.15
     assert r["skipped"] >= 1
+
+
+def test_sell_rules_survive_a_temporary_miss():
+    bk.import_csv(fidelity_text())
+    ko = next(h for h in holdings() if h["ticker"] == "KO" and h["source"] == "broker:fidelity_csv")
+    db.update_holding(ko["id"], stop_loss_pct=-8.0, take_profit_pct=25.0, peak_price=75.0)
+    # a download where KO briefly comes back without a quantity → the holding drops out…
+    blank = "\n".join(l for l in fidelity_text().splitlines() if ",KO," not in l)
+    bk.import_csv(blank)
+    assert not [h for h in holdings() if h["ticker"] == "KO" and h["source"] == "broker:fidelity_csv"]
+    # …and the next normal download brings it back with its rules intact
+    bk.import_csv(fidelity_text())
+    ko2 = next(h for h in holdings() if h["ticker"] == "KO" and h["source"] == "broker:fidelity_csv")
+    assert ko2["stop_loss_pct"] == -8.0 and ko2["take_profit_pct"] == 25.0 and ko2["peak_price"] == 75.0
+
+
+def test_options_and_treasuries_count_in_value_but_never_mirror():
+    src = ('Account Number,Account Name,Symbol,Description,Quantity,Last Price,Current Value,Cost Basis Total,Average Cost Basis,Type\n'
+           'X1,Individual,-AAPL270115C200,AAPL JAN 15 2027 200 CALL,1,$12.50,"$1,250.00","$900.00",$9.00,Margin\n'
+           'X1,Individual,912797KX4,UNITED STATES TREAS BILLS,5000,$98.91,"$4,945.50","$4,900.00",$98.00,Cash\n'
+           'X1,Individual,AAPL,APPLE INC,1,$200,$200,$150,$150,Cash\n')
+    pos = {p["ticker"]: p for p in bk.parse_positions_csv(src)["accounts"][0]["positions"]}
+    assert pos["AAPL270115C200"]["kind"] == "option" and pos["AAPL270115C200"]["total_gain"] == 350
+    assert pos["912797KX4"]["kind"] == "bond" and pos["912797KX4"]["market_value"] == 4945.5
+    assert not bk.tradeable("AAPL270115C200", "option") and not bk.tradeable("912797KX4", "bond")
+    bk.import_csv(src)
+    assert {h["ticker"] for h in holdings() if h["source"] == "broker:fidelity_csv"} == {"AAPL"}
+
+
+def test_generic_csv_price_next_to_cost_total_is_the_current_price():
+    p = bk.parse_positions_csv("Ticker,Shares,Price,Cost Basis Total\nAAPL,10,190,1500\n")["accounts"][0]["positions"][0]
+    assert p["price"] == 190 and p["cost_basis_per_share"] == 150
+    p = bk.parse_positions_csv("Ticker,Shares,Price\nAAPL,10,150\n")["accounts"][0]["positions"][0]
+    assert p["cost_basis_per_share"] == 150

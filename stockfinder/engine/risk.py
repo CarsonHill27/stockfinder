@@ -54,10 +54,15 @@ EXEMPT_SECTORS = {FUND, UNKNOWN}
 # Broad index / bond / multi-sector funds (no single sector to concentrate in).
 BROAD_FUNDS = {
     "SPY", "VOO", "IVV", "SPLG", "SPTM", "VTI", "ITOT", "SCHB", "SCHX", "VT", "VXUS",
-    "IXUS", "VEA", "VWO", "IEFA", "IEMG", "QQQ", "QQQM", "DIA", "IWM", "IJH", "IJR",
-    "VB", "VO", "VV", "VTV", "VUG", "VIG", "VYM", "SCHD", "SCHG", "RSP", "MDY",
+    "IXUS", "VEA", "VWO", "IEFA", "IEMG", "DIA", "IWM", "IJH", "IJR",
+    "VB", "VO", "VV", "VTV", "VIG", "VYM", "SCHD", "RSP", "MDY",
     "BND", "AGG", "BNDX", "TLT", "IEF", "SHY", "SGOV", "BIL", "VGIT", "VGSH", "TIP",
     "FXAIX", "FSKAX", "FZROX", "FTIHX", "SWPPX", "SWTSX", "VTSAX", "VFIAX", "VTIAX",
+    # Fidelity zero-fee / international index funds and Freedom Index target-date funds (common in 401(k)s)
+    "FNILX", "FZILX", "FSPSX", "FXNAX", "FSGGX", "FDEWX", "FIPFX", "FDKLX", "FFIKX",
+    "FIOFX", "FBIFX", "FBIIX", "FXIFX",
+    # QQQ / growth funds are deliberately NOT here: they're heavily tech, so they should
+    # count toward tech concentration rather than be waved through as "diversified".
 }
 
 # Demo mode only: sectors for the SAMPLE_QUOTES tickers so the panels mean something.
@@ -508,6 +513,27 @@ def _default_quote_fn(source: str = "portfolio") -> QuoteFn:
     return server._qfn()
 
 
+def _linked_cash() -> float | None:
+    """Cash (incl. money-market core positions) across linked brokerage accounts, if any are linked."""
+    try:
+        from . import brokerage
+        brokerage.init_tables()
+        with db.get_conn() as conn:
+            rows = conn.execute("SELECT id, cash FROM broker_accounts").fetchall()
+            if not rows:
+                return None
+            total = 0.0
+            for r in rows:
+                if r["cash"] is not None:
+                    total += float(r["cash"])
+                else:
+                    total += float(conn.execute("""SELECT COALESCE(SUM(market_value),0) FROM broker_positions
+                        WHERE account_id=? AND is_cash=1""", (r["id"],)).fetchone()[0])
+            return max(0.0, total)
+    except Exception:  # noqa: BLE001 — sizing must never fail because of the brokerage layer
+        return None
+
+
 def _positions(source: str, quote_fn: QuoteFn | None) -> dict:
     """Normalise the real portfolio to {positions, invested, cash, account, basis}.
 
@@ -532,6 +558,12 @@ def _positions(source: str, quote_fn: QuoteFn | None) -> dict:
                 "account": acct_size, "basis": "setting",
                 "basis_note": f"Account size from your risk settings (${acct_size:,.0f}); "
                               "cash = account size − holdings."}
+    linked_cash = _linked_cash()
+    if linked_cash is not None:
+        return {"positions": pos, "invested": invested, "cash": linked_cash, "account": invested + linked_cash,
+                "basis": "linked",
+                "basis_note": f"Account size = holdings + ${linked_cash:,.0f} cash in your linked accounts. "
+                              "Set an account size in the risk settings to override."}
     return {"positions": pos, "invested": invested, "cash": None, "account": invested,
             "basis": "portfolio_value",
             "basis_note": "No account size set, so weights are a share of your holdings' market "
