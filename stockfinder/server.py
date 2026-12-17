@@ -38,7 +38,7 @@ app.include_router(_movers_router)
 
 # v2.5 feature modules: each ships its own APIRouter in stockfinder/routes_<name>.py
 import importlib  # noqa: E402
-V25_MODULES = ("report", "health", "quality", "risk", "invest", "journal", "desk")
+V25_MODULES = ("report", "health", "quality", "risk", "invest", "journal", "desk", "analyst", "quests")
 for _m in V25_MODULES:
     try:
         _mod = importlib.import_module(f"stockfinder.routes_{_m}")
