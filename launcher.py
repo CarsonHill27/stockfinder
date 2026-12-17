@@ -265,7 +265,7 @@ def main() -> None:
             import webview  # pywebview
             win = webview.create_window(
                 "StockFinder", url, width=1440, height=920, min_size=(980, 640),
-                background_color="#0b0e14", text_select=True,
+                background_color="#0D0A1C", text_select=True,
                 hidden=args.tray or bool(CONFIG["app"].get("start_minimized")))
             state["window"] = win
 

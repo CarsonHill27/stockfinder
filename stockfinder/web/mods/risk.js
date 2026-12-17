@@ -38,7 +38,7 @@
 #rkExp .rkcols>div{min-width:0;padding:4px 16px 12px}
 #rkExp .rkcols>div+div{border-left:1px solid var(--line)}
 @media (max-width:900px){#rkExp .rkcols{grid-template-columns:1fr}#rkExp .rkcols>div+div{border-left:none;border-top:1px solid var(--line)}}
-.rkh{font-size:10.5px;text-transform:uppercase;letter-spacing:.5px;color:var(--mut);padding:8px 0 6px;display:flex;gap:8px;align-items:baseline}
+.rkh{font-size:10.5px;color:var(--mut);padding:8px 0 6px;display:flex;gap:8px;align-items:baseline}
 .rkh .spacer{flex:1}
 .rkrow{display:grid;grid-template-columns:minmax(64px,128px) minmax(0,1fr) 52px;gap:10px;align-items:center;padding:3px 0;font-size:12.5px}
 .rkrow .rkl{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

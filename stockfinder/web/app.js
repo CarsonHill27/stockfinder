@@ -379,7 +379,7 @@ async function renderDashboard(){
   STATE.ctx=[...top,...dg].map(r=>r.ticker);
   const buys=STATE.recs.filter(r=>/Buy/.test(r.rating)).length;
   V().innerHTML = `
-    <div class="panel" style="margin-bottom:14px" id="pulseBox"><div class="note"><span class="loader"></span> reading the tape…</div></div>
+    <div class="panel intel" style="margin-bottom:16px" id="pulseBox"><div class="note"><span class="loader"></span> reading the tape…</div></div>
     <div class="stats six">
       ${stat('Portfolio', money(p.market_value), '', `${p.positions??0} positions`)}
       ${stat('Today', money(p.day_change_val), cls(p.day_change_val), pct(p.day_change_pct))}
@@ -388,23 +388,23 @@ async function renderDashboard(){
       ${stat('Degen plays', STATE.degen.length, 'amb', 'high-risk flagged')}
       ${stat('Active alerts', STATE.alerts.length, STATE.alerts.length?'neg':'', s.ran_at?'last scan '+ago(s.ran_at):'')}
     </div>
-    <div class="grid g-dash">
+    <div class="grid g-dash dash-main">
       <div class="grid" style="align-content:start">
-        <div class="panel">${ph('signals','Top signals','highest composite score, non-degen',`<button class="sm" onclick="go('signals')">All signals →</button>`)}
+        <div class="panel gold">${ph('signals','Top signals','highest composite score, non-degen',`<button class="sm" onclick="go('signals')">All signals</button>`)}
           ${srcLine()}
           <div class="pad">${top.length?`<div class="cards">${top.map(sigCard).join('')}</div>`:emptyScan()}</div></div>
-        <div class="panel">${ph('degen','Hottest degen plays','',`<button class="sm" onclick="go('degen')">All →</button>`)}
+        <div class="panel gold">${ph('degen','Hottest degen plays','',`<button class="sm" onclick="go('degen')">All degen plays</button>`)}
           <div class="pad">${dg.length?`<div class="cards">${dg.map(sigCard).join('')}</div>`:'<div class="mutc">Nothing flagged yet.</div>'}</div></div>
       </div>
       <div class="grid" style="align-content:start">
-        <div class="panel">${ph('alerts','Alerts','',`<button class="sm" onclick="go('alerts')">Open</button>`)}
+        <div class="panel yours">${ph('alerts','Alerts','',`<button class="sm" onclick="go('alerts')">Open</button>`)}
           <div>${STATE.alerts.slice(0,5).map(a=>`<div class="post chg" onclick='openTicker(${JSON.stringify(a.ticker)})'>${esc(a.message)}</div>`).join('')||'<div class="pad mutc">No active sell signals.</div>'}</div></div>
-        <div class="panel" id="dashMovers">${ph('moon','Overnight & gap movers')}<div class="pad mutc"><span class="loader"></span></div></div>
-        <div class="panel" id="dashChanges">${ph('diff','Since last scan')}<div class="pad mutc"><span class="loader"></span></div></div>
-        <div class="panel" id="dashRot">${ph('rotate','Sector rotation')}<div class="pad mutc"><span class="loader"></span></div></div>
-        <div class="panel" id="dashEarn">${ph('earnings','Earnings this week')}<div class="pad mutc"><span class="loader"></span></div></div>
-        <div class="panel" id="dashSmart">${ph('smart','Smart-money leaders')}<div class="pad mutc"><span class="loader"></span></div></div>
-        <div class="panel" id="dashClock">${ph('clock','Market clock')}<div class="pad mutc"><span class="loader"></span></div></div>
+        <div class="panel intel" id="dashMovers">${ph('moon','Overnight & gap movers')}<div class="pad mutc"><span class="loader"></span></div></div>
+        <div class="panel intel" id="dashChanges">${ph('diff','Since last scan')}<div class="pad mutc"><span class="loader"></span></div></div>
+        <div class="panel intel" id="dashRot">${ph('rotate','Sector rotation')}<div class="pad mutc"><span class="loader"></span></div></div>
+        <div class="panel intel" id="dashEarn">${ph('earnings','Earnings this week')}<div class="pad mutc"><span class="loader"></span></div></div>
+        <div class="panel intel" id="dashSmart">${ph('smart','Smart-money leaders')}<div class="pad mutc"><span class="loader"></span></div></div>
+        <div class="panel sys" id="dashClock">${ph('clock','Market clock')}<div class="pad mutc"><span class="loader"></span></div></div>
       </div>
     </div>
     ${disclaimer()}`;
@@ -556,15 +556,15 @@ async function loadPulseInto(sel){
     const rgCol = rg.label==='Risk-on'?'var(--green)':rg.label==='Risk-off'?'var(--red)':'var(--amber)';
     box.innerHTML=`<div class="regime">
       ${fg?gauge(fg):''}
-      <div style="min-width:160px"><div class="mutc" style="font-size:11px;text-transform:uppercase">${T('regime','Market regime')}</div>
-        <div style="font-size:22px;font-weight:700;color:${rgCol}">${esc(rg.label||'—')}</div>
+      <div style="min-width:160px"><div class="mutc" style="font-size:12.5px">${T('regime','Market regime')}</div>
+        <div class="bigstat" style="color:${rgCol}">${esc(rg.label||'—')}</div>
         <div class="mutc" style="font-size:12px">${esc((rg.notes||[]).join(' · '))}</div>
         ${fg?`<div class="mutc" style="font-size:11.5px;margin-top:4px">F&G week ago ${fg.week_ago??'—'} · month ago ${fg.month_ago??'—'}</div>`:''}
         <div class="mutc" style="font-size:10.5px;margin-top:6px" id="pulseAge">updated just now</div></div>
       <div class="tiles idx">${(d.indexes||[]).map(t=>`<div class="tile"><div class="l"><span>${t.symbol==='^VIX'?T('vix','VIX'):t.symbol==='^TNX'?T('yield10','10Y yield'):esc(t.label)}</span><span class="${cls(t.day)}">${pct(t.day)}</span></div>
         <div class="p num">${t.symbol==='^TNX'?(t.price??'—')+'%':t.price==null?'—':Number(t.price).toLocaleString(undefined,{maximumFractionDigits:2})}</div>
         <div style="height:20px">${(t.spark||[]).length>1?sparkline(t.spark,140,20,false):''}</div></div>`).join('')}</div></div>
-      <div style="padding:0 16px 14px"><div class="heat-h"><span class="mutc" style="font-size:11px;text-transform:uppercase">${T('sector_etf','Sectors')}</span>
+      <div style="padding:0 16px 14px"><div class="heat-h"><span class="mutc" style="font-size:12.5px">${T('sector_etf','Sectors')}</span>
         <span class="spacer"></span><div class="segs sm">${[['day','1D'],['w1','1W'],['m1','1M'],['rs','vs S&P']].map(([k,l])=>`<button class="seg ${heatMode()===k?'on':''}" onclick="store.set('heat','${k}');loadPulseInto('${sel}')">${l}</button>`).join('')}</div>
         ${Q('relative_strength')}</div>
       <div class="heat">${(d.sectors||[]).map(t=>heatCell(t, rot)).join('')}</div></div>`;
@@ -577,7 +577,7 @@ function heatCell(t, rot){
   const v = mode==='rs' ? r.rs_1w : t[mode];
   const scale = mode==='day'?3:mode==='w1'?5:8;
   const a=Math.min(1,Math.abs(v??0)/scale);
-  const bg = (v??0)>=0?`rgba(46,194,126,${.12+a*.45})`:`rgba(240,97,109,${.12+a*.45})`;
+  const bg = `color-mix(in srgb, ${(v??0)>=0?'var(--gain)':'var(--loss)'} ${Math.round(10+a*30)}%, var(--s1))`;
   const st = r.state && r.state!=='neutral' ? `<span class="rot ${r.state}" title="${esc(r.state.replace('_',' '))}">${r.state==='inflow'||r.state==='reversal_up'?'▲':'▼'}</span>` : '';
   const sub = mode==='rs' ? `<small class="mutc">1M ${sgn(r.rs_1m,1)}</small>` : `<small class="mutc">${pct1(t.day)} today</small>`;
   return `<div class="hcell" style="background:${bg}" title="${esc(t.symbol)}"><b>${esc(t.label)} ${st}</b><span class="num">${mode==='rs'?sgn(v,1)+' pts':pct1(v)} ${mode==='day'?'':sub}</span></div>`;
@@ -588,12 +588,12 @@ function gauge(fg){
 function gaugeSvg(fg){
   const s=Math.max(0,Math.min(100,fg.score||0)), ang=Math.PI*(1-s/100);
   const x=75+58*Math.cos(ang), y=78-58*Math.sin(ang);
-  const col = s<25?'#f0616d':s<45?'#ff9d5c':s<55?'#e0c34a':s<75?'#7bd88f':'#2ec27e';
+  const col = s<25?'var(--loss)':s<45?'var(--orange)':s<55?'var(--gold)':s<75?'#7CF0C4':'var(--gain)';
   return `<div class="gauge"><svg viewBox="0 0 150 84" width="150" height="84">
-    <defs><linearGradient id="fgg" x1="0" x2="1"><stop offset="0" stop-color="#f0616d"/><stop offset=".5" stop-color="#e0c34a"/><stop offset="1" stop-color="#2ec27e"/></linearGradient></defs>
+    <defs><linearGradient id="fgg" x1="0" x2="1"><stop offset="0" style="stop-color:var(--loss)"/><stop offset=".5" style="stop-color:var(--gold)"/><stop offset="1" style="stop-color:var(--gain)"/></linearGradient></defs>
     <path d="M17 78 A58 58 0 0 1 133 78" fill="none" stroke="url(#fgg)" stroke-width="10" stroke-linecap="round" opacity=".85"/>
-    <line x1="75" y1="78" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#e6edf3" stroke-width="3" stroke-linecap="round"/>
-    <circle cx="75" cy="78" r="5" fill="#e6edf3"/></svg>
+    <line x1="75" y1="78" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" style="stroke:var(--txt)" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="75" cy="78" r="5" style="fill:var(--txt)"/></svg>
     <div style="position:absolute;left:0;right:0;top:34px;text-align:center"><div style="font-size:20px;font-weight:700;color:${col}">${Math.round(s)}</div></div>
     <div style="text-align:center;font-size:11px;margin-top:-2px" class="mutc">Fear & Greed · <span style="color:${col}">${esc(fg.rating)}</span></div></div>`;
 }
@@ -1173,7 +1173,7 @@ function renderLearn(){
     <div class="learn-hero panel"><div class="pad" style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">
       <div style="flex:1;min-width:260px"><div style="font-size:18px;font-weight:700">Learn what every number means</div>
         <div class="mutc" style="margin-top:2px">${LEARN.terms.length} terms · ${LEARN.guides.length} guides. Any <span class="term" style="cursor:default">dotted label</span> or <span class="qh" style="cursor:default">?</span> in the app opens its definition.</div></div>
-      <div class="progressbox"><div class="mutc" style="font-size:11px">FLASHCARDS KNOWN</div><div style="font-size:20px;font-weight:700">${known.size}<span class="mutc" style="font-size:13px"> / ${LEARN.terms.length}</span></div>
+      <div class="progressbox"><div class="mutc" style="font-size:12.5px">Flashcards known</div><div class="bigstat">${known.size}<span class="mutc" style="font-size:13px"> / ${LEARN.terms.length}</span></div>
         <div class="pbar"><i style="width:${Math.round(100*known.size/LEARN.terms.length)}%"></i></div></div></div>
       <div class="segs">${tabs.map(([k,i,l])=>`<button class="seg ${tab===k&&!focus?'on':''}" onclick="STATE.sub=null;STATE.learnTab='${k}';store.set('learnTab','${k}');renderLearn()">${ic(i,14)} ${l}</button>`).join('')}</div></div>
     <div id="learnBody" style="margin-top:14px"></div>`;
