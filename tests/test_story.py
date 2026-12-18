@@ -126,6 +126,8 @@ def test_bad_ticker_and_pipeline_fallback(monkeypatch):
     fake = types.ModuleType("stockfinder.engine.pipeline")
     fake.stage_of = lambda tk: (_ for _ in ()).throw(RuntimeError("boom"))
     monkeypatch.setitem(sys.modules, "stockfinder.engine.pipeline", fake)
+    import stockfinder.engine as eng
+    monkeypatch.setattr(eng, "pipeline", fake, raising=False)   # the real module is already imported
     with db.get_conn() as c:
         c.execute("INSERT INTO watchlist (ticker, created_at) VALUES ('AMD', ?)", (iso(1),))
     assert story.build("AMD", now=NOW)["stage"] == "Spotted"

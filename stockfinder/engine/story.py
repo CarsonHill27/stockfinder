@@ -313,6 +313,8 @@ def _pipeline_stage(tk: str) -> str | None:
         return None
     if isinstance(s, dict):
         s = s.get("label") or s.get("stage") or s.get("name")
+    if s:
+        s = getattr(pipeline, "STAGE_LABEL", {}).get(s, s)    # "spotted" → "Spotted"
     return str(s) if s else None
 
 
