@@ -6,7 +6,7 @@
 'use strict';
 const SF = {
   // New pages: SF.views.myview = {icon, label, section:'Yours'|'Intel'|'Overview'|'System',
-  //   after:'portfolio' (nav id to insert after), title, sub, render: async () => {...}, live: true}
+  //   after:'portfolio' (nav id to insert after) or before:'portfolio', title, sub, render: async () => {...}, live: true}
   views: {},
   // Run after a built-in page renders: SF.after.dashboard.push(async viewEl => {...})
   after: {},

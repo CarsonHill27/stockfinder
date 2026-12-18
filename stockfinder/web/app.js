@@ -200,7 +200,7 @@ Object.assign(ICONS, (window.SF&&SF.icons)||{});
   const SECS={Overview:'Overview',Intel:'Intel',Yours:'Yours',System:'System'};
   for(const [id,m] of Object.entries((window.SF&&SF.views)||{})){
     TITLES[id]=[m.title||m.label, m.sub||''];
-    let i=m.after?VIEWS.findIndex(v=>v[0]===m.after):-1;
+    let i=m.before?VIEWS.findIndex(v=>v[0]===m.before)-1:m.after?VIEWS.findIndex(v=>v[0]===m.after):-1;   // before: 'id' puts it ahead of that page
     if(i<0){ const sec=VIEWS.findIndex(v=>v[0]==='sec'&&v[1]===(SECS[m.section]||'Yours'));
       i=sec; while(i+1<VIEWS.length && VIEWS[i+1][0]!=='sec') i++; }
     VIEWS.splice(i+1,0,[id,m.icon||'flask',m.label]);
