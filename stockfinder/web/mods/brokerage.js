@@ -13,7 +13,7 @@
   const PAL = ['var(--cyan,#35D0FF)','var(--violet,#9B6BFF)','var(--gold,#FFB338)','var(--pink,#FF6BD5)','var(--jade,#22E5A0)','var(--orange,#FF8A1F)'];
   const OTHER = 'var(--dim,#6E6696)', CASH = 'var(--line2,#3A3168)';
   const KIND_COL = {taxable:'var(--cyan,#35D0FF)', roth_ira:'var(--violet,#9B6BFF)', trad_ira:'var(--pink,#FF6BD5)', '401k':'var(--gold,#FFB338)', hsa:'var(--orange,#FF8A1F)', other:'var(--mut,#A39BC9)'};
-  const S = {d:null, sort:{k:'value', dir:-1}, acct:null, alloc:'account', poll:null, busy:false};
+  const S = {d:null, sort:(()=>{ try{ const v=JSON.parse(localStorage.getItem('sf_bkSort')||'null'); return v&&v.k?v:{k:'value', dir:-1}; }catch{ return {k:'value', dir:-1}; } })(), acct:null, alloc:'account', poll:null, busy:false};
   const URL = '/api/brokerage';
 
   const fmtSh = n => n==null||isNaN(n) ? '—' : Number(n).toLocaleString(undefined,{maximumFractionDigits:4});
@@ -428,7 +428,7 @@
   const SFB = window.SFB = {
     guide(){ STATE.learnTab='guides'; store.set('learnTab','guides'); go('learn'); },
     filter(id){ S.acct = (S.acct===id ? null : id); draw(); },
-    sort(k){ S.sort = {k, dir: S.sort.k===k ? -S.sort.dir : (['ticker','account'].includes(k)?1:-1)}; draw(); },
+    sort(k){ S.sort = {k, dir: S.sort.k===k ? -S.sort.dir : (['ticker','account'].includes(k)?1:-1)}; try{ localStorage.setItem('sf_bkSort', JSON.stringify(S.sort)); }catch{} draw(); },
     alloc(k){ S.alloc=k; draw(); },
     pick(){ const f=document.getElementById('bkFile');
       if(f) f.click(); else { go('accounts'); setTimeout(()=>document.getElementById('bkFile')?.click(), 400); } },

@@ -157,7 +157,10 @@ const ph = (icon, title, sub='', right='') => `<div class="panel-h"><h2>${icon?i
 let STATE = { held:new Set(), watched:new Set(), newSet:new Set(), chips:{}, ctx:[], recs:[], degen:[], summary:{}, portfolio:null, alerts:[], cfg:{}, sort:{col:'score',dir:-1},
   filter:'', minScore:0, ratingFilter:'', srcFilter:'', tuning:null, view:'dashboard', settings:null };
 
-function toast(msg, ms=2800){ const t=$('#toast'); t.textContent=msg; t.classList.add('show');
+function toast(msg, ms=2800, act){ const t=$('#toast'); t.textContent=msg;
+  if(act){ const b=document.createElement('button'); b.className='sm toast-act'; b.textContent=act.label;
+    b.onclick=()=>{ t.classList.remove('show'); act.run(); }; t.append(b); }
+  t.classList.add('show');
   clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove('show'), ms); }
 
 function sparkline(values, w=260, h=54, labels=true){
@@ -287,7 +290,7 @@ function bindSearch(){
       if(it?.dataset.act){ runCmd(it.dataset.act); box.classList.remove('open'); q.value=''; q.blur(); return; }
       const t=it?.dataset.t || q.value.trim().toUpperCase().replace('$','');
       if(t && /^[A-Z.]{1,6}$/.test(t)){ openTicker(t); box.classList.remove('open'); q.blur(); } return; }
-    else if(e.key==='Escape'){ box.classList.remove('open'); q.blur(); return; }
+    else if(e.key==='Escape'){ e.stopPropagation(); box.classList.remove('open'); q.blur(); return; }
     items.forEach((x,i)=>x.classList.toggle('sel', i===sSel));
   });
   q.addEventListener('blur', () => setTimeout(()=>box.classList.remove('open'), 150));
@@ -310,7 +313,7 @@ function runCmd(k){
 }
 async function doSearch(){
   const q=$('#q').value.trim(), box=$('#sres'); sSel=-1;
-  if(!q){ box.classList.remove('open'); return; }
+  if(!q){ const r=window.SF&&SF.paletteEmpty&&SF.paletteEmpty(); if(r && document.activeElement===$('#q')){ box.innerHTML=r; box.classList.add('open'); } else box.classList.remove('open'); return; }
   const ql=q.toLowerCase();
   const cmds=commands().filter(c=>c.label.toLowerCase().includes(ql)).slice(0,5);
   let tickers=[];
@@ -970,7 +973,7 @@ async function loadWatch(){
     </tbody></table></div></div>`;
 }
 async function addWatch(e){ e.preventDefault(); await post('/api/watchlist/add',{ticker:$('#wT').value,target_price:$('#wP').value,note:$('#wN').value}); toast('Added'); await loadWatch(); return false; }
-async function addWatchQuick(tk){ await post('/api/watchlist/add',{ticker:tk}); toast(tk+' added to watchlist'); }
+async function addWatchQuick(tk){ await post('/api/watchlist/add',{ticker:tk}); STATE.watched.add(tk); STATE.watchN=STATE.watched.size; updateCounts(); toast(tk+' added to your watchlist'); window.SFS?.refresh?.(); }
 // empty-watchlist helper: one-click adds from the top non-degen signals
 function watchIdeas(){
   const ideas=(STATE.recs||[]).filter(r=>!r.degen && /buy/i.test(r.rating||'')).slice(0,6);
@@ -978,7 +981,17 @@ function watchIdeas(){
   return ', or start with today\'s top signals:<div class="row" style="justify-content:center;gap:8px;margin-top:10px;flex-wrap:wrap">'
     + ideas.map(r=>`<button class="sm" onclick='addWatchQuick(${JSON.stringify(r.ticker)}).then(loadWatch)'>${ic('plus',13)} ${esc(r.ticker)}</button>`).join('')+'</div>';
 }
-async function delWatch(tk){ await api('/api/watchlist/'+encodeURIComponent(tk),{method:'DELETE'}); await loadWatch(); }
+async function delWatch(tk){
+  let w=null; try{ w=((await api('/api/watchlist')).watchlist||[]).find(x=>x.ticker===tk)||null; }catch{}
+  try{ await api('/api/watchlist/'+encodeURIComponent(tk),{method:'DELETE'}); }catch(e){ toast('Could not remove '+tk+': '+e.message); return; }
+  STATE.watched.delete(tk); STATE.watchN=STATE.watched.size; updateCounts();
+  window.SFS?.log?.(tk,'watch_remove', w&&w.target_price!=null?'target was '+money(w.target_price):'');
+  const after=()=>{ if(STATE.view==='watch') loadWatch(); window.SFS?.refresh?.(); };
+  after();
+  toast(tk+' removed from your watchlist', 7000, {label:'Undo', run: async()=>{
+    try{ await post('/api/watchlist/add',{ticker:tk, target_price:w?.target_price??'', note:w?.note||''}); }catch(e){ toast('Could not restore '+tk+': '+e.message); return; }
+    STATE.watched.add(tk); STATE.watchN=STATE.watched.size; updateCounts(); toast(tk+' is back on your watchlist'); after(); }});
+}
 
 // =============================================================== alerts ====
 async function refreshAlerts(){ try{ STATE.alerts=(await api('/api/alerts')).alerts||[]; updateCounts(); }catch{} }
@@ -1404,7 +1417,7 @@ const GOTO={d:'dashboard',s:'signals',p:'portfolio',a:'accounts',m:'map',c:'comp
 const KEYS=[['Ctrl K','Search tickers, pages, actions & glossary'],['/','Focus search'],['S','Run a scan'],['1 – 9','Jump to the first nine pages'],
   ['G then D · S · P · A','Dashboard · Signals · Portfolio · Accounts'],['G then M · C · K','Market map · Compare · Ask the desk'],
   ['G then J · W · L · Q','Journal · Watchlist · Learn · Quests'],['G then R · H · T','Report card · Data health · Settings'],
-  ['Ctrl B','Collapse / expand the sidebar'],['F11','Full screen'],['← / →','Previous / next ticker in the open list'],['Esc','Close drawer / dialogs'],['?','This shortcut list'],
+  ['Ctrl B','Collapse / expand the sidebar'],['F11','Full screen'],['← / →','Previous / next ticker in the open list'],['Esc','Close the top layer: menu, dialog, then drawer'],['Shift F10','Ticker actions menu (or right-click a ticker)'],['?','This shortcut list'],
   ['Space · J · K','Flashcards: flip · again · got it']];
 function showKeys(){
   $('#keysBody').innerHTML=ph('keyboard','Keyboard shortcuts','','<button class="sm" onclick="$(\'#keysModal\').classList.remove(\'open\')">✕</button>')
@@ -1426,7 +1439,11 @@ document.addEventListener('keydown', e=>{
   const typing=/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'');
   if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='k'){ e.preventDefault(); $('#q').focus(); $('#q').select(); return; }
   if(e.key==='F11'){ e.preventDefault(); toggleFullscreen(); return; }
-  if(e.key==='Escape'){ closeDrawer(); $('#keysModal').classList.remove('open'); closeModal(); }
+  if(e.key==='Escape'){   // close the topmost layer only: shortcuts → dialog → drawer
+    if($('#keysModal').classList.contains('open')) $('#keysModal').classList.remove('open');
+    else if($('#sfModal')?.classList.contains('open')) closeModal();
+    else closeDrawer();
+    return; }
   if(typing || e.ctrlKey || e.metaKey || e.altKey) return;
   const drawerOpen=$('#drawer').classList.contains('open');
   if(drawerOpen && STATE.drawerTk && (e.key==='ArrowLeft'||e.key==='ArrowRight')){ e.preventDefault(); stepDrawer(e.key==='ArrowLeft'?-1:1); return; }
