@@ -122,6 +122,28 @@ CREATE TABLE IF NOT EXISTS broker_positions (
     as_of TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_bpos_acct ON broker_positions(account_id);
+-- trade inbox: share-count changes between two syncs of the same account
+CREATE TABLE IF NOT EXISTS broker_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    detected_at TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    account_id INTEGER,
+    account TEXT,                      -- display name ("Fidelity · Individual")
+    account_kind TEXT,
+    ticker TEXT NOT NULL,
+    kind TEXT NOT NULL,                -- buy | sell | increase | decrease
+    shares_before REAL,
+    shares_after REAL,
+    shares_delta REAL,
+    price REAL,
+    cost_basis REAL,                   -- per-share cost before the change (for sells)
+    matched_plan_id INTEGER,           -- journal plan it was linked to
+    journal_id INTEGER,                -- journal entry created / reviewed from it
+    status TEXT NOT NULL DEFAULT 'open',   -- open | linked | dismissed
+    resolved_at TEXT,
+    demo INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_bev_status ON broker_events(status, detected_at);
 """
 
 
@@ -806,6 +828,7 @@ def store_accounts(provider: str, accounts: list[dict], *, replace_all: bool, de
                     a.get("raw_type"), a.get("currency") or "USD", a.get("value"), a.get("cash"),
                     a.get("day_change"), 1 if a.get("day_change_est") else 0, a.get("total_gain"),
                     a.get("as_of") or now, now, a.get("error"), 1 if demo else 0)
+            fresh = row is None             # first-ever sync of this account = history, never "new trades"
             if row:
                 aid = row[0]
                 conn.execute("""UPDATE broker_accounts SET name=?, mask=?, institution=?, kind=?, raw_type=?,
@@ -818,6 +841,12 @@ def store_accounts(provider: str, accounts: list[dict], *, replace_all: bool, de
                                    (*vals, prov, a["external_id"])).lastrowid
             ids.append(aid)
             if a.get("positions") is not None:     # None = positions call failed: keep the old ones
+                before = [dict(r) for r in conn.execute("SELECT * FROM broker_positions WHERE account_id=?", (aid,))]
+                if not fresh and not demo and not _demo_mode():
+                    try:
+                        _record_events(conn, prov, aid, a, position_diff(before, _merge_positions(a["positions"])), now)
+                    except Exception:   # the inbox is a convenience: never break a sync over it
+                        pass
                 conn.execute("DELETE FROM broker_positions WHERE account_id=?", (aid,))
                 for p in _merge_positions(a["positions"]):
                     conn.execute("""INSERT INTO broker_positions (account_id, ticker, description, kind, shares,
@@ -849,6 +878,57 @@ def remove_provider(provider: str) -> int:
     st.pop(provider, None)
     db.kv_set(STATUS_KEY, st)
     return n
+
+
+# ------------------------------------------------------------- trade inbox --
+EVENT_MIN_FRAC = 0.01           # share changes under 1% = dividend reinvestment / rounding, not a trade
+
+
+def _pos_map(ps: list[dict]) -> dict[str, dict]:
+    """ticker -> {shares, price, cps} for tradeable, non-cash positions with a known share count."""
+    out: dict[str, dict] = {}
+    for p in ps or []:
+        tk = p.get("ticker") or ""
+        sh = num(p.get("shares"))
+        if p.get("is_cash") or sh is None or not tradeable(tk, p.get("kind") or ""):
+            continue
+        out[tk] = {"shares": sh, "price": num(p.get("price")),
+                   "cps": num(p.get("cost_basis_per_share"))}
+    return out
+
+
+def position_diff(old: list[dict], new: list[dict], min_frac: float = EVENT_MIN_FRAC) -> list[dict]:
+    """What changed between two syncs of ONE account: new positions (buy), gone
+    positions (sell) and share-count changes (increase / decrease). Pure.
+    Changes smaller than ``min_frac`` of the old position are ignored (dividend
+    reinvestment, fractional rounding). If an account that held three or more
+    positions suddenly reads as empty, that's treated as a bad read, not a sale."""
+    a, b = _pos_map(old), _pos_map(new)
+    if not b and len(a) >= 3:
+        return []       # every position vanished at once: far more likely a bad read than a fire sale
+    out = []
+    for tk in sorted(set(a) | set(b)):
+        s0 = a.get(tk, {}).get("shares") or 0.0
+        s1 = b.get(tk, {}).get("shares") or 0.0
+        d = s1 - s0
+        if abs(d) < 1e-6 or (s0 > 0 and s1 > 0 and abs(d) / s0 < min_frac):
+            continue
+        kind = ("buy" if s0 <= 0 else "increase") if d > 0 else ("sell" if s1 <= 0 else "decrease")
+        price = (b.get(tk) or {}).get("price") or (a.get(tk) or {}).get("price")
+        out.append({"ticker": tk, "kind": kind, "shares_before": round(s0, 6), "shares_after": round(s1, 6),
+                    "shares_delta": round(d, 6), "price": price, "cost_basis": (a.get(tk) or {}).get("cps")})
+    return out
+
+
+def _record_events(conn, provider: str, aid: int, acct: dict, events: list[dict], now: str) -> int:
+    label = f"{_label(provider, acct.get('institution'))} · {acct.get('name') or ''}".strip(" ·")
+    for ev in events:
+        conn.execute("""INSERT INTO broker_events (detected_at, provider, account_id, account, account_kind, ticker,
+            kind, shares_before, shares_after, shares_delta, price, cost_basis, status, demo)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'open',0)""",
+                     (now, provider, aid, label, acct.get("kind") or "taxable", ev["ticker"], ev["kind"],
+                      ev["shares_before"], ev["shares_after"], ev["shares_delta"], ev["price"], ev["cost_basis"]))
+    return len(events)
 
 
 # ---------------------------------------------------------- portfolio mirror --

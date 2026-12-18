@@ -84,8 +84,16 @@
     if(STATE.drawerTk!==tk || !body.isConnected) return;
     const head=body.querySelector('.st-head'), tl=body.querySelector('.st-story');
     if(!s){ head && head.remove(); tl && tl.remove(); return; }
+    // the Pipeline owns stages and next steps; use its card when there is one so drawer and board agree
+    let card=null;
+    if(window.SFP){ try{ const b=await api('/api/pipeline'); card=(b.cards||[]).find(c=>c.ticker===tk)||null; }catch{} }
+    if(STATE.drawerTk!==tk || !body.isConnected) return;
+    if(card){ s.stage=card.stage_label||s.stage; }
     if(head){
-      const nx=nextStep(tk, s); S.next=nx;
+      const nx = card&&card.next_action&&card.next_action.label
+        ? {label:card.next_action.label, icon:'route', title:card.why||'', run:()=>SFP.act(card.next_action)}
+        : nextStep(tk, s);
+      S.next=nx;
       // one gold call to action per drawer: the next step outranks "Explain this"
       if(nx) body.querySelectorAll('button.sm.primary:not(.st-next)').forEach(b=>b.classList.remove('primary'));
       head.innerHTML=`${s.stage?`<span class="st-stage" data-s="${esc(STAGE_KEY(s.stage))}">${ic('route',12)} ${esc(s.stage)}</span>`:''}

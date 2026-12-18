@@ -339,6 +339,8 @@ def process_grade(e: dict) -> dict:
     ck = checklist_score(e.get("checklist") or {})
     parts: dict[str, float] = {}
     notes: list[str] = []
+    if (e.get("signal_snapshot") or {}).get("unplanned"):
+        notes.append("unplanned — logged after the buy, no plan beforehand")
     parts["checklist"] = round(ck["checked"] / ck["total"] * 40, 1) if ck["total"] else 0.0
     if ck["pct"] < 50:
         notes.append(f"checklist only {ck['checked']}/{ck['total']}")
@@ -656,6 +658,32 @@ def close_entry(eid: int, exit_price: Any = None, quote_fn: QuoteFn | None = Non
     return get_entry(eid)
 
 
+def mark_executed(eid: int, info: dict) -> dict:
+    """Record that a plan was actually carried out at the broker (shares, fill
+    price, account, when). Kept in ``outcome.executed`` and preserved by
+    reviews. The plan text itself is never rewritten."""
+    e = get_entry(eid)
+    out = dict(e.get("outcome") or {})
+    out["executed"] = {k: v for k, v in (info or {}).items() if v is not None}
+    out["executed"].setdefault("at", _iso(_now()))
+    with _lock, db.get_conn() as conn:
+        conn.execute("UPDATE journal SET outcome_json=?, updated_at=? WHERE id=?",
+                     (json.dumps(out, default=str), _iso(_now()), int(eid)))
+    return get_entry(eid)
+
+
+def flag_unplanned(eid: int, source: str = "broker") -> dict:
+    """Mark an entry as logged *after* the trade (no plan beforehand), so the
+    review grades the process honestly."""
+    e = get_entry(eid)
+    snap = dict(e.get("signal_snapshot") or {})
+    snap["unplanned"], snap["logged_from"] = True, source
+    with _lock, db.get_conn() as conn:
+        conn.execute("UPDATE journal SET signal_snapshot_json=? WHERE id=?",
+                     (json.dumps(snap, default=str), int(eid)))
+    return get_entry(eid)
+
+
 def delete_entry(eid: int) -> bool:
     _ready()
     with _lock, db.get_conn() as conn:
@@ -738,8 +766,9 @@ def review_entry(eid: int, quote_fn: QuoteFn | None = None, closes_fn: ClosesFn 
         pf = plan_followed if isinstance(plan_followed, bool) else \
             str(plan_followed).strip().lower() in ("1", "true", "yes", "on")
     out = grade(e, p_end, spy_end, closes, kind, pf)
-    if prev.get("spy_exit") is not None:
-        out["spy_exit"] = prev["spy_exit"]
+    for k in ("spy_exit", "executed"):
+        if prev.get(k) is not None:
+            out[k] = prev[k]
     les = (lesson if lesson is not None else e.get("lesson") or "")[:2000]
     now = _iso(_now())
     with _lock, db.get_conn() as conn:
