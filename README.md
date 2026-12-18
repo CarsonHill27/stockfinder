@@ -7,7 +7,7 @@
 **A self-hosted stock research desk — signal scanner, linked brokerage accounts, quality and risk checks, a strategy report card, an AI analyst, decision journal and long-term investing tracker — that runs as a full-screen desktop app you can pin to your taskbar.**
 
 [![tests](https://github.com/CarsonHill27/stockfinder/actions/workflows/tests.yml/badge.svg)](https://github.com/CarsonHill27/stockfinder/actions/workflows/tests.yml)
-![version](https://img.shields.io/badge/version-3.0.1-FFB338)
+![version](https://img.shields.io/badge/version-3.1.0-FFB338)
 ![python](https://img.shields.io/badge/python-3.10–3.14-3776ab)
 ![platform](https://img.shields.io/badge/platform-Windows%20·%20macOS%20·%20Linux-555)
 ![status](https://img.shields.io/badge/status-work%20in%20progress-orange)
@@ -28,6 +28,7 @@ StockFinder reads Reddit, StockTwits, X, TikTok, YouTube, news, SEC filings, con
 
 | | |
 |---|---|
+| 🔁 **Pipeline & Today** | Every idea on one board from Spotted to Reviewed with a single next step, a trade inbox that links broker-synced buys and sells back to your plans, and a Today list of what actually needs you |
 | 🔗 **Linked accounts** | Read-only Fidelity (and other broker) sync through SnapTrade Personal, or drop Fidelity's positions CSV — every account, position and cost basis flows into Portfolio, risk and alerts. Never places orders |
 | 🗺️ **Market map & Compare** | A full-screen sector / holdings / signals treemap, normalized multi-ticker charts with volatility, drawdown and a correlation grid, and Buy-list streaks |
 | 💬 **Ask the desk** | An AI analyst (your Anthropic key) that sees your scans, holdings, watchlist and journal, always gives the bear case, and teaches the terms it uses |

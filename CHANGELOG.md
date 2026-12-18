@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.1.0 — 2026-12-18 · One loop: discover → research → plan → act → monitor → review
+
+- **Pipeline** (Yours → Pipeline): every ticker you've touched sits on one stage — Spotted, Researching, Planned, Holding, Review due, Done — worked out from your watchlist, journal, holdings and broker sync (no double entry). Each card shows one next step ("Write a plan", "Set a stop", "Log the buy", "Review the trade"). Pin or drop ideas; broad index funds get "Check in" instead of stop nags.
+- **Trade inbox:** after a broker sync or Fidelity CSV import, new positions and share changes become questions — link the buy to your plan, log it as unplanned (the journal review grades that), or review a sale. Ignores an account's first sync, dividend reinvestment (<1%) and empty misreads. Read-only as always.
+- **Today** at the top of the dashboard: one ranked list of what needs you — inbox items, stops and limits, earnings for things you hold, reviews due, Buy signals on names you follow, allocation drift, stale syncs, your next quest.
+- **Your story** in the ticker drawer: a timeline of everything you've done with a ticker (first seen, rating changes, watchlist, plans, buys/sells, alerts, desk chats), plus one gold next-step button that matches the Pipeline.
+- **Right-click any ticker** (or Shift+F10) for Open, Watch, Plan, Compare with SPY, Ask the desk, Copy.
+- **Recently viewed** tickers in `Ctrl+K` and the drawer; Undo after removing a watchlist name; table sorts remembered; Esc closes only the top layer.
+- Learn: new "Your workflow" category with "The investing loop in StockFinder" guide.
+- Tests: 355 → 384.
+
 ## 3.0.1 — 2026-12-17 · Polish and hardening pass
 
 An independent review of 3.0 plus a full click-through of every page at 2560, 2048 and 1280 wide.
