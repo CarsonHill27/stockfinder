@@ -1,11 +1,11 @@
 // Shared chart kit. Draws into an element at real pixel size, redraws on resize,
 // and gives every chart the same axes, colours and hover behaviour.
 //
-//   SFViz.line(el, {series:[{name, pts:[[x,y],…], color?, dash?, area?, width?}], height?, fmtY?, fmtX?, xType:'date'|'num',
-//                   // area shades down to the axis, or to another line with lower:[[x,y],…]
+//   SFViz.line(el, {series:[{name, pts:[[x,y],…], color?, dash?, area?, width?, range?:[[x,lo,hi],…]}], height?, fmtY?, fmtX?, xType:'date'|'num',
+//                   // area shades down to the axis, or to another line with lower:[[x,y],…]; range draws a band
 //                   hlines:[{y,label,color?}], vlines:[{x,label}], bands:[{x0,x1,label,color?}], yMin?, yMax?, legend?})
 //   SFViz.bars(el, {items:[{label, value, color?, tip?, onclick?}], fmt?, max?})                      horizontal, handles negatives
-//   SFViz.cols(el, {items:[{label, value, color?, tip?}], height?, fmt?, xLabel?, hline?})            vertical (histograms, by-month)
+//   SFViz.cols(el, {items:[{label, value, color?, tip?, lo?, hi?}], height?, fmt?, xLabel?, hline?})            vertical (histograms, by-month)
 //   SFViz.scatter(el, {points:[{x,y,label,color?,r?,tip?,trail?:[[x,y]],onclick?}], xLabel, yLabel, fmtX?, fmtY?, x0?, y0?, quads?:[TL,TR,BL,BR], height?})
 //   SFViz.heat(el, {rows:[…], cols:[…], values:[[…]], fmt?, max?, tip?:(r,c,v)=>html})                diverging around 0
 //
@@ -81,7 +81,7 @@ const SFViz = (() => {
     if(all.length < 2) return empty(el, o.empty);
     mount(el, W => {
       const H = o.height || 220, hl = o.hlines || [];
-      const xs = all.map(p => p[0]), ys = all.map(p => p[1]).concat(hl.map(l => l.y));
+      const xs = all.map(p => p[0]), ys = all.map(p => p[1]).concat(hl.map(l => l.y), S.flatMap(s => (s.range || []).flatMap(r => [r[1], r[2]]).filter(v => v != null)));
       const x0 = Math.min(...xs), x1 = Math.max(...xs);
       let lo = o.yMin ?? Math.min(...ys), hi = o.yMax ?? Math.max(...ys);
       const pad = (hi - lo) * .06 || Math.abs(hi) * .02 || 1; if(o.yMin == null) lo -= pad; if(o.yMax == null) hi += pad;
@@ -102,6 +102,7 @@ const SFViz = (() => {
         ${xt.map(t => `<text x="${X(t)}" y="${H - 5}" text-anchor="${anchor(X(t))}">${h(fX(t))}</text>`).join('')}
         ${hl.map(l => `<line class="ref" x1="0" x2="${iw}" y1="${Y(l.y)}" y2="${Y(l.y)}" ${l.color ? `style="stroke:${l.color}"` : ''}/>${l.label ? `<text x="4" y="${Y(l.y) - 4}">${h(l.label)}</text>` : ''}`).join('')}
         ${(o.vlines || []).map(l => { const x = X(isDate ? toMs(l.x) : l.x); return x >= 0 && x <= iw ? `<line class="ref" x1="${x}" x2="${x}" y1="${T}" y2="${T + ih}"/>${l.label ? `<text x="${x + 4}" y="${T + 10}">${h(l.label)}</text>` : ''}` : ''; }).join('')}
+        ${S.map(s => { const q = (s.range || []).filter(r => r[1] != null && r[2] != null).map(r => [isDate ? toMs(r[0]) : +r[0], r[1], r[2]]); return q.length > 1 ? `<path d="${path(q.map(r => [r[0], r[2]]))}${path(q.map(r => [r[0], r[1]]).reverse()).replace('M', 'L')}Z" fill="${s.color}" opacity=".14"/>` : ''; }).join('')}
         ${S.map(s => (s.area ? `<path d="${area(s)}" fill="${s.color}" opacity=".12"/>` : '') + `<path d="${path(s.p)}" fill="none" stroke="${s.color}" stroke-width="${s.width || 2}" stroke-linejoin="round" ${s.dash ? 'stroke-dasharray="5 4"' : ''}/>`).join('')}
         <line class="cx" stroke="var(--line2)" y1="${T}" y2="${T + ih}" visibility="hidden"/>
         ${S.map(s => `<circle r="4" fill="${s.color}" stroke="var(--s1)" stroke-width="2" visibility="hidden"/>`).join('')}
@@ -141,14 +142,14 @@ const SFViz = (() => {
     if(!el) return; const f = o.fmt || def, it = (o.items || []).map(x => ({...x, _v: f(x.value)}));
     if(!it.length) return empty(el, o.empty);
     mount(el, W => {
-      const H = o.height || 180, vs = it.map(x => x.value || 0).concat(o.hline ? [o.hline.y] : []), hi0 = Math.max(0, ...vs), lo0 = Math.min(0, ...vs), pad = (hi0 - lo0) * .06 || 1;
+      const H = o.height || 180, vs = it.flatMap(x => [x.value || 0, x.lo ?? 0, x.hi ?? 0]).concat(o.hline ? [o.hline.y] : []), hi0 = Math.max(0, ...vs), lo0 = Math.min(0, ...vs), pad = (hi0 - lo0) * .06 || 1;
       const hi = hi0 ? hi0 + pad : 0, lo = lo0 ? lo0 - pad : 0, yt = ticks(lo, hi, Math.max(2, Math.round(H / 55)));
       const R = Math.max(...yt.map(t => f(t).length)) * 6.6 + 12, T = 6, B = o.xLabel ? 36 : 22, iw = W - R, ih = H - T - B, bw = iw / it.length;
       const Y = v => T + (1 - (v - lo) / ((hi - lo) || 1)) * ih, every = Math.ceil(Math.max(...it.map(x => String(x.label).length)) * 6.6 / bw + .15), g = Math.min(bw * .3, 8);
       el.innerHTML = `<div class="vz"><svg height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${h(o.label || 'bar chart')}">
         ${yt.map(t => `<line class="gl" x1="0" x2="${iw}" y1="${Y(t)}" y2="${Y(t)}"/><text x="${iw + 8}" y="${Y(t) + 4}">${h(f(t))}</text>`).join('')}
         ${it.map((x, i) => { const y = Y(Math.max(0, x.value || 0)), y2 = Y(Math.min(0, x.value || 0)), c = x.color || (lo0 < 0 ? (x.value < 0 ? DOWN : UP) : PAL[0]);
-          return `<rect x="${i * bw + g / 2}" y="${y}" width="${Math.max(1, bw - g)}" height="${Math.max(1, y2 - y)}" rx="${Math.min(3, bw / 4)}" fill="${c}"/>${i % every === 0 ? `<text x="${(i + .5) * bw}" y="${T + ih + 15}" text-anchor="middle">${h(x.label)}</text>` : ''}<rect class="hit" data-i="${i}" x="${i * bw}" y="0" width="${bw}" height="${T + ih}" fill="transparent"/>`; }).join('')}
+          return `<rect x="${i * bw + g / 2}" y="${y}" width="${Math.max(1, bw - g)}" height="${Math.max(1, y2 - y)}" rx="${Math.min(3, bw / 4)}" fill="${c}"/>${x.lo != null && x.hi != null ? `<path d="M${(i + .5) * bw} ${Y(x.lo)}V${Y(x.hi)}M${(i + .5) * bw - 4} ${Y(x.lo)}h8M${(i + .5) * bw - 4} ${Y(x.hi)}h8" stroke="var(--txt)" stroke-width="1.5" opacity=".75" fill="none"/>` : ''}${i % every === 0 ? `<text x="${(i + .5) * bw}" y="${T + ih + 15}" text-anchor="middle">${h(x.label)}</text>` : ''}<rect class="hit" data-i="${i}" x="${i * bw}" y="0" width="${bw}" height="${T + ih}" fill="transparent"/>`; }).join('')}
         ${o.hline ? `<line class="ref" x1="0" x2="${iw}" y1="${Y(o.hline.y)}" y2="${Y(o.hline.y)}"/><text x="4" y="${Y(o.hline.y) - 4}">${h(o.hline.label || '')}</text>` : ''}
         ${o.xLabel ? `<text x="${iw / 2}" y="${H - 3}" text-anchor="middle">${h(o.xLabel)}</text>` : ''}</svg></div>`;
       hover(el, '.hit', it);

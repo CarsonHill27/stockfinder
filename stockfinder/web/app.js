@@ -908,13 +908,31 @@ async function ackAlert(id){ await api('/api/alerts/ack/'+id,{method:'POST'}); a
 // ========================================================== performance ====
 const COMP_LABEL={mention_volume:'Mention volume',mention_velocity:'Mention velocity',social_sentiment:'Social sentiment',
   news_sentiment:'News sentiment',price_momentum:'Price momentum',smart_money:'Smart money'};
+// Four panes on one page; each loads the first time it's opened.
+const PERF_TABS=[['report','Report card','shield'],['edge','Edge lab','perf'],['sources','Sources and weights','layers'],['ledger','Call ledger','signals']];
 async function loadPerf(){
-  loading('crunching past calls…');
+  V().innerHTML=`<div class="segs" id="perfTabs" style="margin-bottom:14px;flex-wrap:wrap">${PERF_TABS.map(([id,l,i])=>`<button class="seg" data-tab="${id}">${ic(i,13)} ${l}</button>`).join('')}</div>
+    <div id="pfReport" hidden></div><div id="pfEdge" hidden></div>
+    <div id="pfSources" hidden><div class="panel" id="srcBox" style="margin-bottom:14px"></div><div class="panel" id="tuneBox"></div></div><div id="pfLedger" hidden></div>`;
+  $$('#perfTabs .seg').forEach(b=>b.onclick=()=>perfTab(b.dataset.tab));
+  perfTab(store.get('perfTab','report'));
+}
+function perfTab(id){
+  if(!PERF_TABS.some(t=>t[0]===id)) id='report';
+  store.set('perfTab',id);
+  $$('#perfTabs .seg').forEach(b=>b.classList.toggle('on',b.dataset.tab===id));
+  for(const [t] of PERF_TABS){ const el=$('#pf'+t[0].toUpperCase()+t.slice(1)); if(el) el.hidden=t!==id; }
+  const el=$('#pf'+id[0].toUpperCase()+id.slice(1)); if(!el || el.dataset.on) return;
+  el.dataset.on='1';
+  if(id==='report') rcMount(el); else if(id==='edge') SFEdge.mount(el); else if(id==='sources'){ loadSources(); loadTuning(); } else loadLedger(el);
+}
+async function loadLedger(el){
+  el.innerHTML='<div class="panel"><div class="note"><span class="loader"></span> crunching past calls…</div></div>';
   try{
     const d=await api('/api/performance');
-    if(d.note){ V().innerHTML=`<div class="panel"><div class="note">${esc(d.note)}</div></div><div class="panel" id="srcBox" style="margin-top:14px"></div><div class="panel" id="tuneBox" style="margin-top:14px"></div>`; loadSources(); loadTuning(); return; }
+    if(d.note){ el.innerHTML=`<div class="panel"><div class="note">${esc(d.note)}</div></div>`; return; }
     const o=d.overall||{};
-    V().innerHTML=`<div class="stats">${stat('Calls tracked',o.total_calls,'','')}${stat(T('win_rate','Win rate'),(o.win_rate??0)+'%',o.win_rate>=50?'pos':'neg','')}
+    el.innerHTML=`<div class="stats">${stat('Calls tracked',o.total_calls,'','')}${stat(T('win_rate','Win rate'),(o.win_rate??0)+'%',o.win_rate>=50?'pos':'neg','')}
       ${stat('Avg return',pct(o.avg_return),cls(o.avg_return),'')}${stat('Buy-side calls',o.buy_calls??0,'','')}
       ${stat('Buy win rate',o.buy_win_rate==null?'—':o.buy_win_rate+'%',o.buy_win_rate>=50?'pos':'neg','')}${stat('Buy avg return',o.buy_avg_return==null?'—':pct(o.buy_avg_return),cls(o.buy_avg_return),'')}</div>
       <div class="panel" style="margin-bottom:14px"><div class="panel-h"><h2>${ic('perf',15)}Performance by rating</h2><span class="sub">does a “Strong Buy” beat a “Watch”? ${Q('rating')}</span></div>
@@ -922,14 +940,11 @@ async function loadPerf(){
         ${(d.buckets||[]).map(b=>`<tr><td><span class="rating ${ratingClass(b.rating)}">${esc(b.rating)}</span></td><td>${b.calls}</td>
           <td><b class="${b.win_rate>=50?'pos':'neg'}">${b.win_rate}%</b></td><td class="${cls(b.avg_return)}">${pct(b.avg_return)}</td>
           <td class="${cls(b.median_return)}">${pct(b.median_return)}</td><td class="pos">${pct(b.best)}</td><td class="neg">${pct(b.worst)}</td></tr>`).join('')}</tbody></table></div>
-      <div class="panel" id="srcBox" style="margin-bottom:14px"></div>
-      <div class="panel" id="tuneBox" style="margin-bottom:14px"></div>
-      <div class="panel"><div class="panel-h"><h2>${ic('signals',15)}Call ledger</h2><span class="sub">first time each ticker earned each rating</span></div><div class="scroll"><table><thead><tr>
+      <div class="panel"><div class="panel-h"><h2>${ic('signals',15)}Call ledger</h2><span class="sub">first time each ticker earned each rating, up to today's price</span></div><div class="scroll"><table><thead><tr>
         <th>Ticker</th><th>Rating</th><th>Score</th><th>Price then</th><th>Price now</th><th>Return</th><th>Age</th></tr></thead><tbody>
         ${(d.calls||[]).map(c=>`<tr><td>${tkLink(c.ticker)}</td><td><span class="rating ${ratingClass(c.rating)}">${esc(c.rating)}</span></td><td>${c.score}</td>
           <td class="num">${money(c.price_then)}</td><td class="num">${money(c.price_now)}</td><td class="num ${cls(c.return_pct)}"><b>${pct(c.return_pct)}</b></td><td class="mutc">${c.age_days}d</td></tr>`).join('')}</tbody></table></div></div>`;
-    loadSources(); loadTuning();
-  }catch(e){ V().innerHTML=`<div class="panel"><div class="note">Couldn't load performance: ${esc(e.message)}</div></div>`; }
+  }catch(e){ el.innerHTML=`<div class="panel"><div class="note">Couldn't load performance: ${esc(e.message)}</div></div>`; }
 }
 const VERDICT={predictive:['Predictive','pos','Seen-on-source tickers clearly beat the rest (|t| ≥ 2).'],
   promising:['Promising','pos','Leaning positive; needs more data to be sure.'],

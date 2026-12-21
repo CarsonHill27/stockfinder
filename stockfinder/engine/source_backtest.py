@@ -29,6 +29,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
 from .. import db
+from .report_card import real_only
 from .tuning import spearman
 
 # key -> (label, how to read "present" and "intensity" from a stored signal)
@@ -63,8 +64,8 @@ def collect(min_age_hours: float = 12.0, spacing_days: float = 3.0) -> list[dict
     cutoff = datetime.now(timezone.utc) - timedelta(hours=min_age_hours)
     with db.get_conn() as conn:
         rows = conn.execute(
-            """SELECT scan_id, ran_at, ticker, price, detail FROM signals
-               WHERE price IS NOT NULL AND price > 0 AND detail IS NOT NULL
+            f"""SELECT scan_id, ran_at, ticker, price, detail FROM signals
+               WHERE price IS NOT NULL AND price > 0 AND detail IS NOT NULL {real_only()}
                ORDER BY id ASC""").fetchall()
     kept: dict[str, list[datetime]] = {}
     out = []
