@@ -111,7 +111,7 @@ class ScanRunner:
 runner = ScanRunner()
 
 
-# extra periodic jobs registered by feature modules (each called ~every 5 min, must not raise)
+# extra periodic jobs registered by feature modules (called ~every 5 min; best if they catch their own errors)
 TICKS: list[Callable[[], Any]] = []
 
 

@@ -131,7 +131,7 @@ def cached(ticker: str) -> dict[str, Any] | None:
 def fetch_bulk(tickers: list[str], workers: int = 8, budget_s: float = 25.0,
                fetch_fn: Callable[[str], dict] | None = None) -> dict[str, dict]:
     """Fetch many tickers in parallel; whatever isn't back within `budget_s`
-    is left out (the scan must not stall on a slow Yahoo). Never raises."""
+    is left out so a slow Yahoo doesn't stall the scan. Never raises."""
     fn = fetch_fn or fetch
     tks = list(dict.fromkeys(t.upper() for t in tickers if t))
     out: dict[str, dict] = {}

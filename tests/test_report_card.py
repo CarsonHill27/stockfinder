@@ -32,7 +32,7 @@ def fresh(monkeypatch):
                                     "horizon_days": 10, "cost_pct": 0.2}
 
     def no_write(patch):
-        raise AssertionError("save_user_config must not be called in tests")
+        raise AssertionError("save_user_config is stubbed in tests")
     monkeypatch.setattr(config, "save_user_config", no_write)
     with cache._lock:
         for k in [k for k in cache._mem if k.endswith("report_card")]:

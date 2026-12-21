@@ -38,11 +38,11 @@ def fresh(monkeypatch):
     bk._state.update(syncing=False, last_tick={}, last_manual=0.0)
 
     def no_write(patch):
-        raise AssertionError("save_user_config must be monkeypatched in tests")
+        raise AssertionError("save_user_config is stubbed in tests")
     monkeypatch.setattr(config, "save_user_config", no_write)
 
     def no_net(*a, **k):
-        raise AssertionError("tests must not touch the network")
+        raise AssertionError("network is stubbed in tests")
     monkeypatch.setattr(bk.requests, "get", no_net)
     yield
     config.CONFIG["keys"].clear()

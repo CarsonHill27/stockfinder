@@ -213,8 +213,8 @@ def init_tables() -> None:
 
 
 def purge_demo_if_live() -> bool:
-    """Lots/sales/settings created in demo mode (fake prices) must never leak
-    into real tracking: wipe them the first time the app runs live."""
+    """Lots/sales/settings created in demo mode (fake prices) are kept apart
+    from real tracking: wiped the first time the app runs live."""
     init_tables()
     if _demo_mode():
         return False

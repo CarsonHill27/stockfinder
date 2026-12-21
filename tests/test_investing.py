@@ -31,7 +31,7 @@ def fresh(monkeypatch):
     monkeypatch.setattr(inv, "_today", lambda: TODAY)
 
     def no_write(patch):
-        raise AssertionError("save_user_config must be monkeypatched in tests")
+        raise AssertionError("save_user_config is stubbed in tests")
     monkeypatch.setattr(config, "save_user_config", no_write)
     yield
     config.CONFIG["investing"].clear()

@@ -532,7 +532,7 @@ def _linked_cash() -> float | None:
                     total += float(conn.execute("""SELECT COALESCE(SUM(market_value),0) FROM broker_positions
                         WHERE account_id=? AND is_cash=1""", (r["id"],)).fetchone()[0])
             return max(0.0, total)
-    except Exception:  # noqa: BLE001 — sizing must never fail because of the brokerage layer
+    except Exception:  # noqa: BLE001 — sizing still works if the brokerage layer hiccups
         return None
 
 

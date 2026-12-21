@@ -363,7 +363,7 @@ WF_TEST_FRAC = 0.30        # newest share of observations held out
 WF_FOLDS = 3               # anchored walk-forward folds
 WF_MIN_TEST = 10           # smallest test slice worth scoring
 WF_MAX_DECAY = 0.10        # in-sample − out-of-sample correlation we tolerate
-WF_MIN_EDGE = 0.0          # out-of-sample correlation must beat this
+WF_MIN_EDGE = 0.0          # out-of-sample correlation to beat (tweak freely)
 
 
 def fit_weights(train: list[dict], current: dict[str, float] | None = None) -> dict[str, float] | None:

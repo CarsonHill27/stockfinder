@@ -80,6 +80,6 @@ def seed_if_empty() -> bool:
         if conn.execute("SELECT 1 FROM broker_accounts LIMIT 1").fetchone():
             return False
     if db.kv_get(bk.DEMO_DISMISSED_KEY):
-        return False                      # removed on purpose: don't bring it back
+        return False                      # user cleared the demo account, so leave it cleared
     bk.import_csv(demo_csv(), demo=True)
     return True

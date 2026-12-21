@@ -227,7 +227,7 @@ def tick(demo: bool | None = None, now: datetime | None = None) -> list[dict]:
         except Exception:
             pass
         if demo:
-            # synthetic prices must never land in the real alert log or ping a phone
+            # synthetic prices stay out of the real alert log and phone pings
             return []
         return check_and_alert(data["rows"], sess, now)
     except Exception:

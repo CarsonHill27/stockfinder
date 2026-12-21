@@ -217,8 +217,8 @@ def init_tables() -> None:
 
 
 def _purge_demo_if_live() -> None:
-    """Entries made while the app ran on demo data (fake prices) must never
-    leak into real tracking: wipe them the first time we're live."""
+    """Entries made while the app ran on demo data (fake prices) are kept
+    out of real tracking: wiped the first time we're live."""
     if _demo_mode():
         return
     try:

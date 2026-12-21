@@ -64,9 +64,9 @@ def evaluate(portfolio_rows: list[dict], signal_by_ticker: dict[str, dict]
 
 def _fire(bucket: list, ticker: str, kind: str, message: str, price: float) -> None:
     # log_alert reports whether the row was newly created (vs de-duped today).
-    # NOTE: this used to compare len(list_alerts()) before/after, which silently
+    # (This used to compare len(list_alerts()) before/after, which silently
     # broke once the log passed its 200-row query cap — after that no alert was
-    # ever reported as "new" and cron notifications went quiet forever.
+    # ever reported as "new" and cron notifications went quiet.)
     if db.log_alert(ticker, kind, message, price):
         bucket.append({"ticker": ticker, "kind": kind, "message": message, "price": price})
 

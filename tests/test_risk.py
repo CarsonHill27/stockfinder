@@ -45,7 +45,7 @@ def fresh(monkeypatch):
     config.CONFIG["risk"].update(config.DEFAULTS["risk"])
 
     def no_write(patch):
-        raise AssertionError("save_user_config must be monkeypatched in tests")
+        raise AssertionError("save_user_config is stubbed in tests")
     monkeypatch.setattr(config, "save_user_config", no_write)
     monkeypatch.setattr(risk, "_demo", lambda: False)
     monkeypatch.setattr(risk, "_rows_by_ticker", lambda: dict(ROWS))

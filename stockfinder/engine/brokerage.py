@@ -14,10 +14,10 @@ Three ways in, one data model:
 Everything lands in ``broker_accounts`` / ``broker_positions`` and is mirrored
 into the Portfolio ``holdings`` table, tagged ``source='broker:<provider>'``, so
 P/L, sell-rule alerts, risk exposure and the overnight movers all run on real
-holdings. Manually entered holdings are never touched.
+holdings. Manually entered holdings are left alone.
 
-StockFinder never places orders: no order/trade endpoint is implemented here,
-on purpose. Key values are never logged, returned or put in error messages.
+StockFinder is read-only here (no order/trade endpoint). Key values stay out
+of logs, responses and error messages.
 """
 from __future__ import annotations
 
@@ -262,7 +262,7 @@ def init_tables() -> None:
 
 
 def purge_demo_if_live() -> bool:
-    """Demo accounts (fake prices) must never leak into real tracking."""
+    """Keeps demo accounts (fake prices) separate from real tracking."""
     init_tables()
     if _demo_mode():
         return False
@@ -1043,7 +1043,7 @@ def sync_provider(provider: str, *, http=requests, quote_fn: Callable | None = N
     except SnapError as e:
         _set_status(provider, ok=False, error=str(e), hint=e.hint, last_attempt=_now())
         return {"ok": False, "error": str(e), "hint": e.hint}
-    except Exception as e:  # noqa: BLE001 — a malformed reply must never crash the app
+    except Exception as e:  # noqa: BLE001 — a malformed reply shouldn't take the app down
         msg = f"Unexpected reply from {PROVIDERS[provider]} ({type(e).__name__})."
         _set_status(provider, ok=False, error=msg, hint="The raw response shape is shown below for debugging.",
                     last_attempt=_now())

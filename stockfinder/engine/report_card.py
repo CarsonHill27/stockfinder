@@ -1318,7 +1318,7 @@ def _summary(status: str, *, n: int, days: float, cfg: dict, conf: dict,
 
 # --------------------------------------------------------------------- report --
 def report(quote_fn: QuoteFn | None = None, bars_fn: BarsFn | None = None) -> dict:
-    """Build the full report card (the GET /api/report/card contract)."""
+    """Build the full report card (what GET /api/report/card returns)."""
     demo = _demo_mode()
     cfg = _cfg()
     now = _now()
