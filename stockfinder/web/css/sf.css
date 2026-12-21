@@ -403,7 +403,8 @@ a.tk:hover{color:var(--cyan);text-decoration:none}
 #drawerTitle{font-family:var(--f-display);font-size:28px;font-weight:800;font-stretch:78%;letter-spacing:.01em;line-height:1;display:flex;align-items:baseline;gap:10px;min-width:0}
 #drawerTitle .mutc{font-family:var(--f-ui);font-stretch:100%;letter-spacing:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .drawer .dc{padding:18px 22px 48px}
-.drawer .dc>div:first-child>span.num:first-child{font-family:var(--f-display);font-size:38px!important;font-weight:750;font-stretch:80%;line-height:1}
+.drawer .dprice{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.drawer .dprice>span.num:first-child{font-family:var(--f-display);font-size:38px!important;font-weight:750;font-stretch:80%;line-height:1}
 .drawer h4{margin:22px 0 10px;font-size:15px;font-weight:700;font-stretch:88%;color:var(--txt)}
 .drawer h4 .mutc{font-family:var(--f-ui);font-size:12px;font-weight:400}
 .overlay{position:fixed;inset:0;background:rgba(6,4,16,.55);backdrop-filter:blur(2px);opacity:0;pointer-events:none;transition:opacity .22s;z-index:39}

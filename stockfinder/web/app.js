@@ -1091,11 +1091,12 @@ async function applyWeights(){ const d=STATE.tuning; if(!d?.ok) return; await po
 async function openTicker(tk){
   tk=String(tk).toUpperCase();
   STATE.drawerTk=tk;
+  const seq=STATE.drawerSeq=(STATE.drawerSeq||0)+1, stale=()=>STATE.drawerTk!==tk||STATE.drawerSeq!==seq;   // A, B, A again: only the last A draws
   openDrawerRaw(tk, '<span class="loader"></span> loading…');
-  setDrawerNav();
+  setDrawerNav(); $('#drawer').scrollTop=0;
   try{
     const d=await tkFetch(tk);
-    if(STATE.drawerTk!==tk) return;   // user already moved on to another ticker
+    if(stale()) return;   // user already moved on to another ticker
     const s=d.signal||{}, q=d.quote||{}, f=d.fundamentals||{}, o=d.options||{}, sec=d.sec||{};
     const price=q.price??s.price;
     $('#drawerTitle').innerHTML=`${esc(tk)} <span class="mutc" style="font-size:13px;font-weight:400">${esc(f.name||s.name||'')}</span>`;
@@ -1103,53 +1104,52 @@ async function openTicker(tk){
     const mix=[['Reddit',(s.serious_mentions||0)+(s.degen_mentions||0)],['ApeWisdom 24h',s.ape_mentions],['StockTwits',s.stocktwits_mentions],
       ['X',s.x_mentions],['TikTok',s.tiktok_mentions],['YouTube',s.youtube_mentions],['News',s.news_mentions]].filter(x=>x[1]);
     const trades=[...(sec.trades||[]),...(s.insider_trades||[]).filter(t=>t.source!=='sec'),...(s.congress_trades||[])];
-    const series=(q.spark||s.spark||[]);
     const ms=(d.series||[]).map(x=>x.mentions||0);
     $('#drawerBody').innerHTML=`
-      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+      <div class="dhead"><div class="dprice">
         <span style="font-size:26px;font-weight:700" class="num">${money(price)}</span>
         <span class="${cls(q.day_change_pct??s.day_change_pct)}">${pct(q.day_change_pct??s.day_change_pct)} today</span>
         ${s.rating?`<span class="rating ${ratingClass(s.rating)}">${esc(s.rating)}</span> <b>${s.score}</b><span class="mutc">signal</span>`:'<span class="mutc">not in the last scan</span>'}
         ${s.is_degen?`<span class="risk risk-${esc(s.risk_tier)}">${esc(s.risk_tier)} RISK</span>`:''}</div>
       <div id="extBox"></div>
-      <div style="margin:10px 0 4px">${sparkline(series)}</div>
-      <div class="mgrid" style="margin-top:10px">
-        ${mb('1 week',pct1(q.chg_5d),cls(q.chg_5d))}${mb('1 month',pct1(q.chg_1mo),cls(q.chg_1mo))}${mb('3 months',pct1(q.chg_3mo),cls(q.chg_3mo))}${mb(T('rel_volume','Rel volume'),q.rel_volume?q.rel_volume+'x':'—')}
-        ${mb(T('market_cap','Mkt cap'),capM(f.market_cap??s.market_cap))}${mb(T('float','Float'),big(f.shares_float??s.shares_float))}${mb(T('short_interest','Short % float'),f.short_pct_float!=null?f.short_pct_float+'%':'—',f.short_pct_float>=20?'amb':'')}${mb(T('days_to_cover','Days to cover'),f.short_ratio??'—')}
-        ${mb(T('pe','P/E'),f.pe?Number(f.pe).toFixed(1):'—')}${mb(T('analyst','Analyst target'),f.target_mean?money(f.target_mean):'—')}${mb(T('analyst','Consensus'),esc((f.rec_key||'—').replace('_',' '))+(f.analysts?` (${f.analysts})`:''))}${mb(T('eps','Earnings'),f.earnings_date?new Date(f.earnings_date*1000).toLocaleDateString():'—')}
-      </div>
       ${mine(tk, price)}
       ${s.is_degen&&s.position_warning?`<div class="warnbox" style="margin-top:12px">${esc(s.position_warning)}</div>`:''}
       ${sec.dilution_risk?'<div class="warnbox" style="margin-top:8px">Recent S-1/S-3/424B filing: the company may be issuing new shares (dilution).</div>':''}
       <div style="display:flex;gap:6px;margin-top:12px;flex-wrap:wrap">
         <button class="sm" onclick='addWatchQuick(${JSON.stringify(tk)})'>${ic('watch',13)} Watchlist</button>
         <button class="sm" onclick='quickHold(${JSON.stringify(tk)},${price??0})'>${ic('plus',13)} Holding</button>
-        <button class="sm primary" onclick='aiBrief(${JSON.stringify(tk)})'>${ic('sparkles',13)} Explain this</button>
+        <button class="sm primary" onclick='aiBrief(${JSON.stringify(tk)});$("#aiBox").scrollIntoView({block:"center"})'>${ic('sparkles',13)} Explain this</button>
         <a class="btnlink" href="https://finance.yahoo.com/quote/${encodeURIComponent(tk)}" target="_blank" rel="noopener">Yahoo ${ic('ext',11)}</a>
         <a class="btnlink" href="https://finviz.com/quote.ashx?t=${encodeURIComponent(tk)}" target="_blank" rel="noopener">Finviz ${ic('ext',11)}</a>
-        <a class="btnlink" href="https://www.tradingview.com/symbols/${encodeURIComponent(tk)}/" target="_blank" rel="noopener">TradingView ${ic('ext',11)}</a></div>
+        <a class="btnlink" href="https://www.tradingview.com/symbols/${encodeURIComponent(tk)}/" target="_blank" rel="noopener">TradingView ${ic('ext',11)}</a></div></div>
+      <div id="dmChart"></div>
+      <div class="mgrid dkeys">
+        ${mb('1 week',pct1(q.chg_5d),cls(q.chg_5d))}${mb('1 month',pct1(q.chg_1mo),cls(q.chg_1mo))}${mb('3 months',pct1(q.chg_3mo),cls(q.chg_3mo))}${mb(T('rel_volume','Rel volume'),q.rel_volume?q.rel_volume+'x':'—')}
+        ${mb(T('market_cap','Mkt cap'),capM(f.market_cap??s.market_cap))}${mb(T('float','Float'),big(f.shares_float??s.shares_float))}${mb(T('short_interest','Short % float'),f.short_pct_float!=null?f.short_pct_float+'%':'—',f.short_pct_float>=20?'amb':'')}${mb(T('days_to_cover','Days to cover'),f.short_ratio??'—')}
+        ${mb(T('pe','P/E'),f.pe?Number(f.pe).toFixed(1):'—')}${mb(T('analyst','Analyst target'),f.target_mean?money(f.target_mean):'—')}${mb(T('analyst','Consensus'),esc((f.rec_key||'—').replace('_',' '))+(f.analysts?` (${f.analysts})`:''))}${mb(T('eps','Earnings'),f.earnings_date?new Date(f.earnings_date*1000).toLocaleDateString():'—')}
+      </div>
       <div id="aiBox"></div>
-      ${Object.keys(comp).length?`<h4>${T('signal_score','Signal breakdown')}</h4>${Object.entries(comp).map(([k,v])=>`<div style="display:flex;align-items:center;gap:8px;margin:3px 0"><span class="mutc" style="width:140px">${COMP_LABEL[k]||k}</span><span class="scorebar" style="flex:1"><i style="width:${v*100}%"></i></span><span class="num" style="width:28px;text-align:right">${(v*100).toFixed(0)}</span></div>`).join('')}`:''}
-      <div id="dmQuality"></div><div id="dmJournal"></div><div id="dmRisk"></div>
-      ${mix.length?`<h4>Where it's being talked about</h4><div class="chips">${mix.map(([k,v])=>`<span class="chip" style="font-size:11px">${k} <b style="color:var(--txt)">${v}</b></span>`).join('')}
+      ${Object.keys(comp).length?`<section class="dsec" data-title="Signal"><h4>${T('signal_score','Signal breakdown')}</h4>${Object.entries(comp).map(([k,v])=>`<div style="display:flex;align-items:center;gap:8px;margin:3px 0"><span class="mutc" style="width:140px">${COMP_LABEL[k]||k}</span><span class="scorebar" style="flex:1"><i style="width:${v*100}%"></i></span><span class="num" style="width:28px;text-align:right">${(v*100).toFixed(0)}</span></div>`).join('')}</section>`:''}
+      <div id="dmQuality"></div><div id="dmJournal"></div><div id="dmRisk"></div><div id="dmHistory"></div>
+      ${mix.length?`<section class="dsec" data-title="Buzz"><h4>Where it's being talked about</h4><div class="chips">${mix.map(([k,v])=>`<span class="chip" style="font-size:11px">${k} <b style="color:var(--txt)">${v}</b></span>`).join('')}
         ${s.explicit_bull||s.explicit_bear?`<span class="chip" style="font-size:11px">ST bulls <b class="pos">${s.explicit_bull||0}</b> / bears <b class="neg">${s.explicit_bear||0}</b></span>`:''}</div>
-        <div class="chips" style="margin-top:6px">${(s.subs||[]).slice(0,14).map(x=>`<span class="chip">r/${esc(x)}</span>`).join('')}</div>`:''}
-      ${ms.length>1 && new Set(ms).size>1?`<h4>Mentions over past scans <span class="mutc" style="text-transform:none;letter-spacing:0">${ms[0]} → ${ms[ms.length-1]} across ${ms.length} scans</span></h4><div style="height:40px">${sparkline(ms,520,40,false)}</div>`:''}
-      ${(s.smart_notes||[]).length||trades.length?`<h4>${T('smart_money','Smart money')}</h4>${(s.smart_notes||[]).length?`<div class="chips" style="margin-bottom:6px">${s.smart_notes.map(n=>`<span class="chip" style="font-size:11px">${esc(n)}</span>`).join('')}</div>`:''}
-        <table><tbody>${trades.slice(0,10).map(t=>`<tr><td class="mutc">${esc((t.date||'').slice(0,10))}</td><td class="${t.side==='buy'?'pos':'neg'}"><b>${esc((t.side||'').toUpperCase())}</b></td><td>${esc(t.who||'')}</td><td class="mutc">${esc(t.role||'')}</td><td class="num">${t.amount_usd?'$'+big(t.amount_usd):esc(t.amount||'')}</td><td><span class="chip">${esc(t.source||'')}</span></td></tr>`).join('')}</tbody></table>`:''}
-      ${o&&(o.call_volume||o.put_volume)?`<h4>${T('unusual_options','Options flow')} (nearest expiry)</h4>
+        <div class="chips" style="margin-top:6px">${(s.subs||[]).slice(0,14).map(x=>`<span class="chip">r/${esc(x)}</span>`).join('')}</div></section>`:''}
+      ${ms.length>1 && new Set(ms).size>1?`<section class="dsec" data-title="Mentions"><h4>Mentions over past scans <span class="mutc" style="text-transform:none;letter-spacing:0">${ms[0]} → ${ms[ms.length-1]} across ${ms.length} scans</span></h4><div style="height:40px">${sparkline(ms,520,40,false)}</div></section>`:''}
+      ${(s.smart_notes||[]).length||trades.length?`<section class="dsec" data-title="Smart money"><h4>${T('smart_money','Smart money')}</h4>${(s.smart_notes||[]).length?`<div class="chips" style="margin-bottom:6px">${s.smart_notes.map(n=>`<span class="chip" style="font-size:11px">${esc(n)}</span>`).join('')}</div>`:''}
+        <table><tbody>${trades.slice(0,10).map(t=>`<tr><td class="mutc">${esc((t.date||'').slice(0,10))}</td><td class="${t.side==='buy'?'pos':'neg'}"><b>${esc((t.side||'').toUpperCase())}</b></td><td>${esc(t.who||'')}</td><td class="mutc">${esc(t.role||'')}</td><td class="num">${t.amount_usd?'$'+big(t.amount_usd):esc(t.amount||'')}</td><td><span class="chip">${esc(t.source||'')}</span></td></tr>`).join('')}</tbody></table></section>`:''}
+      ${o&&(o.call_volume||o.put_volume)?`<section class="dsec" data-title="Options"><h4>${T('unusual_options','Options flow')} (nearest expiry)</h4>
         <div><span class="metric"><span class="l">Call vol</span><span class="n pos">${big(o.call_volume)}</span></span><span class="metric"><span class="l">Put vol</span><span class="n neg">${big(o.put_volume)}</span></span>
         <span class="metric"><span class="l">${T('cp_ratio','C/P')}</span><span class="n">${o.call_put_ratio??'—'}</span></span><span class="metric"><span class="l">${T('flow_skew','Skew')}</span><span class="n ${cls(o.flow_skew)}">${sgn(o.flow_skew)}</span></span></div>
-        ${(o.unusual||[]).length?`<table style="margin-top:6px"><thead><tr><th>Side</th><th>Strike</th><th>Vol</th><th>OI</th><th>Vol/OI</th><th>IV</th><th>Premium</th></tr></thead><tbody>${o.unusual.map(u=>`<tr><td class="${u.side==='call'?'pos':'neg'}">${u.side}</td><td class="num">${money(u.strike)}</td><td class="num">${big(u.volume)}</td><td class="num">${big(u.open_interest)}</td><td class="num">${u.vol_oi}x</td><td class="num">${u.iv}%</td><td class="num">$${big(u.premium)}</td></tr>`).join('')}</tbody></table>`:''}`:''}
-      ${(d.social||[]).length?`<h4>On X / TikTok / YouTube</h4>${d.social.map(p=>`<div class="post"><span class="src ${esc(p.platform)}">${esc(PLAT[p.platform]||p.platform)}</span> ${esc((p.title?p.title+' — ':'')+(p.text||'')).slice(0,240)}
-        <div class="mutc" style="font-size:11px">${ic('flame',11)} ${big(p.score)}${p.views?' · '+ic('watch',11)+' '+big(p.views):''} · <a href="${safeUrl(p.url)}" target="_blank" rel="noopener">open ${ic('ext',11)}</a></div></div>`).join('')}`:''}
-      ${(s.sample_posts||[]).length?`<h4>Sample posts</h4>${s.sample_posts.map(p=>`<div class="post"><a href="${safeUrl(p.url)}" target="_blank" rel="noopener">${esc(p.title)}</a><br><span class="mutc">${p.platform&&p.platform!=='reddit'?esc(PLAT[p.platform]||p.platform):'r/'+esc(p.sub)} · ${p.score} pts${p.kind==='comment'?' · comment':''}</span></div>`).join('')}`:''}
-      ${(s.news||[]).length?`<h4>News</h4>${s.news.map(n=>`<div class="post"><a href="${safeUrl(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a>${n.source?` <span class="mutc">· ${esc(n.source)}</span>`:''}</div>`).join('')}`:''}
-      ${(sec.filings||[]).length?`<h4>${T('sec_edgar','Recent SEC filings')}</h4>${sec.filings.map(x=>`<div class="post"><span class="chip">${esc(x.form)}</span> <a href="${safeUrl(x.url)}" target="_blank" rel="noopener">${esc(x.desc||x.form)}</a> <span class="mutc">${esc(x.date)}</span></div>`).join('')}`:''}
-      ${(s.risk_reasons||[]).length?`<h4>${T('risk_tier','Risk flags')}</h4><ul class="reasons">${s.risk_reasons.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}`;
+        ${(o.unusual||[]).length?`<table style="margin-top:6px"><thead><tr><th>Side</th><th>Strike</th><th>Vol</th><th>OI</th><th>Vol/OI</th><th>IV</th><th>Premium</th></tr></thead><tbody>${o.unusual.map(u=>`<tr><td class="${u.side==='call'?'pos':'neg'}">${u.side}</td><td class="num">${money(u.strike)}</td><td class="num">${big(u.volume)}</td><td class="num">${big(u.open_interest)}</td><td class="num">${u.vol_oi}x</td><td class="num">${u.iv}%</td><td class="num">$${big(u.premium)}</td></tr>`).join('')}</tbody></table>`:''}</section>`:''}
+      ${(d.social||[]).length?`<section class="dsec" data-title="Posts"><h4>On X / TikTok / YouTube</h4>${d.social.map(p=>`<div class="post"><span class="src ${esc(p.platform)}">${esc(PLAT[p.platform]||p.platform)}</span> ${esc((p.title?p.title+' — ':'')+(p.text||'')).slice(0,240)}
+        <div class="mutc" style="font-size:11px">${ic('flame',11)} ${big(p.score)}${p.views?' · '+ic('watch',11)+' '+big(p.views):''} · <a href="${safeUrl(p.url)}" target="_blank" rel="noopener">open ${ic('ext',11)}</a></div></div>`).join('')}</section>`:''}
+      ${(s.sample_posts||[]).length?`<section class="dsec" data-title="Sample posts"><h4>Sample posts</h4>${s.sample_posts.map(p=>`<div class="post"><a href="${safeUrl(p.url)}" target="_blank" rel="noopener">${esc(p.title)}</a><br><span class="mutc">${p.platform&&p.platform!=='reddit'?esc(PLAT[p.platform]||p.platform):'r/'+esc(p.sub)} · ${p.score} pts${p.kind==='comment'?' · comment':''}</span></div>`).join('')}</section>`:''}
+      ${(s.news||[]).length?`<section class="dsec" data-title="News"><h4>News</h4>${s.news.map(n=>`<div class="post"><a href="${safeUrl(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a>${n.source?` <span class="mutc">· ${esc(n.source)}</span>`:''}</div>`).join('')}</section>`:''}
+      ${(sec.filings||[]).length?`<section class="dsec" data-title="Filings"><h4>${T('sec_edgar','Recent SEC filings')}</h4>${sec.filings.map(x=>`<div class="post"><span class="chip">${esc(x.form)}</span> <a href="${safeUrl(x.url)}" target="_blank" rel="noopener">${esc(x.desc||x.form)}</a> <span class="mutc">${esc(x.date)}</span></div>`).join('')}</section>`:''}
+      ${(s.risk_reasons||[]).length?`<section class="dsec" data-title="Risk flags"><h4>${T('risk_tier','Risk flags')}</h4><ul class="reasons">${s.risk_reasons.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></section>`:''}`;
     loadExtMove(tk);
     sfDrawer(tk, d);
-  }catch(e){ $('#drawerBody').innerHTML='Error: '+esc(e.message); }
+  }catch(e){ if(!stale()) $('#drawerBody').innerHTML='Error: '+esc(e.message); }
 }
 // extended-hours / gap line in the drawer; quietly absent when the API has nothing
 async function loadExtMove(tk){
@@ -1417,7 +1417,7 @@ const GOTO={d:'dashboard',s:'signals',p:'portfolio',a:'accounts',m:'map',c:'comp
 const KEYS=[['Ctrl K','Search tickers, pages, actions & glossary'],['/','Focus search'],['S','Run a scan'],['1 – 9','Jump to the first nine pages'],
   ['G then D · S · P · A','Dashboard · Signals · Portfolio · Accounts'],['G then M · C · K','Market map · Compare · Ask the desk'],
   ['G then J · W · L · Q','Journal · Watchlist · Learn · Quests'],['G then R · H · T','Report card · Data health · Settings'],
-  ['Ctrl B','Collapse / expand the sidebar'],['F11','Full screen'],['← / →','Previous / next ticker in the open list'],['Esc','Close the top layer: menu, dialog, then drawer'],['Shift F10','Ticker actions menu (or right-click a ticker)'],['?','This shortcut list'],
+  ['Ctrl B','Collapse / expand the sidebar'],['F11','Full screen'],['← / →','Previous / next ticker in the open list'],['E','Widen the open ticker to a full workstation'],['Esc','Close the top layer: menu, dialog, then drawer'],['Shift F10','Ticker actions menu (or right-click a ticker)'],['?','This shortcut list'],
   ['Space · J · K','Flashcards: flip · again · got it']];
 function showKeys(){
   $('#keysBody').innerHTML=ph('keyboard','Keyboard shortcuts','','<button class="sm" onclick="$(\'#keysModal\').classList.remove(\'open\')">✕</button>')
