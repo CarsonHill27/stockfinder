@@ -410,9 +410,9 @@ def _score_line(row: dict) -> str:
 def _regime_line(reg: dict | None) -> str:
     if not reg or not reg.get("ready") or reg.get("score") is None:
         return ""
-    s = f"Regime model: {reg.get('label')} at {_f(reg['score'], 0)}/100"
+    s = f"Regime model: {reg.get('label')} at {float(reg['score']):+.0f} on a -100 to +100 scale"
     if reg.get("score_month_ago") is not None:
-        s += f" (month ago {_f(reg['score_month_ago'], 0)})"
+        s += f" (month ago {float(reg['score_month_ago']):+.0f})"
     if reg.get("since"):
         s += f", since {reg['since']}"
     why = [f"{f.get('name')}: {_short(f.get('why'), 110)}" for f in (reg.get("factors") or [])

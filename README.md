@@ -7,7 +7,7 @@
 **A self-hosted stock research desk that runs as a full-screen desktop app you can pin to your taskbar.**
 
 [![tests](https://github.com/CarsonHill27/stockfinder/actions/workflows/tests.yml/badge.svg)](https://github.com/CarsonHill27/stockfinder/actions/workflows/tests.yml)
-![version](https://img.shields.io/badge/version-3.1.2-FFB338)
+![version](https://img.shields.io/badge/version-3.2.0-FFB338)
 ![python](https://img.shields.io/badge/python-3.10–3.14-3776ab)
 ![platform](https://img.shields.io/badge/platform-Windows%20·%20macOS%20·%20Linux-555)
 ![status](https://img.shields.io/badge/status-work%20in%20progress-orange)
@@ -32,8 +32,13 @@ Everything runs locally. The server only listens on `127.0.0.1`, and your API ke
 |---|---|
 | **Pipeline & Today** | Every idea sits on one board, from Spotted to Reviewed, with one next step each. A trade inbox links broker-synced buys and sells back to your plans, and the Today list shows what needs you |
 | **Linked accounts** | Read-only Fidelity (and other broker) sync through SnapTrade Personal, or drop in Fidelity's positions CSV. Accounts, positions and cost basis flow into Portfolio, risk and alerts. It never places orders |
-| **Market map & Compare** | A full-screen treemap of sectors, your holdings or top signals; normalized multi-ticker charts with volatility, drawdown and a correlation grid; Buy-list streaks |
-| **Ask the desk** | An AI analyst (uses your Anthropic key) that sees your scans, holdings, watchlist and journal, always gives the bear case, and explains the terms it uses |
+| **Ticker drawer** | Candles or line up to 5 years with averages, Bollinger bands, RSI, MACD, support and resistance, and your own buys, plans and alerts marked on the chart. Plus a technical read, volatility cone, seasonality, past drawdowns, peers, options lab, earnings record and insider history |
+| **Screener & score X-ray** | Type `score > 60 and rsi < 50 and trend = up and not degen` on Signals and save it. Every score opens into the points it earned, what held it back, what changed since the last scan and what the next rating would take. Past setups that looked similar show how they turned out |
+| **Portfolio lab** | Performance against SPY, volatility, beta, value at risk, a risk share per holding, correlation clusters, stress tests against past sell-offs, what-if trades, bulk stops, tax-loss candidates and long-range projections |
+| **Edge lab** | Asks whether the signals predict anything: calibration by score band, information coefficient per component, how fast an edge fades, what waiting a day costs, which exits would have worked, and your own trades against their plans |
+| **Market regime & rotation** | A scored risk-on / risk-off model with every reading shown and what followed past regimes, a sector rotation graph, and a morning brief that splits each move into market, sector and the stock itself |
+| **Market map & Compare** | A full-screen treemap of sectors, your holdings or scanned stocks, coloured by any of several measures; multi-ticker charts with drawdowns, monthly returns, rolling correlation and price ratios |
+| **Ask the desk** | An AI analyst (uses your Anthropic key) that sees your scans, charts, portfolio risk, the market regime, watchlist and journal, always gives the bear case, and explains the terms it uses |
 | **Quests** | MMO-style achievements for good habits like sizing, journaling, diversifying and reviewing. Nothing rewards trading volume or returns |
 | **Multi-source signals** | Reddit, ApeWisdom, StockTwits and 23 news feeds, plus X, TikTok, YouTube, congress trades and Finviz insider buys through Apify |
 | **0–100 Signal Score** | Six components (volume, velocity, social and news sentiment, momentum, smart money), with weights you can tune from forward returns |

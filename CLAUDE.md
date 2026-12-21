@@ -12,12 +12,13 @@ here is frozen, and this file is a map, not a rulebook.
 | `stockfinder/server.py` | FastAPI app, core routes, local-request guard, static files |
 | `stockfinder/routes_<name>.py` | One router per feature, loaded by `V25_MODULES` in `server.py` |
 | `stockfinder/engine/` | The logic: scoring, pipeline, risk, journal, investing, report card, analyst… |
+| `stockfinder/engine/bars.py`, `ta.py` | Daily price history (one shared cache) and the indicators built on it. New price maths reads from here instead of fetching its own |
 | `stockfinder/sources/` | Data fetchers (Reddit, Yahoo, SEC, news, Apify…), built to fail soft |
 | `stockfinder/nlp/` | Sentiment and ticker extraction |
 | `stockfinder/seed/` | Demo data used when the app runs offline |
 | `stockfinder/db.py` | SQLite helpers; the DB lives at `DATA_DIR/stockfinder.db` (see `config.py`) |
-| `stockfinder/web/` | Frontend: `app.js` core, `shell.js`, `sf-registry.js`, `mods/*.js` per feature, `css/sf.css` |
-| `tests/` | pytest suite (offline, demo data) plus `tests/js/treemap.test.mjs` |
+| `stockfinder/web/` | Frontend: `app.js` core, `shell.js`, `sf-registry.js`, `viz.js` (`SFViz` charts), `mods/*.js` per feature, `css/sf.css` |
+| `tests/` | pytest suite (offline, demo data) plus `tests/js/*.test.mjs` |
 
 To add a feature, the usual pattern is an `engine/<name>.py` with the logic, a
 `routes_<name>.py` with an `APIRouter` (add the name to `V25_MODULES`), and a
@@ -39,7 +40,7 @@ python -m pytest -q tests
 ```
 
 ```bash
-for f in stockfinder/web/*.js stockfinder/web/mods/*.js; do node --check "$f"; done; node tests/js/treemap.test.mjs
+for f in stockfinder/web/*.js stockfinder/web/mods/*.js; do node --check "$f"; done; for f in tests/js/*.test.mjs; do node "$f"; done
 ```
 
 CI (`.github/workflows/tests.yml`) runs those same three checks. Demo mode turns
