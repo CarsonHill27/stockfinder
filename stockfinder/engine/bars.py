@@ -98,7 +98,7 @@ def get(ticker: str, rng: str = "1y", demo: bool | None = None) -> list[dict]:
                 return hit[1][-_RANGES[rng]:]
     bars = _fetch(tk, rng)
     put(tk, rng, bars)
-    return bars
+    return bars[-_RANGES[rng]:]      # crypto trades 7 days a week, so a year is 365 bars; trim the same as a cache hit
 
 
 def many(tickers: Iterable[str], rng: str = "1y", demo: bool | None = None,

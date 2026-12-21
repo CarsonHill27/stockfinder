@@ -268,12 +268,26 @@ def latest_scan(kind: str = "full") -> dict | None:
     return res
 
 
+def live_only() -> str:
+    """SQL condition (starting with AND) that keeps signals from demo-data scans
+    out of live history. Demo scans aren't deleted when the app goes live, so
+    anything that reads past signals filters them. Empty in demo mode."""
+    try:
+        from . import server
+        if server.DEMO_MODE:
+            return ""
+    except Exception:
+        pass
+    return (" AND (scan_id IS NULL OR scan_id NOT IN (SELECT id FROM scans WHERE json_valid(summary) "
+            "AND json_extract(summary, '$.used_demo') = 1)) ")
+
+
 def ticker_history(ticker: str, limit: int = 60) -> list[dict]:
     """Return past signals for a ticker to track how a call has aged."""
     with get_conn() as conn:
         rows = conn.execute(
-            """SELECT ran_at, score, rating, price, mentions
-               FROM signals WHERE ticker=? ORDER BY id DESC LIMIT ?""",
+            f"""SELECT ran_at, score, rating, price, mentions
+               FROM signals WHERE ticker=? {live_only()} ORDER BY id DESC LIMIT ?""",
             (ticker.upper(), limit)).fetchall()
         return [row_to_dict(r) for r in rows]
 
@@ -287,7 +301,7 @@ def prior_mentions(ticker: str) -> int:
     """
     with get_conn() as conn:
         row = conn.execute(
-            """SELECT mentions FROM signals WHERE ticker=?
+            f"""SELECT mentions FROM signals WHERE ticker=? {live_only()}
                ORDER BY id DESC LIMIT 1""", (ticker.upper(),)).fetchone()
         return int(row["mentions"]) if row and row["mentions"] else 0
 
@@ -485,7 +499,7 @@ def mention_series(ticker: str, limit: int = 40) -> list[dict]:
     """Mentions + score per scan for one ticker, oldest first (drawer chart)."""
     with get_conn() as conn:
         rows = conn.execute(
-            """SELECT ran_at, mentions, score, price FROM signals WHERE ticker=?
+            f"""SELECT ran_at, mentions, score, price FROM signals WHERE ticker=? {live_only()}
                ORDER BY id DESC LIMIT ?""", (ticker.upper(), limit)).fetchall()
     return [row_to_dict(r) for r in reversed(rows)]
 

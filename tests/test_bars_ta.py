@@ -105,3 +105,22 @@ def test_demo_journal_seeds_once_when_two_pages_load_together(tmp_path, monkeypa
     with ThreadPoolExecutor(8) as pool:
         got = list(pool.map(lambda _: journal.seed_demo_if_empty(), range(8)))
     assert got.count(True) == 1
+
+
+def test_live_history_ignores_demo_scans(tmp_path, monkeypatch):
+    """A demo scan's made-up chatter must not feed velocity or history once the app is live."""
+    from stockfinder import server
+    from stockfinder.engine import story
+    monkeypatch.setattr(db, "DB_PATH", os.path.join(tmp_path, "t.db"))
+    db.init_db()
+    row = {"ticker": "NVDA", "score": 60, "rating": "Buy", "price": 1.0}
+    db.save_scan("full", {"used_demo": False}, [{**row, "mentions": 7}])
+    db.save_scan("full", {"used_demo": True}, [{**row, "mentions": 500}])
+    monkeypatch.setattr(server, "DEMO_MODE", False)
+    assert db.prior_mentions("NVDA") == 7
+    assert [r["mentions"] for r in db.mention_series("NVDA")] == [7]
+    assert len(db.ticker_history("NVDA")) == 1
+    with db.get_conn() as conn:
+        assert len(story._signals(conn, "NVDA")) == 1
+    monkeypatch.setattr(server, "DEMO_MODE", True)
+    assert db.prior_mentions("NVDA") == 500

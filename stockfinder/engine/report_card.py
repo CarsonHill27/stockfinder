@@ -612,12 +612,8 @@ def call_curve(calls: list[dict], start: float = CURVE_START) -> dict:
 
 
 def real_only() -> str:
-    """SQL condition that keeps signals from demo-data scans out of live tracking.
-    Scans aren't deleted when the app goes live, so history readers filter them."""
-    if _demo_mode():
-        return ""
-    return (" AND (scan_id IS NULL OR scan_id NOT IN (SELECT id FROM scans WHERE json_valid(summary) "
-            "AND json_extract(summary, '$.used_demo') = 1)) ")
+    """SQL condition that keeps signals from demo-data scans out of live tracking."""
+    return "" if _demo_mode() else db.live_only()
 
 
 def _signal_rows() -> list[dict]:

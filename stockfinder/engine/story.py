@@ -107,7 +107,7 @@ def _ev(ts: Any, kind: str, title: str, detail: str = "", tone: str = "", **ref)
 
 # ----------------------------------------------------------------- sections --
 def _signals(conn, tk: str) -> list[dict]:
-    rows = conn.execute("SELECT ran_at, rating, score, price FROM signals WHERE ticker=? ORDER BY ran_at, id",
+    rows = conn.execute(f"SELECT ran_at, rating, score, price FROM signals WHERE ticker=? {db.live_only()} ORDER BY ran_at, id",
                         (tk,)).fetchall()
     out, prev = [], None
     for i, r in enumerate(rows):

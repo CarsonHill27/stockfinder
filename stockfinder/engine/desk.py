@@ -561,7 +561,7 @@ def streaks(window_days: int = 180, max_gap_days: int = 4) -> dict[str, Any]:
         key = f"{sig[0]}|{sig[1]}|{window_days}|{max_gap_days}|{db.DB_PATH}"
         if _streak_memo.get("key") == key:
             return _streak_memo["val"]
-        rows = conn.execute("SELECT ran_at, ticker, rating, score FROM signals WHERE ran_at >= ?",
+        rows = conn.execute(f"SELECT ran_at, ticker, rating, score FROM signals WHERE ran_at >= ? {db.live_only()}",
                             (since,)).fetchall()
     val = compute_streaks(((r[0], r[1], r[2], r[3]) for r in rows), max_gap_days=max_gap_days)
     val["window_days"] = window_days
