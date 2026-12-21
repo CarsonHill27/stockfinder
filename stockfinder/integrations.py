@@ -98,22 +98,3 @@ def _slim(sig: dict) -> dict:
     out["sample_posts"] = [p.get("title") for p in (sig.get("sample_posts") or [])][:5]
     out["components"] = sig.get("components")
     return out
-
-
-# --------------------------------------------------------------- alpaca sync --
-# Alpaca moved to engine/brokerage.py (one read-only provider among SnapTrade
-# and Fidelity CSV). These names stay for anything that still imports them.
-def alpaca_positions() -> dict[str, Any]:
-    from .engine import brokerage
-    try:
-        res = brokerage.fetch_alpaca()
-    except brokerage.SnapError as e:
-        return {"ok": False, "error": str(e)}
-    rows = [{"ticker": p["ticker"], "shares": p["shares"], "cost_basis": p["cost_basis_per_share"]}
-            for a in res["accounts"] for p in a["positions"]]
-    return {"ok": True, "positions": rows}
-
-
-def sync_alpaca_into_portfolio() -> dict[str, Any]:
-    from .engine import brokerage
-    return brokerage.sync_provider("alpaca")

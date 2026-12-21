@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.1.1 — 2026-12-21 · Housekeeping sweep
+
+- **Smaller database over time:** signal rows older than 14 days drop their display-only fields (headlines, sample posts, sparkline). Report card, source backtests and tuning use none of those, so history is unchanged; the newest scans keep everything.
+- Removed dead code: old Alpaca shims in `integrations.py` (Alpaca lives in `engine/brokerage.py`), an unused analyst helper, an unused Finnhub short-interest call, a stale report-card alias, and unused imports.
+- Ticker blocklists de-duplicated. 385 tests.
+
 ## 3.1.0 — 2026-12-18 · One loop: discover → research → plan → act → monitor → review
 
 - **Pipeline** (Yours → Pipeline): every ticker you've touched sits on one stage — Spotted, Researching, Planned, Holding, Review due, Done — worked out from your watchlist, journal, holdings and broker sync (no double entry). Each card shows one next step ("Write a plan", "Set a stop", "Log the buy", "Review the trade"). Pin or drop ideas; broad index funds get "Check in" instead of stop nags.

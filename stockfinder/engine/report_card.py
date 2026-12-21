@@ -52,7 +52,6 @@ RATING_ORDER = ["Strong Buy", "Buy", "Watch", "Neutral", "Avoid"]
 BUY_RATINGS = ("Strong Buy", "Buy")
 DEFAULT_HORIZON = 10          # trading days each hypothetical call is held
 COST_PCT = 0.20               # round-trip cost assumption per call (spread + commissions + slippage)
-STRESS_COST_PCT = COST_PCT    # older name, kept for callers
 CURVE_START = 10_000.0        # the equal-weight curve starts from a hypothetical $10,000
 MAX_BAR_TICKERS = 1000        # safety valve only: bars are cached, and every called ticker is priced
 MIN_STAT_N = 10               # calls before a t-stat / CI means anything

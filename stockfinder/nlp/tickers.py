@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import re
 from functools import lru_cache
-from pathlib import Path
 
 from ..config import DATA_DIR
 
@@ -57,13 +56,13 @@ BLOCKLIST = {
     "YOLO", "DD", "FD", "CEO", "CFO", "IPO", "ATH", "ATL", "EOD", "EOW", "AH",
     "PM", "ER", "EPS", "PE", "PT", "TA", "FA", "IV", "OI", "ITM", "OTM", "ATM",
     "HODL", "FOMO", "FUD", "WSB", "GG", "RIP", "LOL", "LMAO", "IMO", "IMHO",
-    "TLDR", "EDIT", "TA", "USD", "USA", "US", "UK", "EU", "CEO", "SEC", "FED",
+    "TLDR", "EDIT", "USD", "USA", "US", "UK", "EU", "SEC", "FED",
     "IRS", "GDP", "CPI", "PPI", "FOMC", "QE", "ETF", "ETN", "IRA", "HSA", "401K",
     "AKA", "FYI", "ASAP", "DIY", "FAQ", "NSFW", "TIL", "AMA", "IANAL", "NGL",
     "GAIN", "LOSS", "PUMP", "DUMP", "MOON", "BEAR", "BULL", "CALL", "PUT",
     "BUY", "SELL", "HOLD", "LONG", "SHORT", "GO", "UP", "DOWN", "RED", "GREEN",
     # common English words that are also tickers we don't want auto-matched
-    "A", "I", "AM", "PM", "BE", "SO", "OR", "IT", "ALL", "ANY", "ARE", "FOR",
+    "A", "I", "AM", "BE", "SO", "OR", "IT", "ALL", "ANY", "ARE", "FOR",
     "NOW", "ONE", "OUT", "SEE", "TWO", "WHO", "BIG", "NEW", "OLD", "CAN", "HAS",
     "HAD", "GET", "GOT", "HOW", "WHY", "YES", "NO", "OK", "OKAY", "REALLY",
     "EV", "AI", "OG", "VS", "PER", "APE", "APES", "TITS", "JACKED",

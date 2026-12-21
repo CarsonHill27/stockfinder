@@ -5,8 +5,7 @@ import json
 import sqlite3
 import threading
 from contextlib import contextmanager
-from datetime import datetime, timezone
-from pathlib import Path
+from datetime import datetime, timedelta, timezone
 from typing import Any, Iterator
 
 from .config import DATA_DIR
@@ -222,6 +221,27 @@ def save_scan(kind: str, summary: dict, rows: list[dict]) -> int:
                  1 if r.get("is_degen") else 0, r.get("risk_score", 0),
                  json.dumps(r)))
         return scan_id
+
+
+# Display-only fields of a signal row. The newest scans need them (dashboard,
+# drawer, scan-to-scan diff); history readers (report card, source backtests,
+# tuning) only use the columns plus counts/components inside ``detail``, so
+# older rows drop these and the table stops growing by ~a full scan every run.
+SLIM_KEYS = ("news", "sample_posts", "spark")
+SLIM_AFTER_DAYS = 14
+
+
+def slim_old_signals(days: int = SLIM_AFTER_DAYS) -> int:
+    """Strip display-only fields from signal rows older than ``days``.
+    Idempotent; returns how many rows changed. SQLite reuses the freed pages."""
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+    paths = ", ".join(f"'$.{k}'" for k in SLIM_KEYS)
+    has_any = " OR ".join(f"json_type(detail, '$.{k}') IS NOT NULL" for k in SLIM_KEYS)
+    with _lock, get_conn() as conn:
+        cur = conn.execute(
+            f"UPDATE signals SET detail = json_remove(detail, {paths}) "
+            f"WHERE ran_at < ? AND json_valid(detail) AND ({has_any})", (cutoff,))
+        return cur.rowcount
 
 
 _latest_memo: dict[str, Any] = {}

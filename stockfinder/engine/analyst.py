@@ -302,13 +302,6 @@ def add_message(tid: int, role: str, content: str, sources: list | None = None,
     return _msg_row(r)
 
 
-def user_questions() -> list[str]:
-    """Every question asked (the Quests layer reads this)."""
-    init_tables()
-    with db.get_conn() as conn:
-        return [r[0] for r in conn.execute("SELECT content FROM analyst_messages WHERE role='user'")]
-
-
 # ---------------------------------------------------------- context builder --
 COMPONENT_NAMES = {
     "mention_volume": "mention volume", "mention_velocity": "mention velocity",

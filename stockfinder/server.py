@@ -549,7 +549,6 @@ async def api_earnings_results() -> dict:
 
 @app.get("/api/rotation")
 async def api_rotation() -> dict:
-    from .engine import rotation
     return await asyncio.to_thread(_rotation_data)
 
 

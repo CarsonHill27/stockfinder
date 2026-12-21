@@ -179,18 +179,3 @@ def momentum_score(q: dict) -> float:
     if not parts:
         return 0.0
     return sum(p * w for p, w in zip(parts, weights)) / sum(weights)
-
-
-def short_interest(ticker: str) -> float | None:
-    """Short interest % of float via Finnhub if a key is configured, else None."""
-    key = CONFIG["market"].get("finnhub_api_key")
-    if not key:
-        return None
-    try:
-        import requests
-        url = ("https://finnhub.io/api/v1/stock/metric"
-               f"?symbol={ticker}&metric=all&token={key}")
-        data = requests.get(url, timeout=10).json()
-        return data.get("metric", {}).get("shortInterestSharePercent")
-    except Exception:
-        return None

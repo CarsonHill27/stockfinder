@@ -30,7 +30,7 @@ _TOO_AMBIGUOUS = {
     "EV", "AI", "OG", "VS", "PER", "CEO", "CFO", "IPO", "ETF", "USA", "EU",
     "GDP", "CPI", "FED", "SEC", "IRS", "LOL", "RIP", "GG", "DD", "TA", "PT",
     "EPS", "PE", "IV", "OI", "ATH", "ATM", "ITM", "OTM", "FD", "ER", "AH",
-    "TV", "PC", "IP", "ID", "HR", "PR", "QA", "RE", "SO", "TIL", "AMA", "MAY",
+    "TV", "PC", "IP", "ID", "HR", "PR", "QA", "RE", "TIL", "AMA", "MAY",
     "JUNE", "JULY", "REAL", "OPEN", "LOVE", "HOPE", "CARS", "FUN", "PLAY",
     "WORK", "LIFE", "CASH", "GOOD", "BEST", "FAST", "SAFE", "TRUE", "WELL",
 }

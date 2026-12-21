@@ -586,6 +586,10 @@ def run_scan(demo: bool = False, notify=None, depth: str | None = None,
     }
     if scfg.get("store_history", True):
         db.save_scan("full", summary, rows)
+        try:
+            db.slim_old_signals()
+        except Exception:
+            pass   # housekeeping must never fail a scan
 
     # --- Portfolio alerts --------------------------------------------------
     step("Checking sell alerts…")
