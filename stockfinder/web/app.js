@@ -658,102 +658,11 @@ async function loadBuzz(){
 }
 
 // =========================================================== smart money ===
-async function loadSmart(){
-  loading('following the money…');
-  try{
-    const d=await api('/api/smartmoney');
-    STATE.ctx=[...new Set([...(d.leaders||[]).map(l=>l.ticker),...(d.flow||[]).map(f=>f.ticker)])];
-    const trades=(list,cong)=>`<table><thead><tr><th>Date</th><th>Ticker</th><th>Side</th><th>${cong?'Member':'Insider'}</th><th>${cong?'Chamber':'Role'}</th><th>Amount</th><th>Now</th><th>Src</th></tr></thead><tbody>
-      ${list.map(t=>`<tr class="click" onclick='openTicker(${JSON.stringify(t.ticker)})'><td class="mutc">${esc((t.date||'').slice(0,10))}</td><td class="tk">${esc(t.ticker)}</td>
-        <td class="${t.side==='buy'?'pos':t.side==='sell'?'neg':'mutc'}"><b>${esc((t.side||'').toUpperCase())}</b></td><td>${esc(t.who||'')}</td><td class="mutc">${esc(t.role||'')}</td>
-        <td class="num">${t.amount_usd?'$'+big(t.amount_usd):esc(t.amount||'—')}${t.shares?` <span class="mutc">(${big(t.shares)} sh @ ${money(t.price)})</span>`:''}</td>
-        <td class="num">${money(t.price_now)}</td><td><span class="chip">${esc(t.source||'')}</span></td></tr>`).join('')||'<tr><td colspan="8" class="empty">None in the current window.</td></tr>'}</tbody></table>`;
-    V().innerHTML=`
-      <div class="grid g2">
-        <div class="panel"><div class="panel-h"><h2>${ic('trend',15)}Leaders</h2><span class="sub">insiders, congress, options & analysts leaning bullish ${Q('smart_money')}</span></div>
-          ${(d.leaders||[]).filter(l=>l.smart_money>0).map(l=>`<div class="post" style="padding:8px 16px;cursor:pointer" onclick='openTicker(${JSON.stringify(l.ticker)})'>
-            <b>${esc(l.ticker)}</b> <span class="${cls(l.smart_money)} num">${sgn(l.smart_money)}</span> ${l.rating?`<span class="rating ${ratingClass(l.rating)}">${esc(l.rating)}</span>`:''}
-            <div class="mutc" style="font-size:11.5px">${esc((l.notes||[]).join(' · '))}</div></div>`).join('')||'<div class="pad mutc">No bullish smart-money reads in the last scan.</div>'}
-          ${(d.laggards||[]).length?`<div class="subhead neg">Leaning bearish</div>${d.laggards.map(l=>`<div class="post" style="padding:8px 16px;cursor:pointer" onclick='openTicker(${JSON.stringify(l.ticker)})'>
-            <b>${esc(l.ticker)}</b> <span class="neg num">${sgn(l.smart_money)}</span><div class="mutc" style="font-size:11.5px">${esc((l.notes||[]).join(' · '))}</div></div>`).join('')}`:''}</div>
-        <div class="panel"><div class="panel-h"><h2>${ic('zap',15)}Unusual options flow</h2><span class="sub">volume ≫ ${T('open_interest','open interest')} on near expiries ${Q('unusual_options')}</span></div>
-          <div class="scroll"><table><thead><tr><th>Ticker</th><th>Price</th><th>${T('cp_ratio','C/P vol')}</th><th>Unusual</th><th>${T('premium','Call prem')}</th><th>${T('premium','Put prem')}</th><th>${T('flow_skew','Skew')}</th></tr></thead><tbody>
-          ${(d.flow||[]).map(f=>`<tr class="click" onclick='openTicker(${JSON.stringify(f.ticker)})'><td class="tk">${esc(f.ticker)}</td><td class="num">${money(f.price)}</td><td class="num">${f.call_put_ratio??'—'}</td>
-            <td class="num">${f.unusual_count}</td><td class="num pos">$${big(f.unusual_call_premium)}</td><td class="num neg">$${big(f.unusual_put_premium)}</td>
-            <td class="num ${cls(f.flow_skew)}">${sgn(f.flow_skew)}</td></tr>`).join('')||'<tr><td colspan="7" class="empty">No unusual prints in the scanned names.</td></tr>'}</tbody></table></div></div>
-      </div>
-      <div class="panel" style="margin-top:14px"><div class="panel-h"><h2>${ic('user',15)}Insider trades</h2><span class="sub">open-market buys/sells · ${T('form4','SEC Form 4')} + Finviz (Apify)</span></div><div class="scroll">${trades(d.insider||[])}</div></div>
-      <div class="panel" style="margin-top:14px"><div class="panel-h"><h2>${ic('smart',15)}Congress trades</h2><span class="sub">${T('congress','STOCK Act disclosures')} (Apify), filed up to 45 days after the trade</span></div><div class="scroll">${trades(d.congress||[],true)}</div></div>
-      ${disclaimer()}`;
-  }catch(e){ V().innerHTML=`<div class="panel"><div class="note">Couldn't load smart money: ${esc(e.message)}</div></div>`; }
-}
+// Both pages live in mods/flow.js.
+const loadSmart = () => SFFlow.smart();
 
 // ============================================================= earnings ====
-async function loadEarnings(){
-  loading('loading the earnings calendar…');
-  try{
-    const [d, res] = await Promise.all([api('/api/earnings?days=14'), api('/api/earnings/results').catch(()=>({results:[]}))]);
-    const rows=[...d.earnings].sort((a,b)=>(a.date||'').localeCompare(b.date||'') || (b.held+b.watched)-(a.held+a.watched) || (b.market_cap||0)-(a.market_cap||0));
-    STATE.earnRows=rows; STATE.moves=STATE.moves||{};
-    const mineOnly = store.get('earnMine', true);
-    V().innerHTML=`
-      <div class="grid g-dash">
-        <div class="panel">${ph('earnings','Upcoming reports','next 14 days')}
-          <div class="toolbar"><input id="eQ" type="search" placeholder="Filter…">
-            <label class="chk"><input type="checkbox" id="eMine" ${mineOnly?'checked':''}> Only mine / scored</label><span class="mutc" id="eCt"></span>
-            <span class="spacer"></span><span class="mutc" style="font-size:11.5px" id="eMovesNote"></span></div>
-          <div class="scroll" style="max-height:calc(100vh - 230px)"><table><thead><tr><th>Date</th><th>${T('bmo_amc','When')}</th><th>Ticker</th><th>Company</th>
-            <th>${T('eps','EPS est.')}</th><th>${T('implied_move','Implied')}</th><th>${T('typical_move','Typical')}</th><th>${T('typical_move','Impl vs typ')}</th><th>Signal</th></tr></thead><tbody id="eBody"></tbody></table></div></div>
-        <div class="grid col">
-          <div class="panel">${ph('target','Implied vs actual', res.count?`${res.count} reports tracked`:'builds up automatically')}
-            ${res.count?`<div class="pad" style="padding-bottom:4px"><div class="bigstat">${res.moved_more_pct}%</div>
-              <div class="mutc" style="font-size:12px">of tracked reports moved <b>more</b> than options priced in. Around 30–35% is normal; much higher means options here keep underpricing earnings.</div></div>
-              <table class="tight"><thead><tr><th>Ticker</th><th>Date</th><th>Implied</th><th>Actual</th><th></th></tr></thead><tbody>
-              ${res.results.slice(0,12).map(r=>`<tr class="click" onclick='openTicker(${JSON.stringify(r.ticker)})'><td class="tk">${esc(r.ticker)}</td><td class="mutc">${esc(fmtDay(r.report_date))}</td>
-                <td class="num">±${(r.implied_pct??0).toFixed(1)}%</td><td class="num ${cls(r.actual_pct)}">${pct1(r.actual_pct)}</td>
-                <td>${r.beat_implied?'<span class="chip amb">bigger</span>':'<span class="chip">within</span>'}</td></tr>`).join('')}</tbody></table>`
-            : `<div class="pad mutc">Every implied move StockFinder computes is saved, then checked against the real move after the report. This fills in as reports pass. ${T('iv_crush','Why it matters')}</div>`}</div>
-          <div class="panel">${ph('book','How to read this')}<div class="pad" style="font-size:12.5px;line-height:1.6">
-            <b>Implied</b> is the move options are pricing (ATM straddle ÷ price). <b>Typical</b> is the average size of the last few earnings moves.
-            <b>Impl vs typ</b> above 1 means options look <span class="amb">rich</span>; below 0.8 means <span class="pos">cheap</span> versus history.<br>
-            <a href="#" onclick="go('learn');STATE.learnTab='guides';return false">Earnings season playbook →</a></div></div>
-        </div></div>`;
-    const draw=()=>{ const q=($('#eQ').value||'').toUpperCase(), mine=$('#eMine').checked;
-      const list=rows.filter(r=>(!q||r.ticker.includes(q)||(r.name||'').toUpperCase().includes(q))&&(!mine||r.held||r.watched||r.signal_score!=null));
-      STATE.ctx=list.map(r=>r.ticker);
-      $('#eCt').textContent=list.length+' reports';
-      $('#eBody').innerHTML=list.slice(0,400).map(r=>{ const m=STATE.moves[r.ticker+'|'+r.date];
-        return `<tr class="click" onclick='openTicker(${JSON.stringify(r.ticker)})'><td>${esc(fmtDay(r.date))}</td><td class="mutc">${esc(r.when||'')}</td>
-        <td><span class="tk">${esc(r.ticker)}</span>${r.held?'<span class="bdg held">held</span>':''}${r.watched?'<span class="bdg watch">watch</span>':''}</td>
-        <td class="mutc" style="max-width:220px;overflow:hidden;text-overflow:ellipsis">${esc(r.name||'')}</td><td class="num">${r.eps_est!=null?r.eps_est:'—'}</td>
-        ${moveCells(m)}
-        <td>${r.rating?`<span class="rating ${ratingClass(r.rating)}">${esc(r.rating)} ${r.signal_score}</span>`:''}</td></tr>`; }).join('')||'<tr><td colspan="9" class="empty">No reports found. Untick “Only mine / scored” to see everything.</td></tr>';
-      return list; };
-    STATE.earnDraw=draw;
-    $('#eQ').oninput=draw; $('#eMine').onchange=()=>{ store.set('earnMine',$('#eMine').checked); fetchMoves(draw()); };
-    fetchMoves(draw());
-  }catch(e){ V().innerHTML=`<div class="panel"><div class="note">Couldn't load earnings: ${esc(e.message)}</div></div>`; }
-}
-function moveCells(m){
-  if(m===undefined) return '<td class="mutc"><span class="loader sm"></span></td><td></td><td></td>';
-  if(!m || m.implied_move_pct==null && m.avg_abs_move==null) return '<td class="mutc">—</td><td class="mutc">—</td><td></td>';
-  const r=m.ratio, tag = r==null?'':r>=1.2?`<span class="chip amb">${r}× rich</span>`:r<=0.8?`<span class="chip pos">${r}× cheap</span>`:`<span class="chip">${r}×</span>`;
-  const hist=(m.history||[]).map(h=>`${fmtDay(h.date)}: ${pct1(h.move_pct)}`).join('\n');
-  return `<td class="num">${m.implied_move_pct!=null?'±'+m.implied_move_pct.toFixed(1)+'%':'—'}</td>
-    <td class="num" title="${esc(hist)}">${m.avg_abs_move!=null?'±'+m.avg_abs_move.toFixed(1)+'%':'—'}</td><td>${tag}</td>`;
-}
-async function fetchMoves(list){
-  const want=list.filter(r=>STATE.moves[r.ticker+'|'+r.date]===undefined).slice(0,30);
-  if(!want.length) return;
-  const note=$('#eMovesNote'); if(note) note.innerHTML='<span class="loader sm"></span> pricing options for '+want.length+' reports…';
-  try{
-    const d=await post('/api/earnings/moves',{rows:want.map(r=>({ticker:r.ticker,date:r.date,when:r.when}))});
-    for(const m of d.moves||[]) STATE.moves[m.ticker+'|'+m.date]=m;
-    for(const r of want) if(STATE.moves[r.ticker+'|'+r.date]===undefined) STATE.moves[r.ticker+'|'+r.date]=null;
-  }catch{ for(const r of want) STATE.moves[r.ticker+'|'+r.date]=null; }
-  if(note) note.textContent='';
-  if(STATE.view==='earnings' && $('#eBody') && STATE.earnDraw){ const l=STATE.earnDraw(); fetchMoves(l); }
-}
+const loadEarnings = () => SFFlow.earnings();
 // =============================================================== crypto ====
 async function loadCrypto(){
   loading('checking the coins…');

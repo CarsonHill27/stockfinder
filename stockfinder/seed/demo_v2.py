@@ -8,6 +8,8 @@ from __future__ import annotations
 import math
 from datetime import date, timedelta
 
+from ..engine import market_calendar as mc
+
 
 def _spark(base: float, drift: float, seed: int, n: int = 30) -> list[float]:
     out, v = [], base * (1 - drift / 100)
@@ -72,38 +74,57 @@ BUZZ = {
 BUZZ["ape_movers"] = sorted(BUZZ["apewisdom"], key=lambda r: r["mention_change_pct"], reverse=True)[:6]
 
 _today = date.today()
+# Invented people and trades. The much longer insider / Congress history, the
+# option chains and the past earnings reports are generated in demo_flow.py.
 INSIDERS = [
-    {"ticker": "SOFI", "who": "Anthony Noto", "role": "CEO", "side": "buy", "shares": 50000,
-     "price": 9.42, "amount_usd": 471000, "date": (_today - timedelta(days=3)).isoformat(), "source": "sec"},
-    {"ticker": "PLTR", "who": "Director A", "role": "Director", "side": "sell", "shares": 120000,
-     "price": 31.1, "amount_usd": 3732000, "date": (_today - timedelta(days=5)).isoformat(), "source": "sec"},
-    {"ticker": "AMD", "who": "Insider B", "role": "Director", "side": "buy", "shares": 4000,
-     "price": 128.0, "amount_usd": 512000, "date": (_today - timedelta(days=9)).isoformat(), "source": "finviz"},
+    {"ticker": "SOFI", "who": "Casey Sample (demo)", "role": "CEO", "side": "buy", "shares": 50000,
+     "price": 14.2, "amount_usd": 710000, "date": (_today - timedelta(days=3)).isoformat(), "source": "sec"},
+    {"ticker": "PLTR", "who": "Riley Placeholder (demo)", "role": "Director", "side": "sell", "shares": 60000,
+     "price": 60.1, "amount_usd": 3606000, "date": (_today - timedelta(days=5)).isoformat(), "source": "sec"},
+    {"ticker": "AMD", "who": "Jordan Mockup (demo)", "role": "Director", "side": "buy", "shares": 3000,
+     "price": 162.0, "amount_usd": 486000, "date": (_today - timedelta(days=9)).isoformat(), "source": "finviz"},
 ]
 CONGRESS = [
-    {"ticker": "NVDA", "who": "Rep. Example", "role": "House", "side": "buy",
+    {"ticker": "NVDA", "who": "Rep. Example (demo)", "role": "House", "side": "buy",
      "amount": "$15,001 - $50,000", "amount_usd": 32500,
      "date": (_today - timedelta(days=12)).isoformat(), "source": "congress"},
-    {"ticker": "MSFT", "who": "Sen. Sample", "role": "Senate", "side": "sell",
+    {"ticker": "MSFT", "who": "Sen. Sample (demo)", "role": "Senate", "side": "sell",
      "amount": "$1,001 - $15,000", "amount_usd": 8000,
      "date": (_today - timedelta(days=20)).isoformat(), "source": "congress"},
 ]
 FLOW = [
-    {"ticker": "NVDA", "price": 138.2, "call_put_ratio": 2.4, "unusual_count": 3,
+    {"ticker": "NVDA", "price": 178.4, "call_put_ratio": 2.4, "unusual_count": 3,
      "unusual_call_premium": 2_150_000, "unusual_put_premium": 180_000, "flow_skew": 0.62},
     {"ticker": "GME", "price": 23.6, "call_put_ratio": 3.1, "unusual_count": 2,
      "unusual_call_premium": 640_000, "unusual_put_premium": 40_000, "flow_skew": 0.71},
-    {"ticker": "TSLA", "price": 251.0, "call_put_ratio": 0.8, "unusual_count": 1,
+    {"ticker": "TSLA", "price": 331.2, "call_put_ratio": 0.8, "unusual_count": 1,
      "unusual_call_premium": 120_000, "unusual_put_premium": 410_000, "flow_skew": -0.33},
 ]
+
+
+def _session(offset: int) -> str:
+    """A trading day about `offset` days ahead, so nothing reports on a weekend or holiday."""
+    d = _today + timedelta(days=offset)
+    return (d if mc.is_trading_day(d) else mc.next_trading_day(d)).isoformat()
+
+
 EARNINGS = [
-    {"ticker": t, "name": n, "date": (_today + timedelta(days=d)).isoformat(), "when": w,
-     "eps_est": e, "market_cap": mc}
-    for t, n, d, w, e, mc in [("AMD", "Advanced Micro Devices", 1, "AMC", 0.92, 2.1e11),
-                              ("KO", "Coca-Cola", 2, "BMO", 0.71, 2.7e11),
-                              ("SOFI", "SoFi Technologies", 3, "BMO", 0.05, 1.0e10),
-                              ("NVDA", "NVIDIA", 5, "AMC", 0.84, 3.4e12),
-                              ("PEP", "PepsiCo", 6, "BMO", 2.21, 2.2e11)]]
+    {"ticker": t, "name": n, "date": _session(d), "when": w, "eps_est": e, "market_cap": mc_}
+    for t, n, d, w, e, mc_ in [("AMD", "Advanced Micro Devices", 1, "AMC", 0.92, 2.7e11),
+                               ("KO", "Coca-Cola", 2, "BMO", 0.71, 3.0e11),
+                               ("SOFI", "SoFi Technologies", 3, "BMO", 0.05, 1.6e10),
+                               ("NVDA", "NVIDIA", 5, "AMC", 0.84, 4.3e12),
+                               ("PEP", "PepsiCo", 6, "BMO", 2.21, 2.0e11),
+                               ("NKE", "Nike", 1, "AMC", 0.38, 1.0e11), ("CCL", "Carnival", 1, "BMO", 0.25, 3.5e10),
+                               ("GIS", "General Mills", 1, "BMO", 1.02, 2.6e10), ("PAYX", "Paychex", 2, "BMO", 1.23, 4.1e10),
+                               ("KMX", "CarMax", 2, "BMO", 0.39, 6.1e9), ("MU", "Micron", 2, "AMC", 3.94, 2.7e11),
+                               ("CTAS", "Cintas", 3, "BMO", 1.20, 7.5e10), ("JBL", "Jabil", 7, "BMO", 2.70, 2.3e10),
+                               ("LEVI", "Levi Strauss", 8, "AMC", 0.39, 8.1e9), ("STZ", "Constellation Brands", 8, "AMC", 2.63, 2.4e10),
+                               ("DAL", "Delta Air Lines", 9, "BMO", 1.55, 4.5e10), ("TLRY", "Tilray", 9, "BMO", -0.05, 1.2e9),
+                               ("CAG", "Conagra", 9, "BMO", 0.44, 8.3e9), ("JPM", "JPMorgan Chase", 10, "BMO", 4.93, 8.6e11),
+                               ("BAC", "Bank of America", 10, "BMO", 0.96, 3.9e11), ("PLTR", "Palantir", 10, "AMC", 0.17, 1.4e11),
+                               ("UNH", "UnitedHealth", 11, "BMO", 2.10, 3.0e11), ("MSFT", "Microsoft", 13, "AMC", 3.86, 3.8e12),
+                               ("GME", "GameStop", 13, "AMC", 0.20, 1.0e10)]]
 CRYPTO = {
     "trending": [{"id": "bitcoin", "symbol": "BTC", "name": "Bitcoin", "rank": 1,
                   "price": 104250.0, "change_24h": 2.4, "thumb": ""},
@@ -166,27 +187,10 @@ def ticker_extras(tk: str) -> dict:
 
 
 # --- v2.1 demo data: earnings moves, settled results, rotation log ----------
-_HIST_MOVES = {"AMD": [9.8, -6.1, 4.2, -11.3], "KO": [1.2, -0.8, 2.1, 1.5],
-               "SOFI": [-12.4, 18.9, 7.7, -5.2], "NVDA": [8.1, -3.4, 6.6, 16.4],
-               "PEP": [-2.2, 1.9, -3.8, 0.7]}
-_IMPLIED = {"AMD": 7.9, "KO": 2.4, "SOFI": 9.1, "NVDA": 8.8, "PEP": 3.6}
-
-
 def earnings_moves(rows: list[dict]) -> list[dict]:
-    out = []
-    for r in rows:
-        tk = r["ticker"]
-        hist = _HIST_MOVES.get(tk)
-        imp = _IMPLIED.get(tk)
-        avg = round(sum(abs(x) for x in hist) / len(hist), 2) if hist else None
-        out.append({"ticker": tk, "date": r["date"], "when": r.get("when", ""),
-                    "implied_move_pct": imp, "straddle": None, "expiry": None,
-                    "avg_abs_move": avg, "max_abs_move": max(map(abs, hist)) if hist else None,
-                    "ratio": round(imp / avg, 2) if imp and avg else None,
-                    "history": [{"date": (_today - timedelta(days=91 * (i + 1))).isoformat(),
-                                 "move_pct": m, "surprise_pct": round(m * 0.9, 1)}
-                                for i, m in enumerate(hist or [])]})
-    return out
+    """Implied and typical moves, read off the demo option chains and demo report history."""
+    from . import demo_flow
+    return [demo_flow.calendar_move(r) for r in rows]
 
 
 EARNINGS_RESULTS = [
