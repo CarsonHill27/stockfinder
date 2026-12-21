@@ -1200,6 +1200,11 @@ def seed_demo_if_empty(quote_fn: QuoteFn | None = None, force: bool = False) -> 
     if not force and not _demo_mode():
         return False
     init_tables()
+    with _lock:   # two pages loading at once must not both find the journal empty
+        return _seed_demo(quote_fn)
+
+
+def _seed_demo(quote_fn: QuoteFn | None) -> bool:
     meta = db.kv_get(META_KEY)
     if isinstance(meta, dict) and meta.get("demo_seeded"):
         return False

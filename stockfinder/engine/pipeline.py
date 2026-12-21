@@ -681,6 +681,11 @@ def seed_demo_if_empty(quote_fn: QuoteFn | None = None) -> bool:
     if not _demo_mode():
         return False
     _ready()
+    with _lock:   # same race as the demo journal: check and seed as one step
+        return _seed_demo(quote_fn)
+
+
+def _seed_demo(quote_fn: QuoteFn | None) -> bool:
     if db.kv_get(DEMO_SEEDED_KEY):
         return False
     now = _now()

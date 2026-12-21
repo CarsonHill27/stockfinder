@@ -28,9 +28,10 @@ from typing import Any
 from . import db
 from .config import CONFIG, DEPTH_PRESETS
 from .engine import alerts as alert_engine
+from .engine import bars as bars_engine
 from .engine import degen as degen_engine
 from .engine import portfolio as portfolio_engine
-from .engine import scoring
+from .engine import scoring, ta
 from .engine import smart_money as smart_engine
 from .nlp import sentiment
 from .nlp.tickers import extract_tickers, is_known
@@ -430,6 +431,16 @@ def run_scan(demo: bool = False, notify=None, depth: str | None = None,
     stats["apify_trades"] = sum(len(v["insider"]) + len(v["congress"])
                                 for v in trades_by_ticker.values())
 
+    # --- Technicals: the pricing step above already cached a year of bars ----
+    tech: dict[str, dict | None] = {}
+    try:
+        spy_bars = bars_engine.get("SPY", demo=used_demo)
+        for t in tickers:
+            if quotes.get(t):
+                tech[t] = ta.snapshot(bars_engine.get(t, demo=used_demo), spy_bars)
+    except Exception:
+        pass
+
     # --- Scoring -----------------------------------------------------------
     step("Scoring…")
     rows: list[dict[str, Any]] = []
@@ -519,6 +530,7 @@ def run_scan(demo: bool = False, notify=None, depth: str | None = None,
             "chg_5d": q.get("chg_5d"),
             "chg_1mo": q.get("chg_1mo"),
             "rel_volume": q.get("rel_volume"),
+            "tech": tech.get(t),
             "market_cap": market_cap,
             "shares_float": shares_float,
             "short_pct_float": short_pct,

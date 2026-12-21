@@ -258,7 +258,7 @@ def init_tables() -> None:
             for col, decl in (("source", "TEXT DEFAULT ''"), ("ext_ref", "TEXT"), ("broker_price", "REAL")):
                 if col not in cols:
                     conn.execute(f"ALTER TABLE holdings ADD COLUMN {col} {decl}")
-    _inited_for = key
+            _inited_for = key   # only once the columns are in: on a brand-new DB we can run before db.init_db
 
 
 def purge_demo_if_live() -> bool:

@@ -79,7 +79,8 @@ app.include_router(_movers_router)
 
 # v2.5 feature modules: each ships its own APIRouter in stockfinder/routes_<name>.py
 import importlib  # noqa: E402
-V25_MODULES = ("report", "health", "quality", "risk", "invest", "journal", "desk", "analyst", "quests", "brokerage", "pipeline", "story")
+V25_MODULES = ("report", "health", "quality", "risk", "invest", "journal", "desk", "analyst", "quests", "brokerage", "pipeline", "story",
+               "chart", "screen", "book", "flow", "rules", "edge", "market")
 for _m in V25_MODULES:
     try:
         _mod = importlib.import_module(f"stockfinder.routes_{_m}")
@@ -100,7 +101,8 @@ def _startup() -> None:
     scheduler.start()
     jobs.runner.listeners.append(lambda _res: _after_scan())
     # v2.5 engines may expose on_scan(result) (called after every scan) and tick() (every ~5 min)
-    for name in ("report_card", "data_health", "quality", "risk", "investing", "journal", "brokerage", "story"):
+    for name in ("report_card", "data_health", "quality", "risk", "investing", "journal", "brokerage", "story",
+                 "charting", "screener", "book", "flow", "rules", "edge", "market_lab"):
         try:
             eng = importlib.import_module(f"stockfinder.engine.{name}")
         except ModuleNotFoundError:
