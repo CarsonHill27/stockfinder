@@ -190,8 +190,20 @@ def _make_spark(price: float, chg_3mo: float, seed: int) -> list[float]:
     return series
 
 
+def _demo_spark(ticker: str, q: dict, seed: int) -> list[float]:
+    """The market-linked demo path, bent so its 1D/1W/1M/3M changes match the sample
+    quote. Pure noise made every demo stock look 60% volatile and unrelated to the market."""
+    try:
+        from ..engine import desk
+        path = [c for _, c in desk.demo_closes(ticker)][-60:]
+        out = desk._bend(path, {1: q["day_change_pct"], 5: q["chg_5d"], 21: q["chg_1mo"], 59: q["chg_3mo"]})
+        return [round(c, 4) for c in out[:-1]] + [q["price"]]
+    except Exception:
+        return _make_spark(q["price"], q.get("chg_3mo", 0), seed)
+
+
 for _i, (_t, _q) in enumerate(SAMPLE_QUOTES.items()):
-    _q.setdefault("spark", _make_spark(_q["price"], _q.get("chg_3mo", 0), _i))
+    _q.setdefault("spark", _demo_spark(_t, _q, _i))
 
 
 def sample_quotes_for(tickers):

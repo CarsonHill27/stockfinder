@@ -35,7 +35,9 @@ def snapshot() -> dict[str, Any]:
     top = [{"symbol": (m.get("symbol") or "").upper(), "name": m.get("name"),
             "price": m.get("current_price"), "change_24h": m.get("price_change_percentage_24h"),
             "change_7d": m.get("price_change_percentage_7d_in_currency"),
-            "market_cap": m.get("market_cap"), "image": m.get("image")}
+            "market_cap": m.get("market_cap"), "image": m.get("image"),
+            "ath": m.get("ath"), "ath_change_pct": m.get("ath_change_percentage"),
+            "ath_date": (m.get("ath_date") or "")[:10] or None}
            for m in majors if isinstance(m, dict)]
     buzz = apewisdom.trending("all-crypto", pages=1)[:25]
     res = {"trending": trending, "majors": top, "reddit_buzz": buzz}

@@ -382,7 +382,10 @@ async function renderDashboard(){
   STATE.ctx=[...top,...dg].map(r=>r.ticker);
   const buys=STATE.recs.filter(r=>/Buy/.test(r.rating)).length;
   V().innerHTML = `
-    <div class="panel intel" style="margin-bottom:16px" id="pulseBox"><div class="note"><span class="loader"></span> reading the tape…</div></div>
+    <div class="mk-top">
+      <section class="panel intel" id="dashBrief">${ph('brief','Morning brief')}<div class="pad mutc"><span class="loader"></span> Checking what changed…</div></section>
+      <section class="panel gold td" id="sfToday">${ph('clock','Today')}<div class="pad mutc" data-wait><span class="loader"></span></div></section></div>
+    <div class="panel intel" style="margin-bottom:16px" id="pulseBox">${ph('trend','Market pulse')}<div class="note"><span class="loader"></span> reading the tape…</div></div>
     <div class="stats six">
       ${stat('Portfolio', money(p.market_value), '', `${p.positions??0} positions`)}
       ${stat('Today', money(p.day_change_val), cls(p.day_change_val), pct(p.day_change_pct))}
@@ -410,7 +413,12 @@ async function renderDashboard(){
         <div class="panel sys" id="dashClock">${ph('clock','Market clock')}<div class="pad mutc"><span class="loader"></span></div></div>
       </div>
     </div>
+    <div class="mk-cznote" style="text-align:center;margin-top:14px"><button class="sm ghost" id="mkCzN" onclick="SF.market.customise()">Customise this page</button></div>
     ${disclaimer()}`;
+  SF.market.arrange();
+  SF.market.loadBrief();
+  // Today is filled by the pipeline module; if its request fails, don't leave a spinner behind
+  setTimeout(()=>{ const w=$('#sfToday [data-wait]'); if(w) w.textContent='Couldn\'t load your to-do list. It will try again when you reopen this page.'; }, 12000);
   loadPulseInto('#pulseBox').then(()=>renderRotationPanel());
   api('/api/movers').then(d=>{ STATE.moversData=d; renderMovers(d); })
     .catch(e=>{ const b=$('#dashMovers'); if(b) b.innerHTML=ph('moon','Overnight & gap movers')+`<div class="pad mutc">Unavailable right now (${esc(e.message)}).</div>`; });
@@ -541,9 +549,9 @@ function renderRotationPanel(){
   const box=$('#dashRot'), r=STATE.rotation; if(!box) return;
   if(!r){ box.innerHTML=ph('rotate','Sector rotation')+'<div class="pad mutc">Unavailable right now.</div>'; return; }
   const live=(r.sectors||[]).filter(x=>x.state!=='neutral').sort((a,b)=>Math.abs(b.rs_1w)-Math.abs(a.rs_1w));
-  const row=x=>{ const [l,c,a]=ROT_LABEL[x.state]||[x.state,'mutc','']; return `<div class="chg"><b>${esc(x.label)}</b> <span class="mutc" style="font-size:11px">${esc(x.symbol)}</span>
+  const row=x=>{ const [l,c,a]=ROT_LABEL[x.state]||[x.state,'mutc','']; return `<div class="chg" data-etf="${esc(x.symbol)}"><b>${esc(x.label)}</b> <span class="mutc" style="font-size:11px">${esc(x.symbol)}</span>
     <span class="spacer"></span><span class="chip ${c}">${a} ${l}</span><span class="num ${cls(x.rs_1w)}" style="width:62px;text-align:right">${sgn(x.rs_1w,1)} pts</span></div>`; };
-  box.innerHTML = ph('rotate', `${T('rotation','Sector rotation')}`, `1-week vs S&P · ±${r.threshold} pts`)
+  box.innerHTML = ph('rotate', `${T('rotation','Sector rotation')}`, `1-week vs S&P · ±${r.threshold} pts`, `<button class="sm" onclick="go('map','rrg')">Graph</button>`)
     + (live.length ? live.slice(0,6).map(row).join('') : '<div class="pad mutc">No sector is moving more than ±'+r.threshold+' pts vs the S&P this week.</div>')
     + ((r.log||[]).length ? `<div class="subhead">Recent shifts</div>${r.log.slice(0,4).map(e=>{ const [l,c,a]=ROT_LABEL[e.state]||[e.state,'mutc',''];
         return `<div class="chg" style="cursor:default"><span class="${c}">${a}</span> <b>${esc(e.label)}</b> <span class="mutc">${l.toLowerCase()}</span><span class="spacer"></span><span class="mutc" style="font-size:11px">${ago(e.at)}</span></div>`; }).join('')}` : '');
@@ -556,22 +564,19 @@ async function loadPulseInto(sel){
     const box=$(sel); if(!box) return;
     STATE.pulse=d; STATE.rotation=rot; STATE.pulseAt=Date.now();
     const fg=d.fear_greed, rg=d.regime||{};
-    const rgCol = rg.label==='Risk-on'?'var(--green)':rg.label==='Risk-off'?'var(--red)':'var(--amber)';
-    box.innerHTML=`<div class="regime">
+    box.innerHTML=`${ph('trend','Market pulse',`<span id="pulseAge">updated just now</span>${fg?` · Fear &amp; Greed a week ago ${esc(fg.week_ago??'—')}, a month ago ${esc(fg.month_ago??'—')}`:''}`)}<div class="regime">
       ${fg?gauge(fg):''}
-      <div style="min-width:160px"><div class="mutc" style="font-size:12.5px">${T('regime','Market regime')}</div>
-        <div class="bigstat" style="color:${rgCol}">${esc(rg.label||'—')}</div>
-        <div class="mutc" style="font-size:12px">${esc((rg.notes||[]).join(' · '))}</div>
-        ${fg?`<div class="mutc" style="font-size:11.5px;margin-top:4px">F&G week ago ${fg.week_ago??'—'} · month ago ${fg.month_ago??'—'}</div>`:''}
-        <div class="mutc" style="font-size:10.5px;margin-top:6px" id="pulseAge">updated just now</div></div>
+      ${SF.market.regimeQuick(rg)}
       <div class="tiles idx">${(d.indexes||[]).map(t=>`<div class="tile"><div class="l"><span>${t.symbol==='^VIX'?T('vix','VIX'):t.symbol==='^TNX'?T('yield10','10Y yield'):esc(t.label)}</span><span class="${cls(t.day)}">${pct(t.day)}</span></div>
         <div class="p num">${t.symbol==='^TNX'?(t.price??'—')+'%':t.price==null?'—':Number(t.price).toLocaleString(undefined,{maximumFractionDigits:2})}</div>
         <div style="height:20px">${(t.spark||[]).length>1?sparkline(t.spark,140,20,false):''}</div></div>`).join('')}</div></div>
-      <div style="padding:0 16px 14px"><div class="heat-h"><span class="mutc" style="font-size:12.5px">${T('sector_etf','Sectors')}</span>
+      <div id="mkRegBody"></div>
+      <div style="padding:12px 16px 14px"><div class="heat-h"><span class="mutc" style="font-size:12.5px">${T('sector_etf','Sectors')}</span>
         <span class="spacer"></span><div class="segs sm">${[['day','1D'],['w1','1W'],['m1','1M'],['rs','vs S&P']].map(([k,l])=>`<button class="seg ${heatMode()===k?'on':''}" onclick="store.set('heat','${k}');loadPulseInto('${sel}')">${l}</button>`).join('')}</div>
-        ${Q('relative_strength')}</div>
+        ${Q('relative_strength')}<button class="sm ghost" onclick="go('map','rrg')" title="Where each sector sits against the S&amp;P 500 and which way it's heading">Rotation graph</button></div>
       <div class="heat">${(d.sectors||[]).map(t=>heatCell(t, rot)).join('')}</div></div>`;
-  }catch(e){ const b=$(sel); if(b) b.innerHTML=`<div class="note">Market pulse unavailable: ${esc(e.message)}</div>`; }
+    SF.market.loadRegime();
+  }catch(e){ const b=$(sel); if(b) b.innerHTML=ph('trend','Market pulse')+`<div class="note">Market pulse unavailable: ${esc(e.message)}</div>`; }
 }
 const heatMode = () => store.get('heat','m1');
 function heatCell(t, rot){
@@ -583,7 +588,7 @@ function heatCell(t, rot){
   const bg = `color-mix(in srgb, ${(v??0)>=0?'var(--gain)':'var(--loss)'} ${Math.round(10+a*30)}%, var(--s1))`;
   const st = r.state && r.state!=='neutral' ? `<span class="rot ${r.state}" title="${esc(r.state.replace('_',' '))}">${r.state==='inflow'||r.state==='reversal_up'?'▲':'▼'}</span>` : '';
   const sub = mode==='rs' ? `<small class="mutc">1M ${sgn(r.rs_1m,1)}</small>` : `<small class="mutc">${pct1(t.day)} today</small>`;
-  return `<div class="hcell" style="background:${bg}" title="${esc(t.symbol)}"><b>${esc(t.label)} ${st}</b><span class="num">${mode==='rs'?sgn(v,1)+' pts':pct1(v)} ${mode==='day'?'':sub}</span></div>`;
+  return `<div class="hcell" style="background:${bg}" title="${esc(t.symbol)}: see what's inside" data-etf="${esc(t.symbol)}" tabindex="0" role="button"><b>${esc(t.label)} ${st}</b><span class="num">${mode==='rs'?sgn(v,1)+' pts':pct1(v)} ${mode==='day'?'':sub}</span></div>`;
 }
 function gauge(fg){
   return gaugeSvg(fg).replace('Fear & Greed ·', `${T('fear_greed','Fear & Greed')} ·`);
@@ -754,21 +759,23 @@ async function loadCrypto(){
   loading('checking the coins…');
   try{
     const d=await api('/api/crypto');
-    const majors=(d.majors||[]).filter(c=>c.market_cap>0);
+    const majors=(d.majors||[]).filter(c=>c.market_cap>0), hasAth=majors.some(c=>c.ath_change_pct!=null);
     const mapPanel = (window.SF&&SF.treemap&&majors.length>1) ? `<div class="panel" style="margin-bottom:16px"><div class="panel-h"><h2>${ic('tmap',15)}Crypto map</h2>
       <span class="sub">area ∝ √ market cap, so smaller coins stay visible</span><span class="spacer"></span>
       <div class="segs sm" id="cxPer"><button class="seg on" data-p="24h">24h</button><button class="seg" data-p="7d">7d</button></div></div>
-      <div id="cxMap" style="height:min(360px,38vh);margin:0 12px 12px"></div></div>` : '';
-    V().innerHTML=mapPanel+`<div class="grid g3">
-      <div class="panel" style="grid-column:span 2"><div class="panel-h"><h2>${ic('crypto',15)}Majors</h2><span class="sub">CoinGecko</span></div><div class="scroll"><table><thead><tr><th>Coin</th><th>Price</th><th>24h</th><th>7d</th><th>Mkt cap</th></tr></thead><tbody>
+      <div style="padding:0 12px 12px"><div id="cxMap" style="height:min(300px,34vh)"></div></div></div>` : '';
+    V().innerHTML=`<div class="panel" style="margin-bottom:16px"><div class="mk-kv" id="cxKv"><div class="mutc"><span class="loader"></span></div></div></div>`+mapPanel+`<div class="grid g3">
+      <div class="panel" style="grid-column:span 2"><div class="panel-h"><h2>${ic('crypto',15)}Majors</h2><span class="sub">CoinGecko</span></div><div class="scroll"><table><thead><tr><th>Coin</th><th>Price</th><th>24h</th><th>7d</th><th>Mkt cap</th>${hasAth?`<th>${T('ath_drawdown','From all-time high')}</th>`:''}</tr></thead><tbody>
         ${(d.majors||[]).map(c=>`<tr><td><b>${esc(c.symbol)}</b> <span class="mutc">${esc(c.name)}</span></td><td class="num">${money(c.price)}</td>
-          <td class="num ${cls(c.change_24h)}">${pct(c.change_24h)}</td><td class="num ${cls(c.change_7d)}">${pct(c.change_7d)}</td><td class="num">${capM(c.market_cap)}</td></tr>`).join('')||'<tr><td class="empty">CoinGecko unreachable.</td></tr>'}</tbody></table></div></div>
+          <td class="num ${cls(c.change_24h)}">${pct(c.change_24h)}</td><td class="num ${cls(c.change_7d)}">${pct(c.change_7d)}</td><td class="num">${capM(c.market_cap)}</td>
+          ${hasAth?`<td class="num ${cls(c.ath_change_pct)}" title="${c.ath?esc(money(c.ath)+' on '+String(c.ath_date||'').slice(0,10)):''}">${pct1(c.ath_change_pct)}</td>`:''}</tr>`).join('')||'<tr><td class="empty">CoinGecko unreachable.</td></tr>'}</tbody></table></div></div>
       <div class="grid" style="align-content:start">
         <div class="panel"><div class="panel-h"><h2>${ic('flame',15)}Trending searches</h2></div><table><tbody>
           ${(d.trending||[]).map(c=>`<tr><td><b>${esc(c.symbol)}</b> <span class="mutc">${esc(c.name)}</span></td><td class="mutc">#${c.rank??'—'}</td><td class="num ${cls(c.change_24h)}">${pct1(c.change_24h)}</td></tr>`).join('')||'<tr><td class="mutc">—</td></tr>'}</tbody></table></div>
         <div class="panel"><div class="panel-h"><h2>${ic('buzz',15)}Reddit crypto buzz</h2></div><table><tbody>
           ${(d.reddit_buzz||[]).slice(0,12).map(c=>`<tr><td><b>${esc(c.ticker)}</b></td><td class="num">${c.mentions}</td><td class="num ${cls(c.mention_change_pct)}">${pct1(c.mention_change_pct)}</td></tr>`).join('')||'<tr><td class="mutc">—</td></tr>'}</tbody></table></div>
-      </div></div>`;
+      </div></div><div id="cxLab"><div class="panel" style="margin-top:16px"><div class="pad mutc"><span class="loader"></span> Measuring trends and correlations…</div></div></div>`;
+    SF.market.cryptoLab($('#cxLab')).then(()=>{ const k=$('#cxKv .loader'); if(k) k.closest('.panel').remove(); });
     if(mapPanel){
       const items=per=>majors.map(c=>({id:c.symbol,label:c.symbol,value:Math.sqrt(c.market_cap),
         change:per==='7d'?c.change_7d:c.change_24h,sub:money(c.price),
