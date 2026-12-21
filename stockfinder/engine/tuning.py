@@ -30,6 +30,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
 from .. import db
+from .report_card import real_only
 from ..config import CONFIG, ROOT
 
 COMPONENTS = ["mention_volume", "mention_velocity", "social_sentiment",
@@ -89,8 +90,8 @@ def _component_rows(cutoff: datetime, min_spacing_days: float) -> list[dict[str,
 
     with db.get_conn() as conn:
         rows = conn.execute(
-            """SELECT ran_at, ticker, price, detail FROM signals
-               WHERE price IS NOT NULL AND price > 0 AND detail IS NOT NULL
+            f"""SELECT ran_at, ticker, price, detail FROM signals
+               WHERE price IS NOT NULL AND price > 0 AND detail IS NOT NULL {real_only()}
                ORDER BY id ASC""").fetchall()
 
     for r in rows:
