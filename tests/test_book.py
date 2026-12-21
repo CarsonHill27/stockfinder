@@ -416,3 +416,14 @@ def test_routes_validate_input():
         r = c.get("/api/book/" + u)
         assert r.status_code == 400 and r.json()["error"], u
     assert c.post("/api/book/rules/apply", content="junk").status_code == 400
+
+
+def test_day_change_is_measured_from_yesterdays_value(tmp_path, monkeypatch):
+    from stockfinder import db
+    from stockfinder.engine import portfolio
+    monkeypatch.setattr(db, "DB_PATH", str(tmp_path / "t.db"))
+    db.init_db()
+    db.add_holding("AAA", 10, 50)
+    t = portfolio.value_portfolio(lambda _t: {"price": 110.0, "day_change_pct": 10.0})["totals"]
+    assert t["day_change_val"] == 100.0        # $1,000 yesterday, $1,100 now
+    assert t["day_change_pct"] == 10.0

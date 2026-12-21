@@ -121,7 +121,7 @@
   // ------------------------------------------------------- allocation --
   function allocPanel(){
     const d=S.d, al=d.allocation||{}, s=d.settings||{}, rows=al.rows||[];
-    const head=ph('pie',`${T('asset_allocation','Allocation')} vs target`, al.has_targets?`band ±${s.rebalance_band_pct} pts ${Q('drift')}`:'',
+    const head=ph('pie',`${T('asset_allocation','Allocation')}&nbsp;vs target`, al.has_targets?`band ±${s.rebalance_band_pct} pts ${Q('drift')}`:'',
       al.has_targets&&!d.lots.length?'':al.has_targets?(al.needs_rebalance?'<span class="chip amb">rebalance suggested</span>':'<span class="chip pos">in band</span>'):'');
     if(!rows.length) return head+`<div class="empty">No holdings yet. Add your first buy on the right${al.has_targets?'':' and set target percentages'}, and this chart will show where each fund sits against your target mix.</div>`;
     const scale=Math.min(100, Math.max(...rows.map(r=>Math.max(r.current_pct, r.target_pct||0)+(al.has_targets?s.rebalance_band_pct:0)))*1.08) || 100;

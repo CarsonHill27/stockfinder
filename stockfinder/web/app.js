@@ -869,7 +869,6 @@ async function addHolding(e){ e.preventDefault();
 async function delHolding(id){ if(!confirm('Remove this holding?')) return; await api('/api/portfolio/'+id,{method:'DELETE'}); await loadPortfolio(); toast('Removed'); }
 async function importCSV(){ const f=$('#hCSV').files[0]; if(!f){toast('Choose a CSV first');return;}
   const res=await post('/api/portfolio/import',{csv:await f.text()}); toast(`Imported ${res.added} (${res.skipped} skipped)`); await loadPortfolio(); }
-async function syncAlpaca(){ const r=await post('/api/alpaca/sync'); toast(r.ok?`Alpaca: ${r.added} added, ${r.updated} updated`:r.error); if(r.ok) loadPortfolio(); }
 function editRules(id,tk,tp,sl,ts){
   openDrawerRaw(tk+' · Sell rules', `<p class="mutc">Leave blank to use the global defaults (Settings → Alerts). Values are percentages.</p>
     <div class="grid" style="max-width:320px"><label class="f">Take-profit % (alert when up this much)<input id="rTP" type="number" step="any" value="${tp??''}"></label>

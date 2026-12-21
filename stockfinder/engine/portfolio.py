@@ -40,7 +40,9 @@ def value_portfolio(quote_fn=market.quote) -> dict[str, Any]:
         unreal = mkt_value - cost
         unreal_pct = (unreal / cost * 100) if cost else 0.0
         day_change_pct = _num(q.get("day_change_pct"), None)       # None = no quote today ("—", not "+0.0%")
-        day_change_val = mkt_value * day_change_pct / 100.0 if day_change_pct is not None else 0.0
+        # the % is measured from yesterday's close, so work back to that value first
+        day_change_val = (mkt_value - mkt_value / (1 + day_change_pct / 100.0)
+                          if day_change_pct is not None and day_change_pct > -100 else 0.0)
 
         # keep peak high-water mark updated for trailing stops
         if price:
@@ -76,7 +78,8 @@ def value_portfolio(quote_fn=market.quote) -> dict[str, Any]:
             "unrealized": round(total_unreal, 2),
             "unrealized_pct": round(total_unreal / total_cost * 100, 2) if total_cost else 0.0,
             "day_change_val": round(total_day_change, 2),
-            "day_change_pct": round(total_day_change / total_value * 100, 2) if total_value else 0.0,
+            "day_change_pct": round(total_day_change / (total_value - total_day_change) * 100, 2)
+            if total_value - total_day_change > 0 else 0.0,
             "positions": len(rows),
         },
     }

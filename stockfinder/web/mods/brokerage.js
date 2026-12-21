@@ -499,8 +499,6 @@
   // -------------------------------------------- Portfolio: source tags --
   (SF.after.portfolio = SF.after.portfolio || []).push(async viewEl => {
     if(!viewEl) return;
-    const btn=viewEl.querySelector('button[onclick="syncAlpaca()"]');
-    if(btn){ btn.innerHTML=`${ic(ICO('bank'),13)} Linked accounts`; btn.setAttribute('onclick',"go('accounts')"); btn.title='Fidelity, SnapTrade and Alpaca links live on the Accounts page'; }
     const p=STATE.portfolio; if(!p || !p.holdings) return;
     const byId=Object.fromEntries(p.holdings.map(h=>[h.id,h]));
     viewEl.querySelectorAll('button[onclick^="delHolding("]').forEach(b=>{
