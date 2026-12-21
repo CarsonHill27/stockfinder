@@ -602,97 +602,19 @@ function gaugeSvg(fg){
 }
 
 // ============================================================== signals ====
-function sortRows(rows){
-  const {col,dir}=STATE.sort;
-  return [...rows].sort((a,b)=>{ let x=a[col],y=b[col];
-    if(Array.isArray(x)) { x=x.length; y=(y||[]).length; }
-    if(typeof x==='string') return dir*(''+x).localeCompare(''+y);
-    return dir*(((x??-1e9))-((y??-1e9))); });
-}
-function applyFilters(list){
-  const q=STATE.filter.trim().toUpperCase(), chips=STATE.chips||{};
-  return list.filter(r => (!q || r.ticker.includes(q) || (r.name||'').toUpperCase().includes(q) || (r.subs||[]).some(s=>s.toUpperCase().includes(q)))
-    && (r.score >= STATE.minScore) && (!STATE.ratingFilter || r.rating === STATE.ratingFilter)
-    && (!STATE.srcFilter || (r.sources||[]).includes(STATE.srcFilter))
-    && (!chips.spike || r.velocity_spike) && (!chips.smart || (r.smart_money||0) > 0.1)
-    && (!chips.flow || (r.options?.unusual_count||0) > 0) && (!chips.mine || STATE.held.has(r.ticker) || STATE.watched.has(r.ticker))
-    && (!chips.fresh || STATE.newSet.has(r.ticker)) && (!chips.earn || earningsSoon(r)));
-}
+// The table, screener, map and row details live in mods/screen.js.
+const sortRows = rows => SFScreen.sortRows(rows), applyFilters = list => SFScreen.applyFilters(list);
 const earningsSoon = r => r.earnings_date && (r.earnings_date*1000 - Date.now()) < 8*864e5 && (r.earnings_date*1000 - Date.now()) > -864e5;
 const QUICK_CHIPS = [['spike','flame','Mention spike'],['smart','smart','Smart money +'],['flow','zap','Unusual options'],
   ['earn','earnings','Earnings ≤7d'],['fresh','plus','New this scan'],['mine','portfolio','Held / watching']];
 const badges = r => sfBadges(r)+`${STATE.held.has(r.ticker)?'<span class="bdg held" title="In your portfolio">held</span>':''}${STATE.watched.has(r.ticker)?'<span class="bdg watch" title="On your watchlist">watch</span>':''}${STATE.newSet.has(r.ticker)?'<span class="bdg new" title="New since the previous scan">new</span>':''}${earningsSoon(r)?'<span class="bdg earn" title="Reports earnings within a week">earn</span>':''}`;
 function persistFilters(){ store.set('sig', {sort:STATE.sort, minScore:STATE.minScore, rating:STATE.ratingFilter, src:STATE.srcFilter, chips:STATE.chips}); }
-function renderSignals(){
-  const all=sortRows(STATE.recs), rows=applyFilters(all);
-  STATE.ctx = rows.map(r=>r.ticker);
-  const head=[['rating','Rating','rating'],['ticker','Ticker',''],['score','Signal','signal_score'],['price','Price',''],['day_change_pct','Day',''],
-    ['spark','30d',''],['mentions','Mentions','mention_volume'],['sources','Sources','apewisdom'],['social_sentiment','Social','sentiment'],['news_sentiment','News','sentiment'],
-    ['momentum','Momo','momentum'],['smart_money','Smart $','smart_money'],['short_pct_float','Short %','short_interest'],['chg_1mo','1M','']];
-  const th=head.map(([c,l,t])=>`<th onclick="setSort('${c}')">${l}${t?Q(t):''}${STATE.sort.col===c?(STATE.sort.dir<0?' ▾':' ▴'):''}</th>`).join('');
-  const body = rows.length ? rows.map(r=>`<tr class="click" onclick='openTicker(${JSON.stringify(r.ticker)})'>
-      <td><span class="rating ${ratingClass(r.rating)}">${esc(r.rating)}</span></td>
-      <td><span class="tk">${esc(r.ticker)}</span>${badges(r)}${r.name?`<span class="nm">${esc(r.name)}</span>`:''}</td>
-      <td><span class="scorebar"><i style="width:${r.score}%"></i></span> <b class="num">${r.score}</b></td>
-      <td class="num">${money(r.price)}</td><td class="num ${cls(r.day_change_pct)}">${pct(r.day_change_pct)}</td>
-      <td>${miniSpark(r.spark)}</td>
-      <td class="num">${r.mentions}${r.velocity_spike?' '+FLAME():''}${r.is_trending_stocktwits?' '+TREND():''}</td>
-      <td><span class="srcs left">${srcPills(r.sources)}</span></td>
-      <td class="num ${cls(r.social_sentiment)}">${sgn(r.social_sentiment)}</td>
-      <td class="num ${cls(r.news_sentiment)}">${sgn(r.news_sentiment)}</td>
-      <td class="num ${cls(r.momentum)}">${sgn(r.momentum)}</td>
-      <td class="num ${cls(r.smart_money)}" title="${esc((r.smart_notes||[]).join(' · '))}">${r.smart_money?sgn(r.smart_money):'<span class="mutc">·</span>'}</td>
-      <td class="num ${r.short_pct_float>=20?'amb':''}">${r.short_pct_float!=null?r.short_pct_float.toFixed(1)+'%':'—'}</td>
-      <td class="num ${cls(r.chg_1mo)}">${pct(r.chg_1mo)}</td></tr>`).join('')
-    : `<tr><td colspan="14">${all.length?`<div class="empty">Nothing matches those filters. <button class="sm" onclick="clearFilters()">Clear filters</button></div>`:emptyScan()}</td></tr>`;
-  const srcOpts=['reddit','apewisdom','stocktwits','news','x','tiktok','youtube'];
-  const chips=STATE.chips||{};
-  const active = STATE.filter||STATE.minScore||STATE.ratingFilter||STATE.srcFilter||Object.values(chips).some(Boolean);
-  V().innerHTML = `<div class="panel">
-      ${srcLine()}
-      <div class="toolbar">
-        <input type="search" id="fQ" placeholder="Filter ticker, name or sub…" value="${esc(STATE.filter)}" style="min-width:200px">
-        <label class="chk" style="font-size:12px">Min score <input type="range" id="fS" min="0" max="100" step="5" value="${STATE.minScore}" style="width:110px"> <span class="mutc num" id="fSv" style="width:18px">${STATE.minScore}</span></label>
-        <select id="fR"><option value="">All ratings</option>${['Strong Buy','Buy','Watch','Neutral','Avoid'].map(r=>`<option ${STATE.ratingFilter===r?'selected':''}>${r}</option>`).join('')}</select>
-        <select id="fSrc"><option value="">Any source</option>${srcOpts.map(s=>`<option value="${s}" ${STATE.srcFilter===s?'selected':''}>Seen on ${PLAT[s]||s}</option>`).join('')}</select>
-        <span class="mutc">${rows.length} of ${all.length}</span>${active?'<button class="sm ghost" onclick="clearFilters()">Clear</button>':''}<span class="spacer"></span>
-        <button class="sm" onclick="location.href='/api/export/recommendations'">${ic('download',13)} CSV</button></div>
-      <div class="chipbar">${QUICK_CHIPS.map(([k,i,l])=>`<button class="qchip ${chips[k]?'on':''}" onclick="toggleChip('${k}')">${ic(i,12)} ${l}</button>`).join('')}</div>
-      <div class="scroll" style="max-height:calc(100vh - 270px)"><table><thead><tr>${th}</tr></thead><tbody>${body}</tbody></table></div></div>`;
-  const q=$('#fQ'); q.oninput=e=>{ STATE.filter=e.target.value; renderSignals(); const n=$('#fQ'); n.focus(); n.setSelectionRange(n.value.length,n.value.length); };
-  $('#fS').oninput=e=>{ STATE.minScore=+e.target.value; $('#fSv').textContent=STATE.minScore; };
-  $('#fS').onchange=e=>{ STATE.minScore=+e.target.value; persistFilters(); renderSignals(); };
-  $('#fR').onchange=e=>{ STATE.ratingFilter=e.target.value; persistFilters(); renderSignals(); };
-  $('#fSrc').onchange=e=>{ STATE.srcFilter=e.target.value; persistFilters(); renderSignals(); };
-}
+function renderSignals(){ return SFScreen.renderSignals(); }
 function toggleChip(k){ STATE.chips=STATE.chips||{}; STATE.chips[k]=!STATE.chips[k]; persistFilters(); renderSignals(); }
 function clearFilters(){ STATE.filter=''; STATE.minScore=0; STATE.ratingFilter=''; STATE.srcFilter=''; STATE.chips={}; persistFilters(); renderSignals(); }
 function setSort(col){ const s=STATE.sort; s.dir = s.col===col ? -s.dir : -1; s.col=col; persistFilters(); renderSignals(); }
 // ================================================================ degen ====
-function renderDegen(){
-  STATE.ctx = STATE.degen.map(r=>r.ticker);
-  const flame=FLAME();
-  const cards = STATE.degen.length ? STATE.degen.map(r=>`<div class="dcard">
-      <div class="top"><div class="ttl">${tkLink(r.ticker)} <span class="mutc num">${money(r.price)}</span> <span class="${cls(r.day_change_pct)} num" style="font-size:12px">${pct(r.day_change_pct)}</span></div>
-        <span class="risk risk-${esc(r.risk_tier)}" data-term="risk_tier">${esc(r.risk_tier)} · ${r.risk_score}</span></div>
-      <div class="warn">${esc((r.position_warning||'').replace(/^\u26a0\s*/,''))}</div>
-      <div class="body">
-        <div class="cardspark">${(r.spark||[]).length>1?sparkline(r.spark,260,30,false):''}</div>
-        <div class="metrics">
-          <div class="metric"><span class="l">${T('mention_volume','Mentions')}</span><span class="n">${r.mentions}${r.velocity_spike?' '+flame:''}</span></div>
-          <div class="metric"><span class="l">${T('rel_volume','Rel vol')}</span><span class="n">${r.rel_volume?r.rel_volume+'x':'—'}</span></div>
-          <div class="metric"><span class="l">${T('short_interest','Short')}</span><span class="n ${r.short_pct_float>=20?'amb':''}">${r.short_pct_float!=null?r.short_pct_float.toFixed(0)+'%':'—'}</span></div>
-          <div class="metric"><span class="l">1M</span><span class="n ${cls(r.chg_1mo)}">${pct1(r.chg_1mo)}</span></div>
-          <div class="metric"><span class="l">${T('sentiment','Social')}</span><span class="n ${cls(r.social_sentiment)}">${sgn(r.social_sentiment)}</span></div>
-        </div>
-        ${r.options?.unusual_count?`<div class="flowchip">${ic('zap',12)} ${r.options.unusual_count} unusual option prints · C/P ${r.options.call_put_ratio??'—'}</div>`:''}
-        <ul class="reasons">${(r.risk_reasons||[]).map(x=>`<li>${esc(x)}</li>`).join('')||'<li>Momentum / meme-driven</li>'}</ul>
-      </div>
-      <div class="foot"><button class="sm" onclick='openTicker(${JSON.stringify(r.ticker)})'>Details</button>
-        <button class="sm" onclick='addWatchQuick(${JSON.stringify(r.ticker)})'>${ic('plus',12)} Watch</button>
-        <span class="spacer"></span><span class="srcs">${srcPills(r.sources)}</span></div></div>`).join('') : emptyScan();
-  V().innerHTML = `<div class="cards degen">${cards}</div>${disclaimer()}`;
-}
+function renderDegen(){ return SFScreen.renderDegen(); }
 
 // ================================================================= buzz ====
 async function loadBuzz(){
@@ -1129,6 +1051,7 @@ async function openTicker(tk){
         <a class="btnlink" href="https://finviz.com/quote.ashx?t=${encodeURIComponent(tk)}" target="_blank" rel="noopener">Finviz ${ic('ext',11)}</a>
         <a class="btnlink" href="https://www.tradingview.com/symbols/${encodeURIComponent(tk)}/" target="_blank" rel="noopener">TradingView ${ic('ext',11)}</a></div>
       <div id="aiBox"></div>
+      <div id="dmExplain"></div>
       ${Object.keys(comp).length?`<h4>${T('signal_score','Signal breakdown')}</h4>${Object.entries(comp).map(([k,v])=>`<div style="display:flex;align-items:center;gap:8px;margin:3px 0"><span class="mutc" style="width:140px">${COMP_LABEL[k]||k}</span><span class="scorebar" style="flex:1"><i style="width:${v*100}%"></i></span><span class="num" style="width:28px;text-align:right">${(v*100).toFixed(0)}</span></div>`).join('')}`:''}
       <div id="dmQuality"></div><div id="dmJournal"></div><div id="dmRisk"></div>
       ${mix.length?`<h4>Where it's being talked about</h4><div class="chips">${mix.map(([k,v])=>`<span class="chip" style="font-size:11px">${k} <b style="color:var(--txt)">${v}</b></span>`).join('')}
