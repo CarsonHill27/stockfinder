@@ -122,10 +122,13 @@ def _bars_for(e: dict) -> list[dict]:
     if e.get("demo"):
         return _demo_bars(e)
     from . import bars
+    span = _span(e)
+    return bars.get(e["ticker"], span, demo=False) if span else []
+
+
+def _span(e: dict) -> str | None:
     age = (journal._now() - (journal._parse(e["created_at"]) or journal._now())).days
-    if age > 1700:
-        return []
-    return bars.get(e["ticker"], "1y" if age < 250 else "2y" if age < 600 else "5y", demo=False)
+    return "1y" if age < 250 else "2y" if age < 600 else "5y" if age < 1700 else None
 
 
 def _demo_bars(e: dict) -> list[dict]:
@@ -305,7 +308,12 @@ def trades(bars_fn: Callable[[dict], list[dict]] | None = None) -> list[dict]:
     rows = journal.list_entries(limit=5000)
     if bars_fn is None and not journal._demo_mode():
         from . import bars                              # warm the shared cache in parallel
-        bars.many({r["ticker"] for r in rows if r.get("exit_price")}, "1y", demo=False)
+        want: dict[str, set] = defaultdict(set)
+        for r in rows:
+            if r.get("exit_price") and (span := _span(r)):
+                want[span].add(r["ticker"])
+        for span, tks in want.items():
+            bars.many(tks, span, demo=False)
     out = [t for t in (measure(e, bars_fn) for e in rows) if t]
     out.sort(key=lambda t: (t["closed"] or "9", t["opened"]))
     return out
@@ -378,7 +386,7 @@ def summary(ts: list[dict]) -> dict:
 
 def _hist(rs: list[float]) -> list[dict]:
     edges = [-3, -2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2, 3]
-    names = ["<-3", *(f"{a:g}" for a in edges[:-1]), "3+"]
+    names = ["under -3", *(f"{a:g}" for a in edges[:-1]), "3+"]
     out = [0] * (len(edges) + 1)
     for r in rs:
         out[sum(r >= e for e in edges)] += 1

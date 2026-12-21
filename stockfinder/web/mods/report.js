@@ -193,13 +193,11 @@ async function rcRefresh(){
   await rcLoad(el, true); toast('Report card rebuilt');
 }
 
-// Performance page: the full card goes first.
-(SF.after.perf = SF.after.perf || []).push(async viewEl => {
-  if(!viewEl || document.getElementById('rcPanel')) return;
-  viewEl.insertAdjacentHTML('afterbegin', `<div class="panel" id="rcPanel" style="margin-bottom:14px">${ph('shield','Strategy report card','Ready for real money?')}<div class="note"><span class="loader"></span> weighing the evidence…</div></div>`);
+// Performance page: first pane.
+async function rcMount(el){
+  el.innerHTML=`<div class="panel" id="rcPanel">${ph('shield','Strategy report card','Ready for real money?')}<div class="note"><span class="loader"></span> weighing the evidence…</div></div>`;
   await rcLoad(document.getElementById('rcPanel'));
-  if(RC.scroll){ RC.scroll=false; document.getElementById('rcPanel')?.scrollIntoView({block:'start'}); }
-});
+}
 
 // Dashboard: one subtle chip, no extra panel.
 (SF.after.dashboard = SF.after.dashboard || []).push(async viewEl => {
@@ -211,7 +209,7 @@ async function rcRefresh(){
   stats.insertAdjacentHTML('beforebegin', `<div class="rc-dash" id="rcDash"><span class="chip ${tone}" onclick="rcOpen()" title="${esc(d.summary)}">${ic(RC_ICON[v.status]||'clock',11)} Strategy report card: ${esc(v.label)} · ${v.passed}/${v.total} checks</span></div>`);
 });
 
-function rcOpen(){ RC.scroll=true; go('perf'); }
+function rcOpen(){ store.set('perfTab','report'); go('perf'); }
 
 SF.cmds.push({label:'Open strategy report card', icon:'shield', hint:'action', run: rcOpen});
 SF.prefetch.push('/api/report/card');
