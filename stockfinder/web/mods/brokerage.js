@@ -200,7 +200,7 @@
     V().innerHTML = `<div class="bk">
       ${has ? hero(d) + `<div class="bk-tiles">${d.accounts.map((a,i)=>tile(a,i)).join('')}</div>
         <div class="bk-main"><div>${positionsPanel(d)}</div><div class="bk-rail">${allocPanel(d)}${moversPanel(d)}</div></div>` : emptyHero(d)}
-      <div class="bk-sech" id="bkConns"><h3>Connections</h3><span>Read-only. StockFinder can see balances and positions — it can't trade, move money or change anything.</span></div>
+      <div class="bk-sech" id="bkConns"><h3>Connections</h3><span>Read-only. StockFinder can see balances and positions. It can't trade, move money or change anything.</span></div>
       <div class="bk-conns">${snapCard(d)}${csvCard(d)}${alpacaCard(d)}</div>
       <div class="panel yours"><div class="pad" style="display:flex;gap:18px;align-items:center;flex-wrap:wrap;font-size:12.5px">
         <span class="mutc">${ic('sync',13)} Auto-sync</span>
@@ -311,7 +311,7 @@
     return `<div class="panel yours">${ph(SF.icons&&SF.icons.pie?'pie':'target','Allocation','',`<span class="bk-tabs">${tabs}</span>`)}
       <div class="bk-donut">${donut(items, tv||1, big, S.alloc==='ticker'?'by holding':S.alloc==='kind'?'by account type':'by account')}
         <div class="bk-leg">${items.map(x=>`<div><span class="n"><i class="bk-dot" style="background:${x.c}"></i>${esc(x.n)}</span><span class="p">${tv?(x.v/tv*100).toFixed(1):0}%</span><span class="m">${money(x.v)}</span></div>`).join('')}</div></div>
-      ${top&&tv&&top.value/tv>0.2?`<div class="pad" style="padding-top:0;font-size:12px"><span class="amb">${ic('alerts',12)} ${esc(top.ticker)} is ${(top.value/tv*100).toFixed(0)}% of everything you hold.</span> <span class="mutc">One stock above ~20% is a concentrated bet — see ${T('position_size','position sizing')}.</span></div>`:''}
+      ${top&&tv&&top.value/tv>0.2?`<div class="pad" style="padding-top:0;font-size:12px"><span class="amb">${ic('alerts',12)} ${esc(top.ticker)} is ${(top.value/tv*100).toFixed(0)}% of everything you hold.</span> <span class="mutc">One stock above ~20% is a concentrated bet. See ${T('position_size','position sizing')}.</span></div>`:''}
     </div>`;
   }
 
@@ -350,14 +350,14 @@
             <button class="sm ghost" onclick="SFB.disconnect('snaptrade')">Disconnect</button></div>`:''}
         <ol class="bk-steps">
           <li>Create a free account at <a href="https://snaptrade.com/personal" target="_blank" rel="noopener">snaptrade.com/personal</a> and turn on <b>two-factor sign-in</b> (Personal keys require it).</li>
-          <li>In the <a href="https://dashboard.snaptrade.com" target="_blank" rel="noopener">SnapTrade dashboard</a>, <b>connect Fidelity</b> — you sign in on Fidelity's own page; SnapTrade never sees your password.</li>
+          <li>In the <a href="https://dashboard.snaptrade.com" target="_blank" rel="noopener">SnapTrade dashboard</a>, <b>connect Fidelity</b>. You sign in on Fidelity's own page, so SnapTrade never sees your password.</li>
           <li>Create a <b>Personal API key</b>. Copy the <b>clientId</b> and the <b>consumerKey</b> (the key is shown once).</li>
           <li>Paste both below and save. StockFinder reads balances and positions only.</li>
           <li class="mutc">Treat these keys like a password: SnapTrade keys (and Alpaca keys) aren't limited to read-only, even though StockFinder only reads. If SnapTrade offers a read-only connection for Fidelity, pick it.</li>
         </ol>
         <form class="bk-form" onsubmit="return SFB.saveSnap(event)">
-          <label>Client ID ${keyState(p.client_id_set)}<input type="password" id="bkCid" autocomplete="off" placeholder="${p.client_id_set?'saved — paste to replace':'clientId'}"></label>
-          <label>Consumer key ${keyState(p.consumer_key_set)}<input type="password" id="bkCk" autocomplete="off" placeholder="${p.consumer_key_set?'saved — paste to replace':'consumerKey'}"></label>
+          <label>Client ID ${keyState(p.client_id_set)}<input type="password" id="bkCid" autocomplete="off" placeholder="${p.client_id_set?'saved (paste a new one to replace)':'clientId'}"></label>
+          <label>Consumer key ${keyState(p.consumer_key_set)}<input type="password" id="bkCk" autocomplete="off" placeholder="${p.consumer_key_set?'saved (paste a new one to replace)':'consumerKey'}"></label>
           <div class="inl"><button class="primary sm" type="submit">${ic('check',12)} Save keys</button><span class="mutc" style="font-size:11.5px">Stored in your local config.yaml; never shown again.</span></div>
         </form>
         ${shapes?`<details class="bk-dbg"><summary>Last response shape (keys only, for troubleshooting)</summary><pre>${esc(JSON.stringify(shapes,null,1))}</pre></details>`:''}
@@ -378,7 +378,7 @@
             <li>Log in at fidelity.com and open <b>Accounts &amp; Trade → Portfolio</b>.</li>
             <li>Choose <b>All accounts</b> (or one account), then the <b>Positions</b> tab.</li>
             <li>Click the <b>Download</b> icon (top right of the table) and pick CSV. It saves as <b>Portfolio_Positions_…csv</b>.</li>
-            <li>Drop that file here. Re-import any time to refresh — positions you've sold disappear, your sell rules stay.</li>
+            <li>Drop that file here. Re-import any time to refresh. Positions you've sold drop off and your sell rules stay.</li>
           </ol></details>
         ${g.accounts?`<div style="font-size:12px" class="mutc">Plus ${g.accounts} generic CSV import · <a href="#" onclick="SFB.disconnect('csv');return false">remove</a></div>`:''}
       </div></div>`;
@@ -394,8 +394,8 @@
           <button class="sm ghost" onclick="SFB.disconnect('alpaca')">Disconnect</button></div>`:''}
         <div class="mutc" style="font-size:12.5px;line-height:1.55">If you hold stocks at Alpaca, create API keys at alpaca.markets (read-only use is fine) and paste them here.</div>
         <form class="bk-form" onsubmit="return SFB.saveAlpaca(event)">
-          <label>Key ID ${keyState(p.key_set)}<input type="password" id="bkAk" autocomplete="off" placeholder="${p.key_set?'saved — paste to replace':'key id'}"></label>
-          <label>Secret ${keyState(p.secret_set)}<input type="password" id="bkAs" autocomplete="off" placeholder="${p.secret_set?'saved — paste to replace':'secret'}"></label>
+          <label>Key ID ${keyState(p.key_set)}<input type="password" id="bkAk" autocomplete="off" placeholder="${p.key_set?'saved (paste a new one to replace)':'key id'}"></label>
+          <label>Secret ${keyState(p.secret_set)}<input type="password" id="bkAs" autocomplete="off" placeholder="${p.secret_set?'saved (paste a new one to replace)':'secret'}"></label>
           <div class="inl"><button class="primary sm" type="submit">${ic('check',12)} Save keys</button></div>
         </form>
       </div></div>`;
@@ -405,15 +405,15 @@
     return `<div class="panel yours"><div class="bk-empty">
       <div><div class="bk-eyebrow">${ic(ICO('bank'),13)} Accounts</div>
         <h3>Link your Fidelity account</h3>
-        <p>See every account you own in one place — value, cash, positions and real P/L — and let StockFinder's sell rules, risk checks and overnight movers run on what you actually hold.</p>
+        <p>See the value, cash, positions and real P/L of every account you own, and let StockFinder's sell rules, risk checks and overnight movers run on what you actually hold.</p>
         <p>It's read-only: StockFinder can look, never trade or move money.</p>
         <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap"><button class="primary" onclick="SFB.pick()">${ic('upload',14)} Import Fidelity CSV</button>
           <button onclick="document.getElementById('bkConns').scrollIntoView({behavior:'smooth'})">${ic(ICO('link'),14)} Set up SnapTrade</button>
           <button class="ghost" onclick="SFB.guide()">${ic('book',14)} Walkthrough</button></div></div>
       <div class="bk-ways">
-        <div class="bk-way" style="--c:var(--jade,#22E5A0)"><span class="n">1</span><div><b>Fidelity CSV — 2 minutes, no keys</b><span>Download Positions from Fidelity, drop the file here. Re-import whenever you want fresh numbers.</span></div></div>
-        <div class="bk-way" style="--c:var(--cyan,#35D0FF)"><span class="n">2</span><div><b>SnapTrade Personal — automatic</b><span>Free for personal use. Links Fidelity over OAuth and refreshes every 15 minutes during market hours.</span></div></div>
-        <div class="bk-way" style="--c:var(--violet,#9B6BFF)"><span class="n">3</span><div><b>Alpaca — if you trade there</b><span>Paste read-only API keys.</span></div></div>
+        <div class="bk-way" style="--c:var(--jade,#22E5A0)"><span class="n">1</span><div><b>Fidelity CSV · 2 minutes, no keys</b><span>Download Positions from Fidelity, drop the file here. Re-import whenever you want fresh numbers.</span></div></div>
+        <div class="bk-way" style="--c:var(--cyan,#35D0FF)"><span class="n">2</span><div><b>SnapTrade Personal · automatic</b><span>Free for personal use. Links Fidelity over OAuth and refreshes every 15 minutes during market hours.</span></div></div>
+        <div class="bk-way" style="--c:var(--violet,#9B6BFF)"><span class="n">3</span><div><b>Alpaca · if you trade there</b><span>Paste read-only API keys.</span></div></div>
       </div></div></div>`;
   }
 
@@ -474,7 +474,7 @@
 
   // ---------------------------------------------------------- the page --
   SF.views.accounts = {icon:ICO('bank'), label:'Accounts', section:'Yours', after:'portfolio', live:true,
-    title:'Accounts', sub:'Your real brokerage accounts — read-only, all in one place', render};
+    title:'Accounts', sub:'Your real brokerage accounts, read-only', render};
   SF.prefetch.push(URL);
 
   // ----------------------------------------------- dashboard panel --
@@ -550,8 +550,8 @@
   {id:'snaptrade', term:'SnapTrade', cat:'accounts', short:'A service that connects to brokerages like Fidelity over OAuth, so apps can read your accounts without your password.',
    body:'You sign in to Fidelity on Fidelity\'s own page and approve the link; SnapTrade then hands apps a read-only view of balances and positions. The <b>Personal</b> plan is free for one person: you create a Personal API key (a <code>clientId</code> and a <code>consumerKey</code>) and paste it into StockFinder.',
    why:'Fidelity has no public API for individuals. SnapTrade is how the Accounts page refreshes on its own every 15 minutes while the market is open.',
-   watch:'Treat the consumer key like a password. If it ever leaks, delete it in the SnapTrade dashboard and make a new one. StockFinder only ever reads — it has no code that can trade.', where:W, related:['cost_basis_per_share','money_market_core']},
-  {id:'cost_basis_per_share', term:'Cost basis per share', cat:'accounts', short:'What you paid for each share on average, including fees — the starting point for your profit or loss.',
+   watch:'Treat the consumer key like a password. If it ever leaks, delete it in the SnapTrade dashboard and make a new one. StockFinder only reads. It has no code that can trade.', where:W, related:['cost_basis_per_share','money_market_core']},
+  {id:'cost_basis_per_share', term:'Cost basis per share', cat:'accounts', short:'What you paid for each share on average, including fees. Your profit or loss is measured from here.',
    body:'If you bought 10 shares at $100 and 10 more at $120, your average cost basis is $110 per share. Total P/L = (price − cost basis per share) × shares. Brokers also track each purchase separately as <a data-term="tax_lot">tax lots</a>, which matters when you sell in a taxable account.',
    why:'Synced positions carry the broker\'s cost basis into Portfolio, so take-profit and stop-loss alerts measure from what you really paid.',
    watch:'Some downloads show "--" for cost basis (transferred-in shares, very old lots). StockFinder then uses the last price, so P/L reads $0 until you set the real cost on Portfolio.', where:W, related:['take_profit','stop_loss','snaptrade']},
@@ -561,11 +561,11 @@
    watch:'Money market funds are very low risk but are not bank deposits and aren\'t FDIC-insured.', where:W, related:['snaptrade']}
   );
   SF.guides.push({id:'link_fidelity', title:'Link your Fidelity account', mins:4, steps:[
-    ['Pick a way in','<b>Fidelity CSV</b> takes two minutes and needs no keys, but you re-import to refresh. <b>SnapTrade Personal</b> takes ten minutes once, then refreshes itself. Both are read-only — StockFinder can never trade.'],
+    ['Pick a way in','<b>Fidelity CSV</b> takes two minutes and needs no keys, but you re-import to refresh. <b>SnapTrade Personal</b> takes ten minutes once, then refreshes itself. Both are read-only, so StockFinder can never trade.'],
     ['Quick start: the CSV','On fidelity.com open <b>Accounts &amp; Trade → Portfolio → Positions</b>, choose All accounts, click <b>Download</b>, then drop the file on the Accounts page. Money market lines like SPAXX** count as cash.'],
     ['Automatic: SnapTrade','Create a free account at snaptrade.com/personal, turn on two-factor sign-in, connect Fidelity in the SnapTrade dashboard (you log in on Fidelity\'s page), then create a <b>Personal API key</b>.'],
     ['Paste the keys','Copy the clientId and consumerKey into the SnapTrade card on Accounts (or Settings → Brokerage) and save. StockFinder signs each request with the key and only calls read endpoints.'],
-    ['Check Portfolio','Synced positions show up on Portfolio tagged with their account. Add sell rules to them like any holding — the rules survive every sync. If a stock appears twice, delete the hand-entered copy.'],
+    ['Check Portfolio','Synced positions show up on Portfolio tagged with their account. Add sell rules to them like any holding, and the rules survive every sync. If a stock appears twice, delete the hand-entered copy.'],
     ['Let it run','With auto-sync on, accounts refresh every 15 minutes while the market is open and once after the close. The dashboard\'s Linked accounts panel shows the total and the day\'s change.'],
   ]});
 })();

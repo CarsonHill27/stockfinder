@@ -150,14 +150,14 @@ def info(dt: datetime) -> dict[str, Any]:
     elif s == "closed" and is_trading_day(d) and t >= PRE_START:
         nd = d + timedelta(days=1)        # break / after the late session
         if is_trading_day(nd):
-            note = "Daily break — overnight session starts 9:00 PM"
+            note = "Daily break. Overnight session starts 9:00 PM"
         elif nd in HOLIDAYS:
-            note = f"No overnight session — closed tomorrow ({HOLIDAYS[nd]})"
+            note = f"No overnight session. Closed tomorrow ({HOLIDAYS[nd]})"
         else:
             note = "Closed for the weekend"
     elif s == "closed":
         nd = d + timedelta(days=1)
-        note = f"No overnight session — closed tomorrow ({HOLIDAYS[nd]})" \
+        note = f"No overnight session. Closed tomorrow ({HOLIDAYS[nd]})" \
             if t >= OVERNIGHT_START and nd in HOLIDAYS else "Closed for the weekend"
     # next regular open
     nd = d if (is_trading_day(d) and t < OPEN) else next_trading_day(d)

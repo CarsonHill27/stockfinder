@@ -218,7 +218,7 @@ def analyse(bars: list[Bar], now_et: datetime) -> dict[str, Any] | None:
             move_session = last_s
         else:
             move_session = "post"
-            note = "No after-hours prints yet — showing the regular close."
+            note = "No after-hours prints yet. Showing the regular close."
     else:                             # pre / overnight: today hasn't opened yet
         # overnight after 9 PM belongs to the next trading day
         tdate = today + timedelta(days=1) if now.time() >= mc.OVERNIGHT_START else today

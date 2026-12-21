@@ -186,16 +186,16 @@
         ${mb(T('concentration_risk','Top 3'), pos.length?`<span class="${d.top3_pct>=60?'amb':''}">${f1(d.top3_pct)}</span>`:'—')}
         ${mb(T('cash_buffer','Cash'), d.cash_pct==null?'<span class="mutc">set account</span>':`<span class="${d.cash_pct<s.cash_buffer_pct?'amb':''}">${f1(d.cash_pct)}</span> <small class="mutc" style="font-size:11px;font-weight:400">min ${s.cash_buffer_pct}%</small>`)}
         ${mb(T('beta','Beta'), b?`${Number(b.holdings).toFixed(2)}${b.account!=null&&Math.abs(b.account-b.holdings)>0.005?` <small class="mutc" style="font-size:11px;font-weight:400">acct ${Number(b.account).toFixed(2)}</small>`:''}`:'—')}</div>
-      ${noAcct?`<div class="rkbr"><div class="infobox">Set your real account size below so position, sector and cash limits are measured against your whole account — not just what's invested.</div></div>`:''}
+      ${noAcct?`<div class="rkbr"><div class="infobox">Set your real account size below so position, sector and cash limits are measured against your whole account, cash included.</div></div>`:''}
       ${brs?`<div class="rkbr">${brs}</div>`:(pos.length?`<div class="rkbr"><div class="okbox">${ic('check',13)} Inside every limit you've set.</div></div>`:'')}
       <div class="grid rkcols" style="margin-top:6px">
         <div><div class="rkh">${T('position_size','Positions')}<span class="spacer"></span><span>limit ${s.max_position_pct}% ┆</span></div>
-          ${bars(pos, s.max_position_pct, x=>`${tkLink(x.ticker)}${x.is_degen?'<span class="bdg new" title="Degen play">degen</span>':''}`, {empty:'No holdings yet — add some above.'})}</div>
+          ${bars(pos, s.max_position_pct, x=>`${tkLink(x.ticker)}${x.is_degen?'<span class="bdg new" title="Degen play">degen</span>':''}`, {empty:'No holdings yet. Add some above.'})}</div>
         <div><div class="rkh">${T('sector_exposure','Sectors')}<span class="spacer"></span><span>limit ${s.max_sector_pct}% ┆</span></div>
           ${bars(secs, s.max_sector_pct, x=>esc(x.sector), {empty:'No sectors yet.'})}</div></div>
       ${(d.notes||[]).length?`<div class="footnote">${d.notes.map(esc).join(' ')}</div>`:''}
       <div class="pset rkset" id="rkSet" ${showSet?'':'hidden'}>
-        <div class="pad mutc" style="font-size:12px;padding-bottom:6px">Your rules. They drive the calculator, this panel, the pre-trade check and risk alerts — advisory only, nothing is ever blocked.</div>
+        <div class="pad mutc" style="font-size:12px;padding-bottom:6px">Your rules. They drive the calculator, this panel, the pre-trade check and risk alerts. They\'re advisory only and never block anything.</div>
         ${field('account_size','Account size ($)','Your real trading account, cash included. 0 = not set','any',130)}
         ${field('risk_per_trade_pct',`Risk per trade %${Q('risk_per_trade')}`,'Max you lose if the stop hits. 0.5–1% is typical','any')}
         ${field('max_position_pct',`Max position %${Q('concentration_risk')}`,'Largest share of the account in one stock','any')}
@@ -247,26 +247,26 @@
 
   SF.terms.push(
 {id:'risk_per_trade', term:'Risk per trade', cat:'risk', short:'The % of your whole account you accept losing if a trade hits its stop. 1% is the classic rule.',
- body:'Not the amount you <i>invest</i> — the amount you <i>lose</i> if you\'re wrong. With a $20,000 account and 1% risk, a stopped-out trade costs $200, whether the position was $1,000 or $5,000. The stop distance decides how many shares that buys.',
+ body:'The amount you <i>lose</i> if you\'re wrong, not the amount you <i>invest</i>. With a $20,000 account and 1% risk, a stopped-out trade costs $200, whether the position was $1,000 or $5,000. The stop distance decides how many shares that buys.',
  why:'The Position size calculator (ticker drawer, or Ctrl K → "Position size calculator") turns this % plus your entry and stop into a share count.',
  watch:'It only works if you actually sell at the stop. Moving the stop down "to give it room" quietly raises your risk.', where:['portfolio','Portfolio → Exposure → Limits'], related:['position_size','stop_loss','r_multiple','risk_of_ruin']},
-{id:'atr', term:'ATR (average true range)', cat:'risk', short:'How much a stock typically moves in one day, in dollars — averaged over the last 14 days.',
+{id:'atr', term:'ATR (average true range)', cat:'risk', short:'How much a stock typically moves in one day, in dollars, averaged over the last 14 days.',
  body:'Each day\'s <b>true range</b> is the biggest of: high − low, high − yesterday\'s close, yesterday\'s close − low (so overnight gaps count). ATR(14) is a smoothed average of those. NVDA with ATR $7 at $180 moves about 4% on a normal day; KO might move 1%.',
  why:'The calculator suggests a stop 2× ATR below your entry: far enough that ordinary noise shouldn\'t hit it, close enough to cap the loss.',
  watch:'ATR measures size of moves, not direction. It jumps around earnings and in panics, so a stop set from a calm-week ATR can be too tight later.', where:['portfolio','Ticker drawer → Position size'], related:['stop_loss','risk_per_trade','iv']},
 {id:'r_multiple', term:'R-multiple (1R / 2R / 3R)', cat:'risk', short:'Profit or loss measured in units of what you risked. Risk $200 and make $400 = +2R.',
  body:'<b>1R</b> = entry − stop, per share. The 1R/2R/3R targets are the prices where you\'d have made one, two or three times what you risked. Thinking in R makes trades of different sizes comparable.',
  why:'With a 2R average winner you can be wrong more than half the time and still come out ahead: 4 wins × 2R − 6 losses × 1R = +2R.',
- watch:'Targets are arithmetic, not predictions — nothing says the stock will get there.', where:['portfolio','Ticker drawer → Position size'], related:['risk_per_trade','win_rate','stop_loss']},
+ watch:'Targets are arithmetic, not predictions. Nothing says the stock will get there.', where:['portfolio','Ticker drawer → Position size'], related:['risk_per_trade','win_rate','stop_loss']},
 {id:'concentration_risk', term:'Concentration risk', cat:'risk', short:'Too much of your money in one stock (or a few). One bad headline then hurts the whole account.',
  body:'If one stock is 40% of your account and it falls 50% on an earnings miss, you\'re down 20%. Spread over 10 positions at 10% each, the same miss costs 5%. "Top 3" shows how much of the account rides on your three biggest positions.',
  why:'The Exposure panel flags any position above your max-position % and warns before a buy would push one over.',
- watch:'Ten stocks in the same sector aren\'t really ten bets — see sector exposure.', where:['portfolio','Portfolio → Exposure'], related:['sector_exposure','position_size','beta']},
-{id:'sector_exposure', term:'Sector exposure', cat:'risk', short:'How much of your account sits in one industry group — tech, banks, energy… They tend to move together.',
+ watch:'Ten stocks in the same sector aren\'t really ten bets. See sector exposure.', where:['portfolio','Portfolio → Exposure'], related:['sector_exposure','position_size','beta']},
+{id:'sector_exposure', term:'Sector exposure', cat:'risk', short:'How much of your account sits in one industry group (tech, banks, energy…). Stocks in a group tend to move together.',
  body:'Stocks in a sector share the same drivers (rates, regulation, chip demand), so NVDA, AMD and AAPL can all drop on the same day. Sector weight = the value of all your holdings in that sector ÷ your account.',
- why:'The Exposure panel sums your holdings per sector and compares each to your max-sector %. Broad index funds (VTI, VOO…) are exempt — they already hold every sector.',
+ why:'The Exposure panel sums your holdings per sector and compares each to your max-sector %. Broad index funds (VTI, VOO…) are exempt because they already hold every sector.',
  watch:'Sector labels come from Yahoo or the latest scan. Unknown ones aren\'t counted toward the limit.', where:['portfolio','Portfolio → Exposure'], related:['concentration_risk','rotation','sector_etf']},
-{id:'cash_buffer', term:'Cash buffer', cat:'risk', short:'Money you deliberately keep uninvested — for emergencies, opportunities, or just to sleep at night.',
+{id:'cash_buffer', term:'Cash buffer', cat:'risk', short:'Money you keep uninvested on purpose, for emergencies, opportunities, or just to sleep at night.',
  body:'Being 100% invested means every dip hurts in full and you can\'t buy one without selling something. A small buffer (5–10%) gives you options. Cash % = (account size − holdings) ÷ account size.',
  why:'Shown in the Exposure panel when your account size is set; the pre-trade check warns if a buy would push cash below your buffer.',
  watch:'Your emergency fund should live outside your trading account entirely.', where:['portfolio','Portfolio → Exposure'], related:['concentration_risk','risk_per_trade']},
@@ -275,15 +275,15 @@
  why:'Shown in the Exposure panel so you know how hard a market sell-off would hit you.',
  watch:'Beta is backward-looking and noisy, and says nothing about company-specific blow-ups.', where:['portfolio','Portfolio → Exposure'], related:['concentration_risk','benchmark','regime']},
 {id:'risk_of_ruin', term:'Risk of ruin', cat:'risk', short:'The chance a string of losses wipes out so much of the account that you can\'t recover.',
- body:'Losing streaks are normal: with a 50% win rate, 6 losers in a row happens regularly over a year of trading. At 1% risk per trade, ten straight losers cost about 10%. At 10% per trade, they cost about 65% — and you\'d need +185% just to get back to even.',
+ body:'Losing streaks are normal: with a 50% win rate, 6 losers in a row happens regularly over a year of trading. At 1% risk per trade, ten straight losers cost about 10%. At 10% per trade, they cost about 65%, and you\'d need +185% just to get back to even.',
  why:'This is why the calculator caps risk per trade and warns above 2%: small, fixed bets keep any streak survivable.',
  watch:'Confidence is not a reason to bet bigger. The trades you feel surest about lose too.', where:['learn','Learn'], related:['risk_per_trade','max_drawdown','position_size']}
   );
   SF.guides.push({id:'one_stock', title:'How much should I put in one stock?', mins:3, steps:[
-    ['Start from the loss, not the buy','Decide how much of your account you\'re willing to lose if this one idea is wrong. Most pros use 0.5–1% — the "1% rule" (<a data-term="risk_per_trade">risk per trade</a>).'],
+    ['Start from the loss, not the buy','Decide how much of your account you\'re willing to lose if this one idea is wrong. Most pros use 0.5–1%, the "1% rule" (<a data-term="risk_per_trade">risk per trade</a>).'],
     ['Pick the stop first','Where would the chart prove you wrong? The calculator suggests 2× <a data-term="atr">ATR</a> below the price so normal daily wiggles don\'t knock you out.'],
-    ['Do the math','Example: $20,000 account × 1% = <b>$200</b> you can lose. Buy at $50 with a stop at $46 = $4 risk per share. $200 ÷ $4 = <b>50 shares</b> ($2,500, 12.5% of the account). If the stop hits, you lose $200 — exactly 1%.'],
-    ['Then apply the caps','If that position would break your max-position % (say 10% = $2,000), take the smaller number: 40 shares. Check <a data-term="sector_exposure">sector exposure</a> too — five chip stocks are one bet.'],
-    ['Write it down, then stick to it','Note the entry, stop and a 2R–3R target (<a data-term="r_multiple">R-multiples</a>) before you buy. Sell at the stop. The math only protects you if you follow it — that\'s what keeps <a data-term="risk_of_ruin">risk of ruin</a> near zero.'],
+    ['Do the math','Example: $20,000 account × 1% = <b>$200</b> you can lose. Buy at $50 with a stop at $46 = $4 risk per share. $200 ÷ $4 = <b>50 shares</b> ($2,500, 12.5% of the account). If the stop hits, you lose $200, exactly 1%.'],
+    ['Then apply the caps','If that position would break your max-position % (say 10% = $2,000), take the smaller number: 40 shares. Check <a data-term="sector_exposure">sector exposure</a> too. Five chip stocks are one bet.'],
+    ['Write it down, then stick to it','Note the entry, stop and a 2R–3R target (<a data-term="r_multiple">R-multiples</a>) before you buy. Sell at the stop. The math only protects you if you follow it. That\'s what keeps <a data-term="risk_of_ruin">risk of ruin</a> near zero.'],
   ]});
 })();

@@ -1036,7 +1036,7 @@ def sync_provider(provider: str, *, http=requests, quote_fn: Callable | None = N
                 "hint": ""}
     fetch = {"snaptrade": fetch_snaptrade, "alpaca": fetch_alpaca}.get(provider)
     if not fetch:
-        return {"ok": False, "error": f"{PROVIDERS.get(provider, provider)} has nothing to sync — import a new file instead.",
+        return {"ok": False, "error": f"{PROVIDERS.get(provider, provider)} has nothing to sync. Import a new file instead.",
                 "hint": ""}
     try:
         res = fetch(http=http)
@@ -1354,7 +1354,7 @@ def save_settings(body: dict) -> dict:
         v = body.get(field)
         if isinstance(v, str) and v.strip() and not v.startswith("•"):
             if len(v.strip()) > 300:
-                raise BrokerError("That key looks too long — paste just the key.")
+                raise BrokerError("That key looks too long. Paste just the key.")
             keys_patch[field] = v.strip()
     if "alpaca_sandbox" in body:
         keys_patch["alpaca_paper"] = bool(body["alpaca_sandbox"])

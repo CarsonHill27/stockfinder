@@ -342,7 +342,7 @@ def size(account: float, entry: float, stop: float, risk_pct: float,
     risk_pct, max_position_pct = _num(risk_pct), _num(max_position_pct)
     atr_v = _num(atr)
     if not account or account <= 0:
-        raise RiskError("Account size must be above $0 — set it in the risk settings.")
+        raise RiskError("Account size must be above $0. Set it in the risk settings.")
     if not entry or entry <= 0:
         raise RiskError("Entry price must be above $0.")
     if stop is None or stop < 0:
@@ -361,7 +361,7 @@ def size(account: float, entry: float, stop: float, risk_pct: float,
             "atr": _r4(atr_v), "warnings": warnings}
     if stop >= entry:
         warnings.append("Your stop is at or above the entry price. For a buy, the stop must be "
-                        "below entry — otherwise there's no defined risk to size from.")
+                        "below entry, otherwise there's no defined risk to size from.")
         return {**base, "ok": False, "shares": 0, "dollars": 0.0, "pct_of_account": 0.0,
                 "dollars_at_risk": 0.0, "risk_pct_actual": 0.0, "per_share_risk": None,
                 "stop_distance_pct": None, "targets": [], "cap_binding": False}
@@ -381,7 +381,7 @@ def size(account: float, entry: float, stop: float, risk_pct: float,
     if cap_binding:
         warnings.append(f"Your max-position limit ({max_position_pct:g}% = ${cap_dollars:,.0f}) caps "
                         f"this trade, so you'd risk {at_risk / account * 100:.2f}% instead of "
-                        f"{risk_pct:g}%. That's fine — the cap is doing its job.")
+                        f"{risk_pct:g}%. That's fine. The cap is doing its job.")
     if shares == 0:
         warnings.append(f"Not even one whole share fits your limits at ${entry:,.2f}. "
                         "Fractional shares (if your broker allows them) or a wider budget would be needed.")
@@ -389,13 +389,13 @@ def size(account: float, entry: float, stop: float, risk_pct: float,
         warnings.append(f"Stop is tight: {dist_pct:.1f}% away, less than one day's typical range "
                         f"(ATR ${atr_v:,.2f}). Normal noise could stop you out.")
     elif not atr_v and dist_pct < 1.5:
-        warnings.append(f"Stop is very tight ({dist_pct:.1f}% below entry) — normal daily "
+        warnings.append(f"Stop is very tight ({dist_pct:.1f}% below entry). Normal daily "
                         "wiggles could stop you out. It also makes the share count huge.")
     if atr_v and per_share > 4.0 * atr_v:
         warnings.append(f"Stop is wide: {dist_pct:.1f}% away, over 4× the typical daily range. "
                         "The position will be small, and being wrong takes a long time to show.")
     elif not atr_v and dist_pct > 25:
-        warnings.append(f"Stop is very wide ({dist_pct:.1f}% below entry) — the position "
+        warnings.append(f"Stop is very wide ({dist_pct:.1f}% below entry). The position "
                         "will be small, and you'd sit through a big drop before admitting it's wrong.")
     if risk_pct > 2:
         lose10 = (1 - (1 - risk_pct / 100) ** 10) * 100
@@ -630,30 +630,30 @@ def exposure(source: str = "portfolio", quote_fn: QuoteFn | None = None,
         if p["over_limit"]:
             breaches.append({"kind": "position", "key": p["ticker"], "value": p["weight_pct"],
                              "limit": cfg["max_position_pct"],
-                             "message": f"{p['ticker']} is {p['weight_pct']:.1f}% of the account — "
+                             "message": f"{p['ticker']} is {p['weight_pct']:.1f}% of the account, "
                                         f"over your {cfg['max_position_pct']:g}% max per position."})
     for s in sectors:
         if s["over_limit"]:
             breaches.append({"kind": "sector", "key": s["sector"], "value": s["weight_pct"],
                              "limit": cfg["max_sector_pct"],
                              "message": f"{s['sector']} is {s['weight_pct']:.1f}% of the account "
-                                        f"({', '.join(s['tickers'][:5])}) — over your "
+                                        f"({', '.join(s['tickers'][:5])}), over your "
                                         f"{cfg['max_sector_pct']:g}% max per sector."})
     if cash_pct is not None and cash_pct < cfg["cash_buffer_pct"] - 1e-9 and (positions or cash_pct < 0):
         breaches.append({"kind": "cash", "key": "cash", "value": cash_pct, "limit": cfg["cash_buffer_pct"],
                          "message": (f"Holdings are worth more than your account size setting "
                                      f"(cash {cash_pct:.1f}%). Update the account size."
                                      if cash_pct < 0 else
-                                     f"Cash is {cash_pct:.1f}% — below your {cfg['cash_buffer_pct']:g}% buffer.")})
+                                     f"Cash is {cash_pct:.1f}%, below your {cfg['cash_buffer_pct']:g}% buffer.")})
 
     notes = []
     unk = [p["ticker"] for p in positions if p["sector"] == UNKNOWN]
     if unk:
-        notes.append(f"Sector unknown for {', '.join(unk[:6])}{'…' if len(unk) > 6 else ''} — "
-                     "not counted toward the sector limit.")
+        notes.append(f"Sector unknown for {', '.join(unk[:6])}{'…' if len(unk) > 6 else ''}, so "
+                     "they don't count toward the sector limit.")
     degen_w = sum(p["weight_pct"] for p in positions if p["is_degen"])
     if degen_w >= 5:
-        notes.append(f"{degen_w:.1f}% of the account is in degen plays — size those as money you can lose entirely.")
+        notes.append(f"{degen_w:.1f}% of the account is in degen plays. Size those as money you can lose entirely.")
     return {
         "source": source, "demo": demo, "settings": cfg,
         "account": _r2(account), "basis": book["basis"], "basis_note": book["basis_note"],
@@ -725,15 +725,15 @@ def check_trade(ticker: str, dollars: float, source: str = "portfolio",
     blocks: list[str] = []
     cautions: list[str] = []
     if tk not in BROAD_FUNDS and pos_after > cfg["max_position_pct"] + 1e-9:
-        blocks.append(f"{tk} would be {pos_after:.1f}% of the account — over your "
+        blocks.append(f"{tk} would be {pos_after:.1f}% of the account, over your "
                       f"{cfg['max_position_pct']:g}% max per position.")
     if sector not in EXEMPT_SECTORS and sec_after > cfg["max_sector_pct"] + 1e-9:
-        blocks.append(f"{sector} would be {sec_after:.1f}% of the account — over your "
+        blocks.append(f"{sector} would be {sec_after:.1f}% of the account, over your "
                       f"{cfg['max_sector_pct']:g}% max per sector.")
     if cash_after is not None and cash_after < -0.005:
         blocks.append(f"This costs ${amt:,.0f} but you only have ${max(ex['cash'], 0):,.0f} in cash.")
     elif cash_pct_after is not None and cash_pct_after < cfg["cash_buffer_pct"] - 1e-9:
-        blocks.append(f"Cash would drop to {cash_pct_after:.1f}% — below your "
+        blocks.append(f"Cash would drop to {cash_pct_after:.1f}%, below your "
                       f"{cfg['cash_buffer_pct']:g}% buffer.")
 
     # biggest buy that stays inside the position / sector / cash limits
@@ -747,26 +747,26 @@ def check_trade(ticker: str, dollars: float, source: str = "portfolio",
     capped = bool(row.get("rating_capped"))
     if is_degen:
         tier = row.get("risk_tier")
-        cautions.append(f"Flagged as a degen play{f' ({tier} risk)' if tier else ''} — a gamble that can go to zero. "
+        cautions.append(f"Flagged as a degen play{f' ({tier} risk)' if tier else ''}: a gamble that can go to zero. "
                         "Size it as money you can afford to lose entirely.")
     if qscore is not None and qscore < qmin:
-        cautions.append(f"Low quality score ({qscore:.0f}/100, below {qmin:.0f}) — weak fundamentals or liquidity.")
+        cautions.append(f"Low quality score ({qscore:.0f}/100, below {qmin:.0f}) (weak fundamentals or liquidity).")
     if capped:
-        cautions.append("Its rating was capped by the quality filter — the buzz is ahead of the business.")
+        cautions.append("Its rating was capped by the quality filter because the buzz is ahead of the business.")
     if rating in ("Avoid",):
         cautions.append("The latest scan rates it Avoid.")
     ed = _earnings_days(row.get("earnings_date"))
     earnings_soon = ed is not None and -1 <= ed <= EARNINGS_WINDOW_DAYS
     if earnings_soon:
         cautions.append("Reports earnings " + ("today" if ed < 1 else f"in {ed:.0f} day{'s' if round(ed) != 1 else ''}")
-                        + " — the price can gap far past any stop overnight.")
+                        + ". The price can gap far past any stop overnight.")
     notes: list[str] = []
     if not row:
         notes.append(f"{tk} isn't in the latest scan, so there's no rating, degen or earnings check.")
     if sector == UNKNOWN:
-        notes.append("Sector unknown — the sector limit can't be checked.")
+        notes.append("Sector unknown, so the sector limit can't be checked.")
     if grows:
-        notes.append("No account size set — weights assume this is new money added to your holdings.")
+        notes.append("No account size set, so weights assume this is new money added to your holdings.")
 
     if blocks:
         verdict = "blocked"

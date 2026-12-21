@@ -81,7 +81,7 @@ def _sizing(b: dict) -> dict:
     if entry is None:
         raise risk.RiskError("Enter an entry price (or a ticker with a live quote).")
     if stop is None:
-        raise risk.RiskError("Enter a stop price — there's not enough price history to suggest one.")
+        raise risk.RiskError("Enter a stop price. There's not enough price history to suggest one.")
 
     basis, note = "input", None
     if account is None:
@@ -94,7 +94,7 @@ def _sizing(b: dict) -> dict:
                 basis, note = "linked", book.get("basis_note")
             else:
                 basis = "portfolio_value"
-                note = ("No account size set — using your holdings' market value. "
+                note = ("No account size set, so this uses your holdings' market value. "
                         "Set your real account size in the risk settings.")
     if not account or account <= 0:
         raise risk.RiskError("Set your account size first (Portfolio → Exposure → settings).")

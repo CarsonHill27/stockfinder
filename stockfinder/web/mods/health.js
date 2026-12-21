@@ -61,7 +61,7 @@
 
   function historyBars(h){
     if(!h || !h.length) return '<div class="pad mutc">No scans yet.</div>';
-    return `<div class="hbars">${h.map(x=>`<button class="hbar" title="${esc(new Date(x.ran_at).toLocaleString())} · trust ${x.score} (${esc(x.grade)}) — click for the breakdown" onclick="hjScan(${Number(x.scan_id)})">
+    return `<div class="hbars">${h.map(x=>`<button class="hbar" title="${esc(new Date(x.ran_at).toLocaleString())} · trust ${x.score} (${esc(x.grade)}) · click for the breakdown" onclick="hjScan(${Number(x.scan_id)})">
       <span class="hb-n num">${x.score}</span><i style="height:${Math.max(4,x.score)}%;background:${col(x.score)}"></i>
       <span class="hb-t">${esc(new Date(x.ran_at).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', hour12:false}))}</span></button>`).join('')}</div>`;
   }
@@ -70,7 +70,7 @@
     return `<table class="tight"><tbody>${(keys||[]).map(k=>`<tr><td class="wrap">${dot(k.status)}<b>${esc(k.label)}</b><span class="nm" style="max-width:none;padding-left:15px">${esc(k.adds)}</span></td>
       <td class="${k.status==='down'?'neg':k.configured?'pos':'mutc'}" style="font-size:12px">${k.status==='down'?'rejected':k.configured?ic('check',12)+' set':'not set'}</td>
       <td style="text-align:right">${!k.configured||k.status==='down'?linkBtn(k.link):''}</td></tr>`).join('')}</tbody></table>
-      <div class="footnote">Only on/off is shown here — key values never leave Settings.</div>`;
+      <div class="footnote">Only on/off is shown here. Key values never leave Settings.</div>`;
   }
 
   async function render(){
@@ -102,13 +102,13 @@
               <div class="hatt-h">${dot(r.status)}<b>${esc(r.label)}</b><span class="chip ${(ST[r.status]||[])[1]}">${esc((ST[r.status]||[r.status])[0])}</span>
                 ${r.covered_by_fallback?'<span class="chip pos">fallback covering</span>':''}<span class="spacer"></span>${r.lost?`<span class="mutc num" title="trust points lost">−${Math.round(r.lost/((src.reduce((a,x)=>a+(x.status!=='off'?x.weight||0:0),0))||1)*100)} pts</span>`:''}</div>
               <div class="hatt-r">${esc(r.reason||'')}</div>${fixLine(r)}${LINKS[r.link]?`<div style="margin-top:6px">${linkBtn(r.link)}</div>`:''}</div>`).join('')}</div>`
-            :`<div class="pad"><div class="okbox">Every source delivered normally in the latest scan. ${T('data_quality','Garbage in, garbage out')} — today the inputs look clean.</div></div>`}
+            :`<div class="pad"><div class="okbox">Every source delivered normally in the latest scan, so today's ${T('data_quality','inputs look clean')}.</div></div>`}
         </div>
       </div>
       <div class="panel" style="margin-top:14px">${ph('layers','Every source', `latest scan vs the last few · sources quiet for ${d.quiet_after||3}+ scans raise an alert`)}
         ${sourcesTable(src)}
         <div class="footnote">Trend = items delivered per scan (Apify jobs: per run). ${T('data_fallback','Fallbacks')} like ApeWisdom earn partial credit when they cover a blocked source.
-          Apify cost per run isn't recorded — see monthly usage in Settings → Apify.</div></div>
+          Apify cost per run isn't recorded. See monthly usage in Settings → Apify.</div></div>
       <div class="grid g2" style="margin-top:14px">
         <div class="panel">${ph('perf','Trust by scan','click a bar for that scan\'s breakdown')}<div class="pad">${historyBars(d.history)}</div></div>
         <div class="panel">${ph('key','Optional keys','adds depth; nothing requires them')}${keysPanel(d.keys)}</div>
@@ -130,7 +130,7 @@
   };
 
   SF.views.health = {icon:'heartbeat', label:'Data health', section:'System', after:'perf', live:true,
-    title:'Data health', sub:'What every source delivered — and how much to trust the latest scan', render};
+    title:'Data health', sub:'What each source delivered and how much to trust the latest scan', render};
 
   // ---- dashboard trust chip, in the Top signals header ----
   (SF.after.dashboard = SF.after.dashboard || []).push(async viewEl => {
@@ -142,7 +142,7 @@
     const t=d.trust||{}, c=d.counts||{}, bad=(c.degraded||0)+(c.down||0);
     const el=document.createElement('button');
     el.className=`htchip ${tone(t.score)}`; el.type='button';
-    el.title='How much of the usual data this scan actually got — open Data health';
+    el.title='How much of the usual data this scan got. Click to open Data health';
     el.innerHTML=`${ic('heartbeat',12)} Scan trust <b class="num">${t.score}</b>${bad?` <span class="mutc">·</span> ${[c.down?c.down+' down':'', c.degraded?c.degraded+' degraded':''].filter(Boolean).join(' · ')}`:' <span class="mutc">·</span> all sources ok'}`;
     el.onclick=()=>go('health');
     const btn=hdr.querySelector('button.sm');
@@ -151,12 +151,12 @@
   });
 
   SF.alertKinds.source_quiet = {icon:'heartbeat', tone:'amb', label:'Source quiet'};
-  SF.cmds.push({label:'Data health — scan trust & source status', icon:'heartbeat', hint:'page', run:()=>go('health')});
+  SF.cmds.push({label:'Data health: scan trust & source status', icon:'heartbeat', hint:'page', run:()=>go('health')});
 
   SF.terms.push(
     {id:'data_quality', term:'Data quality (garbage in, garbage out)', cat:'data',
      short:'A score can only be as good as the data that fed it. Missing or broken sources quietly weaken every signal.',
-     body:'Each scan pulls from Reddit, ApeWisdom, StockTwits, news, prices, fundamentals, options, SEC filings and Apify jobs. When one of them returns nothing — blocked, rate-limited, mis-configured — the scan still finishes and still produces ratings, they just rest on less evidence. The <b>Data health</b> page shows exactly what each source delivered.',
+     body:'Each scan pulls from Reddit, ApeWisdom, StockTwits, news, prices, fundamentals, options, SEC filings and Apify jobs. When one returns nothing (blocked, rate-limited or misconfigured), the scan still finishes and still rates tickers, but the ratings rest on less evidence. The <b>Data health</b> page shows exactly what each source delivered.',
      why:'A "Strong Buy" computed without Reddit or X is a different thing from one computed with them.',
      watch:'Sources that are "quiet" for several scans in a row, and Apify jobs that return the same small number every time (a hidden cap).',
      where:['health','Data health'], related:['scan_trust_score','data_fallback','rate_limiting']},
@@ -164,16 +164,16 @@
      short:'0–100: how much of the data a scan normally gets actually arrived. Weighted by how much each source feeds the score.',
      body:'Each source gets full credit when it delivers normally, half when degraded (thin, capped or generic results), none when down. A blocked source covered by a fallback gets partial credit. Prices and Reddit-style chatter weigh most because they drive most of the signal score. Grades: A ≥ 90, B ≥ 75, C ≥ 60, D ≥ 45, F below.',
      why:'Tells you how much weight to put on this scan before you act on anything in it.',
-     watch:'Below ~60, treat the ratings as low-confidence and wait for a cleaner scan. It is a data-completeness measure — not a measure of whether the calls are right.',
+     watch:'Below ~60, treat the ratings as low-confidence and wait for a cleaner scan. It measures how complete the data is, not whether the calls are right.',
      where:['health','Data health'], related:['data_quality','data_fallback']},
     {id:'rate_limiting', term:'Rate limiting', cat:'data',
-     short:'A site deliberately slowing or refusing requests when you ask too often — the most common reason a free source "goes quiet".',
+     short:'A site slowing or refusing requests when you ask too often. It\'s the most common reason a free source "goes quiet".',
      body:'Free sources (Yahoo, StockTwits, Reddit, SEC EDGAR) cap how many requests one network can make per minute or hour. Over the cap you get errors, empty answers or a block page. It usually clears on its own after a while.',
      why:'Explains most temporary gaps in a scan.',
      watch:'Gaps right after very frequent auto-scans or Max-depth scans. Spacing scans out or lowering depth usually fixes it.',
      where:['health','Data health'], related:['data_quality','data_fallback']},
     {id:'data_fallback', term:'Data fallback', cat:'data',
-     short:'A backup source that fills in when the main one is blocked — e.g. ApeWisdom and the Apify Reddit job covering for blocked Reddit.',
+     short:'A backup source that fills in when the main one is blocked, e.g. ApeWisdom and the Apify Reddit job covering for blocked Reddit.',
      body:'StockFinder has a few: ApeWisdom (Reddit/4chan mention counts, free), the <b>reddit_fallback</b> Apify job (only runs while direct Reddit is blocked), and cached Apify results reused between runs. Fallbacks keep a scan useful, but they are coarser than the original, so they only earn partial trust.',
      why:'Lets the app keep working when your network blocks a source.',
      watch:'If the main source AND its fallback are both down, that slice of the signal is simply missing.',

@@ -763,7 +763,7 @@ def demo_answer(question: str, ctx: dict, rows: list[dict] | None = None) -> str
     rows = rows or []
     by = {r.get("ticker"): r for r in rows}
     tk = (ctx.get("tickers") or [None])[0]
-    lab = "_Demo answer — no AI was called. Add an Anthropic key in Settings → Keys for real answers._\n\n"
+    lab = "_Demo answer: no AI was called. Add an Anthropic key in Settings → Keys for real answers._\n\n"
     row = by.get(tk) if tk else None
     if row is None and re.search(r"top signal|today'?s signal|signal like", question or "", re.I):
         core = [r for r in rows if not r.get("is_degen")] or rows
@@ -783,7 +783,7 @@ def demo_answer(question: str, ctx: dict, rows: list[dict] | None = None) -> str
         md += [f"- {_short(r, 120)}" for r in risks[:2]] or ["- Momentum fades fast once attention moves on."]
         if social:
             md.append("- Most of this score is social chatter (mention volume/sentiment). That has weak evidence "
-                      "of predicting returns on its own — treat it as a reason to research, not to buy.")
+                      "of predicting returns on its own. Treat it as a reason to research, not to buy.")
         md += ["", "**Next step:** open the drawer, then write a Journal plan with an invalidation level before "
                "you decide anything."]
         return "\n".join(md)
@@ -805,7 +805,7 @@ def prepare(question: Any, thread_id: Any = None, ctx_fn: Callable[[str], dict] 
     if not q:
         raise AnalystError("Type a question first.")
     if len(q) > MAX_QUESTION:
-        raise AnalystError(f"That's a long one — keep questions under {MAX_QUESTION} characters.")
+        raise AnalystError(f"That's a long one. Keep questions under {MAX_QUESTION} characters.")
     if not configured() and not _demo_mode():
         raise AnalystError("Add an Anthropic API key in Settings → Keys to ask the desk.")
     thread = get_thread(thread_id) if thread_id not in (None, "", 0, "0") else create_thread(title_from(q))

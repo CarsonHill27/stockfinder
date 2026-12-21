@@ -18,7 +18,7 @@ from . import market_calendar as mc
 
 SESSION_WORDS = {"pre": "pre-market", "post": "after-hours", "overnight": "overnight",
                  "open": "today"}
-NOTE = ("Extended-hours prints are thin — overnight trading is under 1% of daily volume, "
+NOTE = ("Extended-hours prints are thin. Overnight trading is under 1% of daily volume, "
         "with wide spreads, so treat these moves as early hints, not settled prices.")
 CACHE_TTL = 120.0
 
@@ -129,7 +129,7 @@ def payload(demo: bool, now: datetime | None = None) -> dict[str, Any]:
         note = ("Market open: move = change vs the prior close, gap = today's open vs the "
                 "prior close. " + NOTE)
     elif sess == "closed":
-        note = "Market closed — showing the last extended-hours prints vs the last close. " + NOTE
+        note = "Market closed. Showing the last extended-hours prints vs the last close. " + NOTE
     if any(r.get("note") for r in rows):
         note += " Some tickers have no extended-hours prints yet (Yahoo doesn't always carry overnight trades)."
     if demo:

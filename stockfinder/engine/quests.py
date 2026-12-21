@@ -44,8 +44,8 @@ QUESTS: list[dict] = [
          where="portfolio", where_label="Portfolio › Exposure › settings"),
     dict(id="map", name="Draw the map", tier="rare", chain="prep", icon="target", goal=1,
          task="Set a target allocation on Long-term.",
-         why="A target mix (say 80% stocks / 20% bonds) decides what to buy next and when to rebalance — "
-             "so the plan makes the call, not the headline of the day.",
+         why="A target mix (say 80% stocks / 20% bonds) decides what to buy next and when to rebalance, "
+             "so the plan makes the call instead of the headline of the day.",
          where="invest", where_label="Long-term › Target mix"),
     dict(id="steady", name="Steady hands", tier="rare", chain="prep", icon="clock", goal=1,
          task="Set a recurring contribution plan (an amount per paycheck).",
@@ -55,11 +55,11 @@ QUESTS: list[dict] = [
     dict(id="vault", name="Open the vault", tier="rare", chain="prep", icon="key", goal=1,
          task="Link a brokerage account (read-only).",
          why="Real positions sync in automatically, so your risk checks and concentration warnings run on "
-             "what you actually own — not on what you remembered to type in.",
+             "what you actually own instead of what you remembered to type in.",
          where="settings", where_label="Settings › Brokerage"),
     dict(id="plan", name="Plan before you pull", tier="common", chain="discipline", icon="journal", goal=1,
          task="Write a complete trade plan before a buy: thesis, what would prove you wrong, and a stop.",
-         why="Most retail losses are behavioural — chasing, no exit, oversizing. A plan written before money "
+         why="Most retail losses are behavioural: chasing, no exit, oversizing. A plan written before money "
              "moves is the cheapest edge there is.",
          where="journal", where_label="Journal › New trade plan"),
     dict(id="bear", name="Ask the bear", tier="rare", chain="discipline", icon="bear", goal=1,
@@ -70,7 +70,7 @@ QUESTS: list[dict] = [
     dict(id="pass", name="The trade you didn't take", tier="rare", chain="discipline", icon="shield", goal=1,
          task="Log a \"pass\" decision in the Journal.",
          why="Saying no is a skill. Recording the passes lets you check later whether your filter is "
-             "keeping you out of bad trades — not just counting the ones you took.",
+             "keeping you out of bad trades, which counting the trades you took can't show.",
          where="journal", where_label="Journal › New trade plan › Pass"),
     dict(id="feel", name="Know thyself", tier="rare", chain="discipline", icon="user", goal=5,
          task="Record how you felt on 5 journal plans (calm, FOMO, fear…).",
@@ -105,7 +105,7 @@ QUESTS: list[dict] = [
          where="portfolio", where_label="Portfolio › Exposure"),
     dict(id="stalk", name="Stalk before you strike", tier="common", chain="portfolio", icon="watch", goal=3,
          task="Keep 3 names on your watchlist with a target price or a note.",
-         why="Deciding your price in advance — and waiting for it — beats buying whatever is moving today.",
+         why="Deciding your price in advance and waiting for it beats buying whatever is moving today.",
          where="watch", where_label="Watchlist"),
     dict(id="guides", name="Study the guides", tier="common", chain="knowledge", icon="layers", goal=3,
          task="Read 3 Learn guides.",
@@ -115,7 +115,7 @@ QUESTS: list[dict] = [
     dict(id="cards", name="Flashcard grind", tier="rare", chain="knowledge", icon="cards", goal=15,
          task="Mark 15 flashcards as known.",
          why="Short interest, P/E, drawdown, implied move… knowing the vocabulary is what lets you read a "
-             "thesis — and spot a bad one.",
+             "thesis and spot a bad one.",
          where="learn", where_label="Learn › Flashcards"),
     dict(id="report", name="Check the report card", tier="common", chain="knowledge", icon="shield", goal=1,
          task="Open the strategy report card on Performance.",

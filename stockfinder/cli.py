@@ -42,7 +42,7 @@ def cmd_scan(args: argparse.Namespace) -> None:
     from .scan import run_scan
     demo = args.demo or not _network_ok()
     if demo and not args.demo:
-        print("⚠  Live sources unreachable — using demo data.\n")
+        print("⚠  Live sources unreachable, using demo data.\n")
     result = run_scan(demo=demo, depth=args.depth,
                       progress=lambda m: print(f"  … {m}"))
     s = result["summary"]
@@ -185,7 +185,7 @@ def cmd_tune(args: argparse.Namespace) -> None:
               f"{imp['corr_before']} -> {imp['corr_after']}  "
               f"(delta {imp['delta']:+.4f})")
         if imp["delta"] <= 0:
-            print("  ⚠  No out-of-sample improvement — the fit may just be noise.")
+            print("  ⚠  No out-of-sample improvement. The fit may just be noise.")
     print(f"  shrinkage step: {res['step']} (grows with sample size)")
 
     if args.apply:

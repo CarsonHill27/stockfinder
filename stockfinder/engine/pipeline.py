@@ -33,12 +33,12 @@ from .. import db
 QuoteFn = Callable[[str], Any]
 
 STAGES = [
-    ("spotted", "Spotted", "On your watchlist — nothing written yet"),
+    ("spotted", "Spotted", "On your watchlist, nothing written yet"),
     ("researching", "Researching", "Notes, a target price or questions asked"),
     ("planned", "Planned", "A written buy plan, not bought yet"),
-    ("holding", "Holding", "In your portfolio — watch the plan"),
+    ("holding", "Holding", "In your portfolio. Watch the plan"),
     ("review", "Review due", "Sold, closed or past its review date"),
-    ("done", "Done", "Reviewed — the lesson is banked"),
+    ("done", "Done", "Reviewed, lesson banked"),
 ]
 STAGE_IDS = [s[0] for s in STAGES]
 STAGE_LABEL = {s[0]: s[1] for s in STAGES}
@@ -269,7 +269,7 @@ def derive(tk: str, *, watch: dict | None, hold: dict | None, entries: list[dict
         since = hold.get("since")
         why = "Held via your broker sync" if hold.get("broker") else "In your portfolio"
         if _broad(tk):
-            why = "Broad index fund — a core holding" + (" (broker sync)" if hold.get("broker") else "")
+            why = "Broad index fund (a core holding)" + (" (broker sync)" if hold.get("broker") else "")
         if open_buy:
             pd = _parse(open_buy["created_at"]) or now
             why += f" · plan from {pd:%b} {pd.day}"
@@ -280,7 +280,7 @@ def derive(tk: str, *, watch: dict | None, hold: dict | None, entries: list[dict
         if sells:
             why, since = f"You sold {_shares(abs(sells[0]['shares_delta'] or 0))} shares", _parse(sells[0]["detected_at"])
         elif e and e["status"] == "closed":
-            why, since = "Position closed — grade the decision while it's fresh", _parse(e.get("closed_at"))
+            why, since = "Position closed. Grade the decision while it's fresh", _parse(e.get("closed_at"))
         else:
             why, since = "Review date passed", _parse(e.get("review_at")) if e else None
         return {"stage": "review", "why": why, "since": since}
@@ -312,11 +312,11 @@ def derive(tk: str, *, watch: dict | None, hold: dict | None, entries: list[dict
             dk = _parse(desk_at)
             return {"stage": "researching", "why": "You've got " + ", ".join(notes),
                     "since": max(filter(None, [since, dk]), default=None)}
-        return {"stage": "spotted", "why": "On your watchlist — add a note or a target price", "since": since}
+        return {"stage": "spotted", "why": "On your watchlist. Add a note or a target price", "since": since}
     open_pass = next((e for e in entries if e["action"] == "pass" and e["status"] == "open"), None)
     if open_pass:
         ra = _parse(open_pass.get("review_at"))
-        return {"stage": "done", "why": "You passed" + (f" — review on {ra:%b} {ra.day}" if ra else ""),
+        return {"stage": "done", "why": "You passed" + (f", review on {ra:%b} {ra.day}" if ra else ""),
                 "since": _parse(open_pass["created_at"])}
     rev = [e for e in entries if e["status"] == "reviewed"]
     if rev:
@@ -325,7 +325,7 @@ def derive(tk: str, *, watch: dict | None, hold: dict | None, entries: list[dict
         if when and (now - when).days > DONE_DAYS:
             return None
         q = (e.get("outcome") or {}).get("quadrant_label")
-        return {"stage": "done", "why": "Reviewed" + (f" — {q.lower()}" if q else ""), "since": when}
+        return {"stage": "done", "why": "Reviewed" + (f": {q.lower()}" if q else ""), "since": when}
     return None
 
 
@@ -528,7 +528,7 @@ def _event_title(ev: dict) -> str:
     n = _shares(abs(ev.get("shares_delta") or 0))
     where = (ev.get("account") or "your broker").split(" · ")[0]
     verb = {"buy": "bought", "increase": "bought", "sell": "sold", "decrease": "sold"}[ev["kind"]]
-    tail = {"buy": " — a new position", "increase": " more", "sell": " — the whole position", "decrease": ""}[ev["kind"]]
+    tail = {"buy": " (a new position)", "increase": " more", "sell": " (the whole position)", "decrease": ""}[ev["kind"]]
     return f"You {verb} {n} {ev['ticker']}{tail} in {where}"
 
 
@@ -543,7 +543,7 @@ def inbox(g: dict | None = None) -> list[dict]:
         out.append({**{k: ev.get(k) for k in ("id", "detected_at", "provider", "account", "ticker", "kind",
                                               "shares_before", "shares_after", "shares_delta", "price", "status")},
                     "demo": bool(ev.get("demo")), "title": _event_title(ev),
-                    "question": ("Link it to your plan?" if plans else "No plan for it — log it as an unplanned buy?")
+                    "question": ("Link it to your plan?" if plans else "No plan for it. Log it as an unplanned buy?")
                     if buy else "Review this trade?",
                     "plans": plans if buy else [], "suggested_plan_id": sugg})
     return out
@@ -836,8 +836,8 @@ def today(quote_fn: QuoteFn | None = None, earnings: list[dict] | None = None,
         held = stage.get(tk) == "holding"
         when = "today" if days == 0 else "tomorrow" if days == 1 else f"in {days} days"
         items.append(_item("earnings", 30 if held and days <= 2 else 45, f"{tk} reports earnings {when}",
-                           ("You hold it — check your stop and decide before the report, not after."
-                            if held else "On your board — know the date before you act.")
+                           ("You hold it. Check your stop and decide before the report, not after."
+                            if held else "It's on your board. Know the date before you act.")
                            + (f" ({e['when']})" if e.get("when") else ""),
                            _act("Open it", "ticker", ticker=tk), tk, d, key=f"earn:{tk}"))
     # 4. journal reviews due
@@ -851,7 +851,7 @@ def today(quote_fn: QuoteFn | None = None, earnings: list[dict] | None = None,
             continue
         c = _parse(e["created_at"])
         items.append(_item("review", 40, f"Review your {e['ticker']} {e['action']} decision",
-                           f"From {c:%b} {c.day}" + (" — position closed" if e["status"] == "closed" else " — review date passed")
+                           f"From {c:%b} {c.day}" + (", position closed" if e["status"] == "closed" else ", review date passed")
                            if c else "Review date passed",
                            _act("Review", "review", entry_id=e["id"], ticker=e["ticker"]), e["ticker"],
                            e.get("review_at"), key=f"review:{e['id']}"))
@@ -862,7 +862,7 @@ def today(quote_fn: QuoteFn | None = None, earnings: list[dict] | None = None,
             nxt = c["next_action"]
             items.append(_item("signal", 50 if s["rating"] == "Strong Buy" else 52,
                                f"{c['ticker']} rates {s['rating']} ({s.get('score')})",
-                               f"It's {STAGE_LABEL[c['stage']].lower()} on your board — {nxt['label'].lower()} next.",
+                               f"It's {STAGE_LABEL[c['stage']].lower()} on your board. Next: {nxt['label'].lower()}.",
                                nxt, c["ticker"], None, key=f"sig:{c['ticker']}"))
     # 6. allocation drift, 7. stale accounts, 8. next quest
     if not any(a["kind"] == "rebalance" for a in alerts):

@@ -55,10 +55,10 @@ META_KEY = "journal_meta"
 _TICKER_RE = re.compile(r"^[A-Z0-9][A-Z0-9.\-^=]{0,11}$")
 
 QUADRANTS = {
-    "deserved_success": ("Deserved success", "Good process, good outcome — repeat this."),
-    "bad_break": ("Bad break", "Good process, bad outcome — the plan was sound; variance happens. Keep doing it."),
-    "dumb_luck": ("Dumb luck", "Bad process, good outcome — the dangerous one: don't learn the wrong lesson."),
-    "poetic_justice": ("Poetic justice", "Bad process, bad outcome — the cheapest lesson is the one you write down."),
+    "deserved_success": ("Deserved success", "Good process, good outcome. Repeat this."),
+    "bad_break": ("Bad break", "Good process, bad outcome. The plan was sound and variance happens. Keep doing it."),
+    "dumb_luck": ("Dumb luck", "Bad process, good outcome. This is the dangerous one, so don't learn the wrong lesson."),
+    "poetic_justice": ("Poetic justice", "Bad process, bad outcome. The cheapest lesson is the one you write down."),
 }
 
 _SCHEMA = """
@@ -246,7 +246,7 @@ def checklist_def() -> list[dict]:
     chase = _chase_pct()
     return [
         {"id": "why_moving", "label": "I know why it's moving",
-         "help": "News, earnings, a filing, sector rotation — not just 'it's trending'."},
+         "help": "News, earnings, a filing, sector rotation. 'It's trending' doesn't count."},
         {"id": "quality_checked", "label": "I checked the Investor / quality score",
          "help": "Is there a real business under the buzz? Low quality + high buzz = pump risk."},
         {"id": "read_bear", "label": "I read the bear case",
@@ -254,9 +254,9 @@ def checklist_def() -> list[dict]:
         {"id": "size_ok", "label": f"Position size is within my {rp:g}% risk rule",
          "help": "If the stop hits, I lose no more than this share of my account."},
         {"id": "earnings_checked", "label": "I checked the earnings date",
-         "help": "Holding through a report is a separate bet — gaps skip right past stops."},
+         "help": "Holding through a report is a separate bet. Gaps skip right past stops."},
         {"id": "has_exit", "label": "I have an exit: a stop AND a target",
-         "help": "Decided now, while calm — not later, while the price is moving."},
+         "help": "Decided now while you're calm, not later while the price is moving."},
         {"id": "not_chasing", "label": f"I'm not chasing (it isn't up more than {chase:g}% today)",
          "help": "Buying after a big green candle means buying from the people who got in early."},
         {"id": "satellite", "label": "This is satellite money I can afford to lose",
@@ -326,9 +326,9 @@ def risk_check(entry: Any, stop: Any, size_usd: Any) -> dict:
     ok_pos = (not mp) or size <= acct * mp / 100 * 1.0001
     out["within"] = bool(ok_risk and ok_pos)
     if not ok_risk:
-        out["note"] = f"Losing {out['risk_pct']}% of the account if the stop hits — over your {rp:g}% rule."
+        out["note"] = f"Losing {out['risk_pct']}% of the account if the stop hits, over your {rp:g}% rule."
     elif not ok_pos:
-        out["note"] = f"{out['position_pct']}% of the account in one stock — over your {mp:g}% cap."
+        out["note"] = f"{out['position_pct']}% of the account in one stock, over your {mp:g}% cap."
     return out
 
 
@@ -340,7 +340,7 @@ def process_grade(e: dict) -> dict:
     parts: dict[str, float] = {}
     notes: list[str] = []
     if (e.get("signal_snapshot") or {}).get("unplanned"):
-        notes.append("unplanned — logged after the buy, no plan beforehand")
+        notes.append("unplanned: logged after the buy with no plan beforehand")
     parts["checklist"] = round(ck["checked"] / ck["total"] * 40, 1) if ck["total"] else 0.0
     if ck["pct"] < 50:
         notes.append(f"checklist only {ck['checked']}/{ck['total']}")
@@ -712,7 +712,7 @@ def grade(e: dict, price_end: float | None, spy_end: float | None, closes: list 
     hit_note = {"target": "Target reached first (daily closes).",
                 "stop": "Stop reached first (daily closes).",
                 "neither": "Neither level was reached on a daily close.",
-                None: ("No daily price history — couldn't tell which level came first."
+                None: ("No daily price history, so it's unclear which level came first."
                        if (e.get("target") and e.get("stop")) else "No stop/target to check.")}[hf]
     pf, pf_note = plan_followed, "you said so" if plan_followed is not None else None
     if pf is None and e.get("action") in ("buy", "sell") and _num(e.get("stop")) and start:
@@ -861,8 +861,8 @@ def _insights(graded, by_emotion, by_conf, by_ck, quads, pf) -> list[dict]:
     out: list[dict] = []
     if len(graded) < 3:
         if graded:
-            out.append({"tone": "mutc", "text": f"{len(graded)} graded decision{'s' if len(graded) != 1 else ''} so far — "
-                        "patterns need at least a handful. Keep reviewing."})
+            out.append({"tone": "mutc", "text": f"{len(graded)} graded decision{'s' if len(graded) != 1 else ''} so far. "
+                        "Patterns need at least a handful. Keep reviewing."})
         return out
     emos = sorted(((k, v) for k, v in by_emotion.items() if v["avg_vs_spy"] is not None),
                   key=lambda kv: kv[1]["avg_vs_spy"])
@@ -886,14 +886,14 @@ def _insights(graded, by_emotion, by_conf, by_ck, quads, pf) -> list[dict]:
         if h is not None and l_ is not None:
             calibrated = h > l_
             out.append({"tone": "pos" if calibrated else "amb", "key": "confidence",
-                        "text": f"High-confidence calls (4–5) {h:+.1f}% vs SPY, low (1–2) {l_:+.1f}% — "
-                                + ("your confidence is tracking results." if calibrated
-                                   else "your confidence isn't predicting results yet.")})
+                        "text": f"High-confidence calls (4–5) {h:+.1f}% vs SPY, low (1–2) {l_:+.1f}%. "
+                                + ("Your confidence is tracking results." if calibrated
+                                   else "Your confidence isn't predicting results yet.")})
     dl = quads.get("dumb_luck", {}).get("n", 0)
     if dl:
         out.append({"tone": "amb", "key": "dumb_luck",
-                    "text": f"{dl} win{'s' if dl != 1 else ''} came from a weak process (dumb luck) — "
-                            "don't let them teach you that skipping the plan works."})
+                    "text": f"{dl} win{'s' if dl != 1 else ''} came from a weak process (dumb luck). "
+                            "Don't let them teach you that skipping the plan works."})
     if pf:
         rate = round(sum(1 for x in pf if x) / len(pf) * 100)
         if rate < 80:
@@ -950,7 +950,7 @@ def _bear_prompt(facts: dict) -> str:
         "**Red flags in the data** (2-3 bullets citing specific numbers)\n"
         "**Answer these before buying** (3 numbered questions)\n"
         "**What would make me wrong** (1-2 sentences)\n"
-        "Keep it under 220 words. End with: _Not financial advice — a stress test of your thesis._"
+        "Keep it under 220 words. End with: _Not financial advice. A stress test of your thesis._"
         "\n\nDATA:\n" + json.dumps(facts, default=str)[:12000])
 
 
@@ -1000,7 +1000,7 @@ def _demo_bear(facts: dict) -> str:
         flags.append("Earnings date on file. Are you holding through the report on purpose?")
     if not flags:
         flags.append("No hard red flags in the scan data, but absence of evidence isn't evidence of safety.")
-    md = [f"_Demo — template, not AI._ Bear case for **{tk}**, built from the scan data.", "",
+    md = [f"_Demo: template, not AI._ Bear case for **{tk}**, built from the scan data.", "",
           "**Strongest bear arguments**", *[f"- {a}" for a in args[:3]], "",
           "**What the bulls are missing**", *[f"- {a}" for a in missing[:2]], "",
           "**Red flags in the data**", *[f"- {a}" for a in flags[:3]], "",
@@ -1010,7 +1010,7 @@ def _demo_bear(facts: dict) -> str:
           "3. Would I buy it if nobody online were talking about it?", "",
           "**What would make me wrong**",
           "Momentum and volume holding up for several scans without social buzz carrying the score.", "",
-          "_Not financial advice — a stress test of your thesis._"]
+          "_Not financial advice. A stress test of your thesis._"]
     return "\n".join(md)
 
 

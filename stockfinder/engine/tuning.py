@@ -235,7 +235,7 @@ def suggest(obs: list[dict], current: dict[str, float] | None = None) -> dict[st
     if n < MIN_OBSERVATIONS:
         return {
             "ok": False,
-            "reason": (f"Only {n} scored observations with component data — need at "
+            "reason": (f"Only {n} scored observations with component data. StockFinder needs at "
                        f"least {MIN_OBSERVATIONS} before weight suggestions mean "
                        f"anything. Keep scanning."),
             "observations": n, "current": current, "suggested": current,
@@ -256,8 +256,8 @@ def suggest(obs: list[dict], current: dict[str, float] | None = None) -> dict[st
         return {
             "ok": False,
             "reason": ("No component showed a positive relationship with forward "
-                       "returns over this sample. Leaving weights alone — that's a "
-                       "signal the strategy isn't working, not a tuning problem."),
+                       "returns over this sample, so the weights stay as they are. That points "
+                       "to a strategy that isn't working, not a tuning problem."),
             "observations": n, "current": current, "suggested": current,
             "correlations": correlations, "improvement": None,
         }
@@ -417,7 +417,7 @@ def walk_forward(obs: list[dict], current: dict[str, float] | None = None,
     n_test = int(round(n * test_frac))
     if n < MIN_OBSERVATIONS or n_test < WF_MIN_TEST:
         return {**base, "status": "insufficient",
-                "reason": (f"{n} observations — need at least {max(MIN_OBSERVATIONS, int(WF_MIN_TEST / test_frac + 0.999))} "
+                "reason": (f"{n} observations. Needs at least {max(MIN_OBSERVATIONS, int(WF_MIN_TEST / test_frac + 0.999))} "
                            f"to hold back the newest {test_frac:.0%} as an unseen test set.")}
 
     train, test = data[:n - n_test], data[n - n_test:]
@@ -468,7 +468,7 @@ def walk_forward(obs: list[dict], current: dict[str, float] | None = None,
         "holds": (f"Tuned on the older {len(train)} calls, the weights still ranked the newer "
                   f"{len(test)} calls correctly (corr {oos:+.2f} vs {ins:+.2f} in-sample)."),
         "degrades": (f"Still positive on unseen data ({oos:+.2f}) but much weaker than in-sample "
-                     f"({ins:+.2f}) or no better than the current weights — likely part overfit."),
+                     f"({ins:+.2f}) or no better than the current weights, so it's likely part overfit."),
         "fails": (f"On the newest {len(test)} calls the tuned weights had no predictive power "
                   f"(corr {oos:+.2f}). The in-sample fit ({ins:+.2f}) was mostly noise."),
     }[status]

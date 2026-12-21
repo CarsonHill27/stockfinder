@@ -65,7 +65,7 @@ P.inbox = async function(id){
       <p class="pl-ibq">${esc(it.question)}</p>
       ${buy ? (plans ? `<div class="pl-plans">${plans}</div>
           <p class="mutc pl-small">Linking marks the plan as carried out (shares, price, account) so its review compares what you planned with what you did.</p>`
-        : `<p class="mutc pl-small">There's no open buy plan for ${esc(it.ticker)}. Logging it creates a journal entry flagged <b>unplanned</b> — the review will grade the process honestly, and you can still add a thesis now.</p>`)
+        : `<p class="mutc pl-small">There's no open buy plan for ${esc(it.ticker)}. Logging it creates a journal entry flagged <b>unplanned</b>. The review grades the process, and you can still add a thesis now.</p>`)
         : `<p class="mutc pl-small">This closes your open plan for ${esc(it.ticker)} at the sale price (or logs one if you never wrote it) and opens the review: did you follow the plan, and was it the process or luck?</p>`}
       <div class="pl-ibf">
         <button class="ghost sm" onclick="SFP.inboxDo(${it.id},'dismiss')">Dismiss</button><span class="spacer"></span>
@@ -82,7 +82,7 @@ P.inboxDo = async function(id, what){
     const res=await post(`/api/pipeline/inbox/${id}/${what}`, body);
     if(res && res.error) throw new Error(res.error);
     closeModal();
-    if(what==='link') toast('Linked — the plan is marked as carried out.');
+    if(what==='link') toast('Linked. The plan is marked as carried out.');
     else if(what==='unplanned'){ toast('Logged as an unplanned buy. Add the thesis while it\'s fresh.'); if(window.SFJ&&res.entry) setTimeout(()=>SFJ.open(res.entry.id), 200); }
     else if(what==='review'){ if(window.SFJ&&res.review_id) setTimeout(()=>SFJ.open(res.review_id,'review'), 200); }
     else toast('Dismissed.');
@@ -94,7 +94,7 @@ P.inboxDo = async function(id, what){
 P.logBuy = function(tk, planId, price){
   openModal(`<div class="pl-ib">${ph('portfolio',`Log the buy · ${esc(tk)}`,'record a buy you made at your broker','<button class="sm" type="button" onclick="closeModal()">✕</button>')}
     <form class="pad" onsubmit="return SFP.saveBuy(event,${J(tk)},${planId||'null'})" autocomplete="off">
-      <p class="mutc pl-small">StockFinder never places orders. Buy at your broker first, then record it here — or link a brokerage on Accounts and the trade inbox picks it up for you.</p>
+      <p class="mutc pl-small">StockFinder never places orders. Buy at your broker first, then record it here. Or link a brokerage on Accounts and the trade inbox picks it up for you.</p>
       <div class="pl-row"><label class="f">Shares<input id="plSh" type="number" step="any" min="0" required autofocus style="width:120px"></label>
         <label class="f">Price per share<input id="plPx" type="number" step="any" min="0" required value="${price??''}" style="width:140px"></label></div>
       <div class="pl-ibf"><span class="spacer"></span><button type="button" class="ghost sm" onclick="closeModal()">Cancel</button>
@@ -119,7 +119,7 @@ P.addIdea = async e => { e.preventDefault(); const i=$('#plAdd'); const tk=(i.va
   if(!tk) return false;
   const have=(P.data?.cards||[]).find(c=>c.ticker===tk);
   if(have){ i.value=''; toast(`${tk} is already on your pipeline (${have.stage_label}).`); return false; }
-  try{ await post('/api/watchlist/add',{ticker:tk}); i.value=''; toast(`${tk} spotted — it's on your watchlist.`); refresh(); }catch(x){ toast(x.message); }
+  try{ await post('/api/watchlist/add',{ticker:tk}); i.value=''; toast(`${tk} is on your watchlist as Spotted.`); refresh(); }catch(x){ toast(x.message); }
   return false; };
 P.filter = v => { P.q=(v||'').trim().toUpperCase(); draw(); };
 
@@ -229,7 +229,7 @@ async function todayPanel(view){
   box.innerHTML = ph('sun','Today', items.length?`${t.attention} need${t.attention===1?'s':''} you${t.demo?' · demo data':''}`:'', `<span class="td-pills">${pills}</span>`)
     + (items.length ? `<div class="td-list">${shown.map(row).join('')}</div>
         ${items.length>max?`<div class="td-more"><button class="ghost sm" onclick="SFP.toggleAll()">${P.showAll?'Show less':`Show all ${items.length}`}</button></div>`:''}`
-      : `<div class="td-quiet">${icn('check',16)} <b>Nothing needs you today.</b> <span class="mutc">Your pipeline is up to date — browse Signals if you're looking for ideas.</span></div>`);
+      : `<div class="td-quiet">${icn('check',16)} <b>Nothing needs you today.</b> <span class="mutc">Your pipeline is up to date. Browse Signals if you're looking for ideas.</span></div>`);
 }
 P.toggleAll = () => { P.showAll=!P.showAll; todayPanel(V()); };
 (SF.after.dashboard=SF.after.dashboard||[]).push(view=>{ hookClose(); return todayPanel(view); });
@@ -243,31 +243,31 @@ P.spot = async tk => { try{ await post('/api/watchlist/add',{ticker:tk}); toast(
 
 // ------------------------------------------------------------ registry ---
 SF.views.pipeline = {icon:'pipe', label:'Pipeline', section:'Yours', before:'portfolio', live:true, title:'Pipeline',
-  sub:'Every idea from first look to final review — one board, one next step each', render};
+  sub:'Every idea from first look to final review, each with one next step', render};
 SF.cmds.push({label:'Open pipeline', icon:'pipe', hint:'page', run:()=>go('pipeline')});
-SF.cmds.push({label:'Trade inbox', icon:'inbox', hint:'page', run:async()=>{ go('pipeline'); setTimeout(()=>{ const b=$('#plInbox'); if(b) b.scrollIntoView({block:'start'}); else toast('The trade inbox is empty — nothing new from your broker.'); }, 700); }});
+SF.cmds.push({label:'Trade inbox', icon:'inbox', hint:'page', run:async()=>{ go('pipeline'); setTimeout(()=>{ const b=$('#plInbox'); if(b) b.scrollIntoView({block:'start'}); else toast('The trade inbox is empty. Nothing new from your broker.'); }, 700); }});
 SF.prefetch.push('/api/today');
 SF.learnCats.push(['flow','Your workflow','pipe']);
 SF.terms.push(
   {id:'investing_loop', term:'The investing loop (pipeline)', cat:'flow',
    short:'Discover → research → plan → act at your broker → monitor → review. The Pipeline page puts every idea on one stage of it.',
-   body:'Each ticker you touch sits in exactly one stage: Spotted (on the watchlist), Researching (a note, a target or questions asked), Planned (an open buy plan), Holding, Review due (sold, closed or past its review date) and Done. The stage comes from what you already did in the app — you never move cards by hand — and every card shows the one next step.',
+   body:'Each ticker you touch sits in exactly one stage: Spotted (on the watchlist), Researching (a note, a target or questions asked), Planned (an open buy plan), Holding, Review due (sold, closed or past its review date) and Done. The stage comes from what you\'ve already done in the app, so you never move cards by hand, and every card shows one next step.',
    why:'Most beginner mistakes happen between the stages: buying without a plan, holding without a stop, never reviewing. Seeing the whole loop makes the skipped step obvious.',
    watch:'A stage is a reminder, not a recommendation. Nothing on the board says to buy or sell; it only shows where your own process is.',
    where:['pipeline','Pipeline'], related:['trade_inbox','trading_journal','habit_quests']},
   {id:'trade_inbox', term:'Trade inbox', cat:'flow',
    short:'When a broker sync shows a new position or a share change, StockFinder asks you to link it to your plan, log it as unplanned, or review the sale.',
    body:'After each brokerage sync or CSV import, StockFinder compares the positions with the previous read of the same account. A new position or a change of more than 1% becomes an inbox item. The first sync of an account is treated as history, so nothing fires for what you already owned. Linking marks the plan as carried out; logging an unplanned buy creates a journal entry flagged unplanned; a sale closes the plan at the sale price and opens the review.',
-   why:'It closes the loop between the app and your broker without you typing anything twice — every real trade ends up graded in the journal.',
+   why:'It closes the loop between the app and your broker without you typing anything twice, so every real trade ends up graded in the journal.',
    watch:'Read-only: StockFinder never places, changes or cancels orders. Dividend reinvestments under 1% are ignored on purpose.',
    where:['pipeline','Pipeline › Trade inbox'], related:['investing_loop','trading_journal']});
 SF.guides.push({id:'investing_loop', title:'The investing loop in StockFinder', mins:3, steps:[
-  ['Discover','Browse <b>Signals</b>, the dashboard or Ask the desk. When a name looks interesting, add it to your watchlist — it lands on the <a data-term="investing_loop">Pipeline</a> as <b>Spotted</b>.'],
+  ['Discover','Browse <b>Signals</b>, the dashboard or Ask the desk. When a name looks interesting, add it to your watchlist and it lands on the <a data-term="investing_loop">Pipeline</a> as <b>Spotted</b>.'],
   ['Research','Open the ticker drawer, read the breakdown and the bear case, compare it, ask the desk. Add a note or a target price on the watchlist and the card moves to <b>Researching</b>.'],
   ['Plan','Click <b>Write a plan</b>. The journal opens with the ticker filled in: thesis, what would prove you wrong, entry, stop, target and size. Now it\'s <b>Planned</b>.'],
-  ['Act at your broker','Buy at Fidelity (or wherever) yourself — StockFinder never places orders. With a linked account the <a data-term="trade_inbox">trade inbox</a> spots the buy on the next sync and asks to link it to your plan. Without one, use <b>Log the buy</b>.'],
+  ['Act at your broker','Buy at Fidelity (or wherever) yourself. StockFinder never places orders. With a linked account the <a data-term="trade_inbox">trade inbox</a> spots the buy on the next sync and asks to link it to your plan. Without one, use <b>Log the buy</b>.'],
   ['Monitor','The card sits in <b>Holding</b>. The dashboard\'s <b>Today</b> panel shows what needs you: stops hit, earnings coming, risk limits, reviews due. If a holding has no stop, its next step says so.'],
-  ['Review','When you sell (or the review date arrives) the card moves to <b>Review due</b>. Grade the decision honestly — process and outcome separately — and it\'s <b>Done</b>. Then start the loop again.']]});
+  ['Review','When you sell (or the review date arrives) the card moves to <b>Review due</b>. Grade the decision (process and outcome separately) and it\'s <b>Done</b>. Then start the loop again.']]});
 
 SF.css(`
 .view:has(> .pl){max-width:none}

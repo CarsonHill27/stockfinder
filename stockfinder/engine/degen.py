@@ -53,25 +53,25 @@ def risk_score(*, price: float | None, market_cap: float | None,
             score += 15; reasons.append("Penny-stock price band")
     if market_cap is not None:
         if market_cap < 5e7:
-            score += 20; reasons.append("Nano-cap (<$50M) — easily manipulated")
+            score += 20; reasons.append("Nano-cap (<$50M), easy to manipulate")
         elif market_cap < 3e8:
             score += 12; reasons.append("Micro-cap (<$300M)")
     if shares_float is not None and shares_float < 5e7:
-        score += 10; reasons.append("Very low float — violent swings both ways")
+        score += 10; reasons.append("Very low float, so it swings hard both ways")
     if rel_volume is not None and rel_volume >= 4.0:
-        score += 8; reasons.append(f"Volume {rel_volume:.1f}x normal — momentum may be exhausted")
+        score += 8; reasons.append(f"Volume {rel_volume:.1f}x normal; momentum may be exhausted")
     if chg_1mo is not None and chg_1mo > 50:
-        score += 10; reasons.append(f"Already up {chg_1mo:.0f}% in a month — chasing risk")
+        score += 10; reasons.append(f"Already up {chg_1mo:.0f}% in a month (chasing risk)")
     if chg_1mo is not None and chg_1mo < -40:
-        score += 8; reasons.append(f"Down {chg_1mo:.0f}% in a month — falling knife")
+        score += 8; reasons.append(f"Down {chg_1mo:.0f}% in a month (falling knife)")
     if social_sentiment < -0.2:
         score += 6; reasons.append("Crowd turning bearish / bagholder talk")
     if short_pct_float is not None and short_pct_float >= 30:
-        score += 8; reasons.append(f"{short_pct_float:.0f}% of float sold short — squeeze or collapse")
+        score += 8; reasons.append(f"{short_pct_float:.0f}% of float sold short: squeeze or collapse")
     elif short_pct_float is not None and short_pct_float >= 15:
         score += 4; reasons.append(f"{short_pct_float:.0f}% short interest")
     if dilution_risk:
-        score += 12; reasons.append("Recent S-1/S-3/424B filing — share dilution risk")
+        score += 12; reasons.append("Recent S-1/S-3/424B filing (share dilution risk)")
 
     score = max(0.0, min(100.0, score))
     tier = ("EXTREME" if score >= 75 else "HIGH" if score >= 55
@@ -85,6 +85,6 @@ def position_warning(risk: dict) -> str:
     ceilings = {"EXTREME": min(cap, 0.5), "HIGH": min(cap, 1.0),
                 "ELEVATED": min(cap, 1.5), "MODERATE": cap}
     pct = ceilings.get(tier, cap)
-    return (f"⚠ {tier} RISK — treat as a lottery ticket. Never size above "
+    return (f"⚠ {tier} RISK. Treat it as a lottery ticket. Never size above "
             f"~{pct:.1f}% of your portfolio, and only risk money you can fully "
             f"lose. This can and does go to zero.")

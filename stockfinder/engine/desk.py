@@ -283,7 +283,7 @@ def clean_tickers(raw: str | Iterable[str]) -> list[str]:
     if not out:
         raise DeskError("Add at least one ticker to compare, for example NVDA,AMD.")
     if len(out) > MAX_TICKERS:
-        raise DeskError(f"Compare up to {MAX_TICKERS} tickers at a time — remove {len(out) - MAX_TICKERS}.")
+        raise DeskError(f"Compare up to {MAX_TICKERS} tickers at a time. Remove {len(out) - MAX_TICKERS}.")
     return out
 
 

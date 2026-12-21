@@ -73,7 +73,7 @@ function badge(){
   let el=foot.querySelector('.qx-badge');
   if(!el){ el=document.createElement('button'); el.className='qx-badge'; el.type='button'; el.onclick=()=>go('quests'); foot.prepend(el); }
   const l=d.level;
-  el.title=`Adventurer level ${l.level} — ${l.title}. ${d.completed}/${d.total} quests complete. Click for the quest log.`;
+  el.title=`Adventurer level ${l.level}: ${l.title}. ${d.completed}/${d.total} quests complete. Click for the quest log.`;
   el.innerHTML=`<span class="qx-bh">${l.level}</span><span class="qx-bt"><b>${esc(l.title)}</b><span class="qx-bb"><i style="width:${l.pct}%"></i></span></span>`;
 }
 
@@ -115,8 +115,8 @@ function draw(){
         <div class="qx-k">Adventurer level ${l.level}</div>
         <div class="qx-title">${esc(l.title)}</div>
         <div class="qx-xb"><i style="width:${l.pct}%"></i></div>
-        <div class="qx-xp"><b>${l.points}</b> pts${l.next_at!=null?` · ${l.to_next} to level ${l.level+1}`:' · max level — legendary'}</div>
-        <p class="qx-rule">${ic('shield',13)} Quests reward habits — plans, reviews, diversification, learning. Never buys, volume, returns or degen plays.</p>
+        <div class="qx-xp"><b>${l.points}</b> pts${l.next_at!=null?` · ${l.to_next} to level ${l.level+1}`:' · max level (legendary)'}</div>
+        <p class="qx-rule">${ic('shield',13)} Quests reward habits like plans, reviews, diversification and learning. Never buys, volume, returns or degen plays.</p>
       </div>
       <div class="qx-tiers">${tiers.map(([t,a,b])=>`<div class="qx-tier" style="--tc:${tierColor(t)}"><span class="qc-gem"></span><b>${a}<span>/${b}</span></b><small>${t[0].toUpperCase()+t.slice(1)}</small></div>`).join('')}
         <div class="qx-tier tot"><b>${d.completed}<span>/${d.total}</span></b><small>Quests done</small></div>
@@ -128,7 +128,7 @@ function draw(){
     <div class="qx-bar">
       <div class="segs">${seg('active','In progress',qs.filter(q=>!q.done).length)}${seg('done','Completed',d.completed)}${seg('all','All',d.total)}</div>
       <div class="qx-chains"><button class="qx-cc ${!Qs.chain?'on':''}" onclick="SFQ.setChain('')">All chains</button>${d.chains.map(c=>`<button class="qx-cc ${Qs.chain===c.id?'on':''}" onclick="SFQ.setChain('${c.id}')">${esc(c.label)}</button>`).join('')}</div>
-      ${d.demo?'<span class="chip amb">Demo data — progress here resets when you go live</span>':''}
+      ${d.demo?'<span class="chip amb">Demo data. Progress here resets when you go live</span>':''}
     </div>
     ${show.length?`<h3 class="qx-sh">In progress <span>${show.length}</span></h3><div class="qx-grid">${show.map(card).join('')}</div>`:''}
     ${showDone.length?`<h3 class="qx-sh">Completed <span>${showDone.length}</span></h3><div class="qx-grid">${showDone.map(card).join('')}</div>`:''}
@@ -150,10 +150,10 @@ SF.views.quests = {icon:'trophy', label:'Quests', section:'System', after:'learn
   sub:'Level up by building the habits that keep investors in the game', render};
 SF.cmds.push({label:'Open the quest log', icon:'trophy', hint:'page', run:()=>go('quests')});
 SF.terms.push({id:'habit_quests', term:'Quests (adventurer level)', cat:'psych',
-  short:'Achievements for good investing habits — plans, reviews, diversification, learning. Never for trading more.',
+  short:'Achievements for good investing habits like plans, reviews, diversification and learning. Never for trading more.',
   body:'Each quest checks something the app already knows: whether your account size is set, whether you wrote a plan and read the bear case before buying, whether every holding has a stop, whether any single stock is over 10% of the portfolio. Points add up to an adventurer level.',
   why:'Most of investing success is boring process done consistently. Quests make the process visible, and deliberately ignore returns, so luck can\'t level you up.',
-  watch:'There are no points for number of trades, buys, profits or degen plays — those reward exactly the behaviour that drains beginner accounts.',
+  watch:'There are no points for number of trades, buys, profits or degen plays. Those reward exactly the behaviour that drains beginner accounts.',
   where:['quests','Quests'], related:['trading_journal','concentration_risk','devils_advocate']});
 
 SF.css(`

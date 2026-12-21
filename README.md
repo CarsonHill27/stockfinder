@@ -4,10 +4,10 @@
 
 # StockFinder
 
-**A self-hosted stock research desk — signal scanner, linked brokerage accounts, quality and risk checks, a strategy report card, an AI analyst, decision journal and long-term investing tracker — that runs as a full-screen desktop app you can pin to your taskbar.**
+**A self-hosted stock research desk that runs as a full-screen desktop app you can pin to your taskbar.**
 
 [![tests](https://github.com/CarsonHill27/stockfinder/actions/workflows/tests.yml/badge.svg)](https://github.com/CarsonHill27/stockfinder/actions/workflows/tests.yml)
-![version](https://img.shields.io/badge/version-3.1.0-FFB338)
+![version](https://img.shields.io/badge/version-3.1.2-FFB338)
 ![python](https://img.shields.io/badge/python-3.10–3.14-3776ab)
 ![platform](https://img.shields.io/badge/platform-Windows%20·%20macOS%20·%20Linux-555)
 ![status](https://img.shields.io/badge/status-work%20in%20progress-orange)
@@ -16,37 +16,39 @@
 
 </div>
 
-StockFinder reads Reddit, StockTwits, X, TikTok, YouTube, news, SEC filings, congress trades and options flow, and scores every ticker it finds. Then it tries hard to keep you honest: a **quality layer** stops buzz alone from making a "Buy", a **strategy report card** refuses to call the signals ready for real money until the statistics say so, **risk tools** size every position, and a **decision journal** grades your process separately from your luck. A **long-term tab** handles the boring core of a portfolio: target mix, paycheck contributions, rebalancing and tax lots. Everything runs locally: the server only listens on `127.0.0.1`, and your API keys never leave your machine.
+StockFinder reads Reddit, StockTwits, X, TikTok, YouTube, news, SEC filings, congress trades and options flow, and scores every ticker it finds. Most of the rest of the app is there to keep that score from fooling you. A **quality layer** stops buzz alone from earning a "Buy". The **strategy report card** won't call the signals ready for real money until the statistics back it up. **Risk tools** size every position, and the **decision journal** grades your process separately from your luck. The **Long-term** tab covers the boring core of a portfolio: target mix, paycheck contributions, rebalancing and tax lots.
+
+Everything runs locally. The server only listens on `127.0.0.1`, and your API keys never leave your machine.
 
 > [!CAUTION]
-> **Work in progress.** StockFinder is a personal project under active development. Its signals and scores have **not been tested with real money or real investing** yet. The strategy report card exists precisely to find out whether they hold up. Expect bugs, rough edges and breaking changes.
+> **Work in progress.** StockFinder is a personal project under active development. Its signals and scores have **not been tested with real money or real investing** yet. Finding out whether they hold up is what the strategy report card is for. Expect bugs, rough edges and breaking changes.
 
 > [!WARNING]
 > **Not financial advice.** StockFinder turns crowd chatter, filings and price action into signals so *your own* research goes faster. Sentiment can be gamed by pump campaigns, congress trades are disclosed weeks late, and options flow is often just hedging.
 
-## Highlights
+## What's in it
 
-| | |
+| Feature | What it does |
 |---|---|
-| 🔁 **Pipeline & Today** | Every idea on one board from Spotted to Reviewed with a single next step, a trade inbox that links broker-synced buys and sells back to your plans, and a Today list of what actually needs you |
-| 🔗 **Linked accounts** | Read-only Fidelity (and other broker) sync through SnapTrade Personal, or drop Fidelity's positions CSV — every account, position and cost basis flows into Portfolio, risk and alerts. Never places orders |
-| 🗺️ **Market map & Compare** | A full-screen sector / holdings / signals treemap, normalized multi-ticker charts with volatility, drawdown and a correlation grid, and Buy-list streaks |
-| 💬 **Ask the desk** | An AI analyst (your Anthropic key) that sees your scans, holdings, watchlist and journal, always gives the bear case, and teaches the terms it uses |
-| 🏆 **Quests** | MMO-style achievements that only reward good habits — sizing, journaling, diversifying, reviewing — never trading volume or returns |
-| 📡 **Multi-source signals** | Reddit, ApeWisdom, StockTwits, 23 news feeds, plus X / TikTok / YouTube / congress / Finviz insider buys via Apify |
-| 🧮 **0–100 Signal Score** | Six components (volume, velocity, social & news sentiment, momentum, smart money), self-tuning from forward returns |
-| 🏦 **Smart money** | SEC Form 4 insider buys, congress trades, unusual options activity, analyst stance |
-| ✅ **Ready for real money?** | Strategy report card that grades the **signal track record** — every past Buy / Strong Buy call as a hypothetical equal-weight buy held 10 trading days vs SPY, after costs — with win rate, expectancy, an equity curve, bootstrap confidence ranges, walk-forward checks and a strict readiness gate |
-| 🏢 **Quality layer** | A separate 0–100 Investor score from profitability, growth, balance sheet, valuation and cash flow; buzz-only names get their rating capped |
-| 🛡️ **Risk tools** | 1%-rule position sizing with ATR-based stops, position and sector exposure limits, and a pre-trade check |
-| 📓 **Decision journal** | Trade plans with a pre-trade checklist, an AI devil's advocate ("Ask the bear"), and process-vs-outcome grading |
-| 🌱 **Long-term investing** | Lot-level tracking across 401(k) / IRA / taxable, target allocation and rebalancing, a paycheck investing planner, holding periods and wash-sale warnings |
-| 🩺 **Data health** | Per-source health for every scan, a scan trust score, and concrete fix hints when a feed is blocked or capped |
-| 🌙 **23/5 market aware** | Overnight, pre-market and after-hours sessions, NYSE holidays, and gap-at-open alerts |
-| 📊 **Proves itself** | Performance tracking, per-source backtests ("does TikTok actually predict anything?") and weight tuning |
-| 🔔 **Alerts anywhere** | Take-profit, stop-loss, trailing stop, sentiment flips, watchlist targets, sector rotation, gaps. Sent to Windows, Discord or your phone (ntfy) |
-| 📚 **Learning hub** | 140+ plain-language terms, guides and flashcards; hover any dotted label in the app to learn what it means |
-| ⚡ **Fast** | Stale-while-revalidate caching, prefetching and gzip, so tab switches take ~30 ms |
+| **Pipeline & Today** | Every idea sits on one board, from Spotted to Reviewed, with one next step each. A trade inbox links broker-synced buys and sells back to your plans, and the Today list shows what needs you |
+| **Linked accounts** | Read-only Fidelity (and other broker) sync through SnapTrade Personal, or drop in Fidelity's positions CSV. Accounts, positions and cost basis flow into Portfolio, risk and alerts. It never places orders |
+| **Market map & Compare** | A full-screen treemap of sectors, your holdings or top signals; normalized multi-ticker charts with volatility, drawdown and a correlation grid; Buy-list streaks |
+| **Ask the desk** | An AI analyst (uses your Anthropic key) that sees your scans, holdings, watchlist and journal, always gives the bear case, and explains the terms it uses |
+| **Quests** | MMO-style achievements for good habits like sizing, journaling, diversifying and reviewing. Nothing rewards trading volume or returns |
+| **Multi-source signals** | Reddit, ApeWisdom, StockTwits and 23 news feeds, plus X, TikTok, YouTube, congress trades and Finviz insider buys through Apify |
+| **0–100 Signal Score** | Six components (volume, velocity, social and news sentiment, momentum, smart money), with weights you can tune from forward returns |
+| **Smart money** | SEC Form 4 insider buys, congress trades, unusual options activity and analyst stance |
+| **Ready for real money?** | A report card that grades the **signal track record**. Each past Buy / Strong Buy counts as a hypothetical equal-weight buy held 10 trading days and compared with SPY after costs. You get win rate, expectancy, an equity curve, bootstrap confidence ranges, walk-forward checks and a strict readiness gate |
+| **Quality layer** | A separate 0–100 Investor score built from profitability, growth, balance sheet, valuation and cash flow. Names with buzz and weak fundamentals get their rating capped |
+| **Risk tools** | 1%-rule position sizing with ATR-based stops, position and sector exposure limits, and a pre-trade check |
+| **Decision journal** | Trade plans with a pre-trade checklist, a devil's advocate ("Ask the bear"), and grading that keeps process and outcome apart |
+| **Long-term investing** | Lot-level tracking across 401(k), IRA and taxable accounts, target allocation and rebalancing, a paycheck investing planner, holding periods and wash-sale warnings |
+| **Data health** | What each source delivered in every scan, a scan trust score, and specific fixes when a feed is blocked or capped |
+| **23/5 market hours** | Overnight, pre-market and after-hours sessions, NYSE holidays, and gap-at-open alerts |
+| **Performance tracking** | How past calls did, per-source backtests ("does TikTok predict anything?") and weight tuning |
+| **Alerts** | Take-profit, stop-loss, trailing stop, sentiment flips, watchlist targets, sector rotation and gaps, sent to Windows, Discord or your phone (ntfy) |
+| **Learning hub** | 140+ plain-language terms, guides and flashcards. Hover any dotted label in the app to see what it means |
+| **Speed** | Stale-while-revalidate caching, prefetching and gzip, so switching tabs takes about 30 ms |
 
 ## Screenshots
 
@@ -66,8 +68,8 @@ StockFinder reads Reddit, StockTwits, X, TikTok, YouTube, news, SEC filings, con
 
 ## Quick start (Windows)
 
-1. **Build the app once:** double-click **`build_exe.bat`**. The first build takes a couple of minutes and drops **`StockFinder.exe`** in the folder.
-2. **Launch** `StockFinder.exe`. It opens in its own window, adds a tray icon and a Start-menu entry.
+1. **Build the app once:** double-click **`build_exe.bat`**. The first build takes a couple of minutes and puts **`StockFinder.exe`** in the folder.
+2. **Launch** `StockFinder.exe`. It opens in its own window and adds a tray icon and a Start-menu entry.
 3. **Pin it:** right-click the taskbar icon → **Pin to taskbar**.
 4. Open **Settings** and paste your **Apify token** (optional). That turns on X, TikTok, YouTube, congress trades and Finviz insider buys.
 5. Hit **Scan** (or press `S`).
@@ -85,34 +87,34 @@ python launcher.py --browser                # open in your browser instead
 python -m stockfinder.cli scan --depth deep # scan in the terminal
 ```
 
-On Windows, `start.bat` runs from source with a console that shows errors; `run.sh` is the macOS/Linux equivalent. Builds and the Python environment live in `%LOCALAPPDATA%\StockFinder`, outside OneDrive, because OneDrive locks files mid-sync and breaks PyInstaller.
+On Windows, `start.bat` runs from source with a console that shows errors; `run.sh` does the same on macOS/Linux. Builds and the Python environment live in `%LOCALAPPDATA%\StockFinder`, outside OneDrive, because OneDrive locks files mid-sync and breaks PyInstaller.
 </details>
 
 ## Configuration
 
-Settings live in **`config.yaml`** next to the app. It's created on first run and edited from the Settings page, and it **is never committed** (see `.gitignore`). `config.example.yaml` documents every option.
+Settings live in **`config.yaml`** next to the app. It's created on first run, you edit it from the Settings page, and it **is never committed** (see `.gitignore`). `config.example.yaml` documents every option.
 
 | Key / service | Needed? | Unlocks |
 |---|---|---|
 | — | no | Reddit, ApeWisdom, StockTwits, news, Yahoo fundamentals & options, SEC EDGAR, Fear & Greed, Nasdaq earnings, CoinGecko |
 | Apify token | optional | X, TikTok, YouTube, congress trades, Finviz insider buys, Reddit fallback |
 | Finnhub | optional (free) | better earnings calendar |
-| Anthropic API key | optional | **Explain this**: a bull / bear / what-to-check brief per ticker |
-| Fidelity positions CSV | no key | **Accounts** page: drop Fidelity's Positions download to see every account and mirror it into Portfolio |
+| Anthropic API key | optional | **Ask the desk**, **Ask the bear**, and **Explain this** (a bull / bear / what-to-check brief per ticker) |
+| Fidelity positions CSV | no key | **Accounts** page: drop in Fidelity's Positions download to see every account and mirror it into Portfolio |
 | SnapTrade Personal API key | optional (free for personal use) | automatic, read-only Fidelity (and other broker) sync every 15 min during market hours |
-| Alpaca | optional (free) | read-only position sync (sandbox switch is for testing only) |
+| Alpaca | optional (free) | read-only position sync |
 | Discord webhook / ntfy topic | optional | push alerts to a channel or your phone |
 
 <details>
 <summary><b>Keeping Apify cheap</b></summary>
 
-Each Apify source is a **job** (Settings → Apify) with an Actor, an input, a refresh interval and a max item count. Results are cached, so a 30-minute auto-scan doesn't re-buy the same tweets.
+Each Apify source is a **job** (Settings → Apify) with an Actor, an input, a refresh interval and a max item count. Results are cached, so a 30-minute auto-scan doesn't pay for the same tweets twice.
 
 * **Quick** scans never call Apify (cache only)
 * **Standard** refreshes due jobs in the background, and the next scan uses the fresh data
 * **Deep / Max** wait for due jobs to finish
 
-`max_items` caps results per run and **Max $ per run** is a hard spend cap that Apify enforces. Inputs support placeholders: `{cashtags}`, `{tickers}`, `{cashtag_query}`, `{today}`, `{days_ago_7}`, `{days_ago_30}`.
+`max_items` caps results per run, and **Max $ per run** is a hard spend cap that Apify enforces. Inputs support placeholders: `{cashtags}`, `{tickers}`, `{cashtag_query}`, `{today}`, `{days_ago_7}`, `{days_ago_30}`.
 </details>
 
 ## How the score works
@@ -129,9 +131,9 @@ Every ticker gets a 0–100 **Signal Score**:
 | Smart money | insider buys, congress buys, unusual call flow, analyst stance |
 
 Ratings: **Strong Buy** ≥ 75 · **Buy** ≥ 60 · **Watch** ≥ 45 · **Neutral** ≥ 30 · **Avoid**.
-High-risk meme names are split into a separate, guardrailed **Degen** section with risk tiers and position-size warnings.
+High-risk meme names go in a separate **Degen** section with risk tiers and position-size warnings.
 
-The **Performance** tab measures how past calls actually did; the tuner suggests new weights with an out-of-sample check, and source backtests show which feeds carry real edge.
+The **Performance** tab tracks how past calls did. The tuner suggests new weights and tests them on data it didn't fit, and source backtests show which feeds have any edge.
 
 ## Project layout
 
@@ -151,7 +153,7 @@ stockfinder/
   web/                   dashboard (index.html, app.js, learn.js glossary, icons)
   web/mods/              feature modules that plug into the UI via sf-registry.js
   seed/                  deterministic demo data (used offline and in tests)
-tests/                   262 offline tests
+tests/                   385 offline tests
 docs/screenshots/        README images
 ```
 
@@ -160,14 +162,14 @@ Your data stays local and untracked: `config.yaml` (settings and keys), `data/st
 ## Development
 
 ```bash
-python -m pytest -q tests     # 262 tests, fully offline (demo data, no network)
+python -m pytest -q tests     # 385 tests, fully offline (demo data, no network)
 ```
 
-GitHub Actions runs the test suite and a JavaScript syntax check on every push. When nothing live is reachable, the app starts in **demo mode** with deterministic sample data. Accounts or alerts created in demo mode never leak into live tracking.
+GitHub Actions runs the test suite and a JavaScript syntax check on every push. When nothing live is reachable, the app starts in **demo mode** with deterministic sample data. Accounts or alerts created in demo mode never carry over into live tracking.
 
 ## Troubleshooting
 
-* **Blank window:** the native window needs Microsoft Edge WebView2 (built into Windows 10/11). StockFinder falls back to an Edge app window automatically; check `data/stockfinder.log`.
+* **Blank window:** the native window needs Microsoft Edge WebView2 (built into Windows 10/11). If it's missing, StockFinder opens an Edge app window instead. Check `data/stockfinder.log`.
 * **"Reddit blocked → ApeWisdom/Apify":** Reddit rate-limited the anonymous scrape. ApeWisdom still covers Reddit, and the Apify fallback job runs if you've added a token.
 * **An Apify job fails:** open it in Settings to see the error. Usually the Actor was renamed, wants different input fields, or you hit your monthly limit.
 * **DEMO DATA badge:** nothing live was reachable at startup (firewall, VPN or offline). Restart once you're online.

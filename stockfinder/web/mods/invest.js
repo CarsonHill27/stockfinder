@@ -16,7 +16,7 @@
   const todayIso = () => (S.d&&S.d.today) || new Date().toISOString().slice(0,10);
   const termBdg = (t, days) => t==='long'
     ? `<span class="bdg iv-lt" title="Held more than 1 year">${T('long_term_capital_gains','long')}</span>`
-    : `<span class="bdg iv-st" title="Held 1 year or less${days!=null?` — long-term in ${days} day${days===1?'':'s'}`:''}">${T('short_term_capital_gains','short')}</span>`;
+    : `<span class="bdg iv-st" title="Held 1 year or less${days!=null?` · long-term in ${days} day${days===1?'':'s'}`:''}">${T('short_term_capital_gains','short')}</span>`;
   const acctChip = a => `<span class="chip ${['roth_ira','trad_ira','401k','hsa'].includes(a)?'iv-adv':''}">${esc(ACCT_SHORT[a]||a)}</span>`;
 
   SF.css(`
@@ -96,13 +96,13 @@
         ${driftStat}
         ${stat(`Next contribution${Q('dollar_cost_averaging')}`, nc&&s.dca_amount?fd(nc.date,false):'—', '', nc&&s.dca_amount?`${money(s.dca_amount)} · ${esc((FREQ.find(f=>f[0]===s.dca_frequency)||[0,''])[1].toLowerCase())}`:'set a paycheck plan below')}
       </div>
-      ${t.missing_prices&&t.missing_prices.length?`<div class="warnbox" style="margin-bottom:14px">No current price for ${t.missing_prices.map(esc).join(', ')} — valued at cost basis until a quote comes in.</div>`:''}
+      ${t.missing_prices&&t.missing_prices.length?`<div class="warnbox" style="margin-bottom:14px">No current price for ${t.missing_prices.map(esc).join(', ')}. Valued at cost basis until a quote comes in.</div>`:''}
       <div class="grid g-dash">
         <div class="grid" style="align-content:start">
           <div class="panel" id="ivAlloc">${allocPanel()}</div>
           <div class="panel">${ph('layers',`${T('tax_lot','Tax lots')}`, empty?'':`${d.lots.length} open · ${T('short_term_capital_gains','short-term')} = held 1 year or less`)}
             ${lotsTable()}</div>
-          <div class="panel">${ph('portfolio','Accounts', 'the lots you enter here — linked brokerage accounts live on the Accounts page')}${acctTable()}</div>
+          <div class="panel">${ph('portfolio','Accounts', 'lots you enter here (linked brokerage accounts are on the Accounts page)')}${acctTable()}</div>
           <div class="panel" id="ivTargets">${targetsPanel()}</div>
           ${(d.sales||[]).length?`<div class="panel">${ph('rotate','Recorded sales', 'realized gains · newest first')}${salesTable()}</div>`:''}
         </div>
@@ -113,7 +113,7 @@
         </div>
       </div>
       <div class="panel iv-proj" id="ivProj" style="margin-top:14px">${projPanel()}</div>
-      <div class="disclaimer"><b>Educational tracking, not financial or tax advice.</b> StockFinder never places orders and doesn't recommend funds — any example allocation is a textbook illustration. Tax rules here (holding periods, wash sales, account types) are simplified, and limits and rules change every year: verify with the IRS or a tax professional before acting. Projections are illustrative, not forecasts.</div>`;
+      <div class="disclaimer"><b>Educational tracking, not financial or tax advice.</b> StockFinder never places orders and doesn't recommend funds. Any example allocation is a textbook illustration. Tax rules here (holding periods, wash sales, account types) are simplified, and limits and rules change every year: verify with the IRS or a tax professional before acting. Projections are illustrative, not forecasts.</div>`;
     bindAfterDraw();
   }
 
@@ -122,7 +122,7 @@
     const d=S.d, al=d.allocation||{}, s=d.settings||{}, rows=al.rows||[];
     const head=ph('pie',`${T('asset_allocation','Allocation')} vs target`, al.has_targets?`band ±${s.rebalance_band_pct} pts ${Q('drift')}`:'',
       al.has_targets&&!d.lots.length?'':al.has_targets?(al.needs_rebalance?'<span class="chip amb">rebalance suggested</span>':'<span class="chip pos">in band</span>'):'');
-    if(!rows.length) return head+`<div class="empty">No holdings yet. Add your first buy on the right${al.has_targets?'':' and set target percentages'} — this chart then shows where each fund sits against your target mix.</div>`;
+    if(!rows.length) return head+`<div class="empty">No holdings yet. Add your first buy on the right${al.has_targets?'':' and set target percentages'}, and this chart will show where each fund sits against your target mix.</div>`;
     const scale=Math.min(100, Math.max(...rows.map(r=>Math.max(r.current_pct, r.target_pct||0)+(al.has_targets?s.rebalance_band_pct:0)))*1.08) || 100;
     const X=v=>Math.max(0,Math.min(100, v/scale*100));
     const band=s.rebalance_band_pct||5;
@@ -140,7 +140,7 @@
       <span><i style="width:2px;height:12px;background:var(--txt)"></i>target</span>
       <span><i style="width:14px;height:8px;background:var(--cyan-t);border:1px dashed var(--cyan-b)"></i>±${band}-pt band</span>
       <span><i style="width:14px;height:8px;border-radius:3px;background:var(--amber)"></i>outside the band</span></div>`
-      :`<div class="infobox" style="margin:0 16px 12px">No target mix set yet — these are just current weights. Set targets below to see ${T('drift','drift')} and rebalancing plans.</div>`;
+      :`<div class="infobox" style="margin:0 16px 12px">No target mix set yet, so these are just current weights. Set targets below to see ${T('drift','drift')} and rebalancing plans.</div>`;
     return head+`<div class="iv-alloc">${body}</div>`+leg;
   }
 
@@ -161,7 +161,7 @@
         <td style="text-align:right;white-space:nowrap;padding-left:4px"><button class="sm" onclick='SFI.sellAsk(${JSON.stringify(l.account)},${JSON.stringify(l.ticker)},${l.id})'>Sell</button>
           <button class="sm ghost" title="Remove this lot (entered by mistake)" onclick="SFI.delAsk(${l.id})">${ic('x',12)}</button></td></tr>`).join('')}
       </tbody></table></div>
-      <div class="footnote">${T('short_term_capital_gains','Short-term')} = held 1 year or less; ${T('long_term_capital_gains','long-term')} starts the day after the 1-year anniversary. Holding period only matters for taxable accounts — trades inside a 401(k)/IRA/HSA aren't taxed when you sell.</div>`;
+      <div class="footnote">${T('short_term_capital_gains','Short-term')} = held 1 year or less; ${T('long_term_capital_gains','long-term')} starts the day after the 1-year anniversary. Holding period only matters for taxable accounts. Trades inside a 401(k)/IRA/HSA aren't taxed when you sell.</div>`;
   }
   function acctTable(){
     const a=S.d.accounts||[];
@@ -191,7 +191,7 @@
   function rebPanel(){
     const r=S.reb, al=r.allocation||{}, s=r.settings||{};
     const head=ph('scale',T('rebalancing','Rebalance'), al.needs_rebalance?'drift past your band':al.has_targets?'within your band':'');
-    if(!al.has_targets) return head+`<div class="pad mutc" style="font-size:12.5px">Set a target mix below and this card shows where new money should go to keep it on track — without selling anything.</div>`;
+    if(!al.has_targets) return head+`<div class="pad mutc" style="font-size:12.5px">Set a target mix below and this card shows where new money should go to keep it on track, without selling anything.</div>`;
     if(!(S.d.lots||[]).length) return head+`<div class="pad mutc" style="font-size:12.5px">Add your holdings to compare them with your targets.</div>`;
     const seg=`<div class="segs sm" style="margin:12px 16px 4px">${[['cash','Cash only'],['full','Full rebalance']].map(([k,l])=>`<button class="seg ${S.rebMode===k?'on':''}" onclick="SFI.rebMode('${k}')">${l}</button>`).join('')}</div>`;
     const cashRow=`<form class="pad" style="padding-top:8px;padding-bottom:6px;display:flex;gap:8px;align-items:end" onsubmit="return SFI.rebCash(event)">
@@ -207,7 +207,7 @@
           ${c.cash_to_full!=null?`<div class="iv-kv"><span>New money to fully rebalance (no selling)</span><span class="num">${money(c.cash_to_full)}</span></div>`:''}
           ${c.untargeted&&c.untargeted.length?`<div class="iv-kv"><span>Not in your targets</span><span>${c.untargeted.map(esc).join(', ')}</span></div>`:''}</div>`
         : `<div class="pad mutc" style="font-size:12.5px">Enter an amount of new money to see how to split it.${c.cash_to_full!=null?` About <b>${money(c.cash_to_full)}</b> of new money would bring everything back to target without selling.`:''}</div>`;
-      body += `<div class="footnote">${esc(c.note)} New money goes to the most underweight funds first — the tax-friendly way to rebalance a taxable account.</div>`;
+      body += `<div class="footnote">${esc(c.note)} New money goes to the most underweight funds first, which is the tax-friendly way to rebalance a taxable account.</div>`;
     } else {
       const f=r.full, tr=f.trades||[];
       body = tr.length ? `<div class="iv-plan">${tr.map(x=>`<div class="iv-buy"><span class="bdg ${x.action==='buy'?'held':'iv-wash'}" style="margin-left:0">${x.action}</span>${tkLink(x.ticker)}
@@ -217,7 +217,7 @@
           <td class="num ${cls(p.est_gain)}">${money(p.est_gain)}</td><td>${p.tax_advantaged?'<span class="mutc" style="font-size:11px">no tax</span>':termBdg(p.term,p.days_to_long)}</td></tr>
           ${p.short_term_flag?`<tr><td colspan="4" class="wrap amb" style="font-size:11.5px;padding-top:0">${esc(p.note)}</td></tr>`:''}`).join('')}</tbody></table></div>`:''}
         ${(f.notes||[]).length?`<div class="pad" style="padding-top:6px">${f.notes.map(n=>`<div class="iv-kv"><span style="color:var(--txt)">${esc(n)}</span></div>`).join('')}</div>`:''}`
-        : `<div class="pad mutc">Already on target — nothing to trade.</div>`;
+        : `<div class="pad mutc">Already on target. Nothing to trade.</div>`;
       body += `<div class="footnote">Puts every fund exactly back on target. Sells come from tax-advantaged accounts first, then taxable losses, then long-term gains, and ${T('short_term_capital_gains','short-term gains')} last. Usually the cash-only route is gentler.</div>`;
     }
     return head+seg+cashRow+body;
@@ -302,7 +302,7 @@
         <label class="f">Date bought<input id="ivDt" type="date" max="${todayIso()}" value="${todayIso()}"></label>
         <label class="f">Note · optional<input id="ivNote" maxlength="200" placeholder="e.g. paycheck"></label></div>
       <div style="display:flex;gap:8px;margin-top:10px;align-items:center"><button class="primary" type="submit">${ic('plus',13)} Add lot</button>
-        <span class="mutc" style="font-size:11.5px">Bookkeeping only — no order is placed.</span></div></form>`;
+        <span class="mutc" style="font-size:11.5px">Bookkeeping only. No order is placed.</span></div></form>`;
   }
   function targetsPanel(){
     const s=S.d.settings||{}, tg=S.editTargets||s.targets||[];
@@ -314,7 +314,7 @@
           <div style="display:flex;gap:8px;align-items:center"><button class="sm" type="button" onclick="SFI.tAdd()">${ic('plus',12)} Add fund</button><span class="spacer" style="flex:1"></span><span class="iv-sum num" id="ivTgSum"></span></div>
         </div>
         <div>
-          ${s.targets_sample?`<div class="infobox" style="margin-bottom:10px">Sample: a common textbook "three-fund" split (US stocks / international stocks / bonds). It's an illustration, not advice — replace it with your own.</div>`:''}
+          ${s.targets_sample?`<div class="infobox" style="margin-bottom:10px">Sample: a common textbook "three-fund" split (US stocks / international stocks / bonds). It's an illustration, not advice. Replace it with your own.</div>`:''}
           <div class="iv-kv" style="align-items:center"><span>Rebalance band ${Q('drift')}</span><span style="display:flex;align-items:center;gap:6px">± <input id="ivBand" type="number" step="0.5" min="0.5" max="50" value="${s.rebalance_band_pct}" style="width:72px;min-width:0"> pts</span></div>
           <div class="iv-kv" style="align-items:center;margin-top:6px"><label class="chk" style="font-size:12.5px"><input type="checkbox" id="ivNotify" ${s.notify_rebalance?'checked':''}> Alert me when drift passes the band</label></div>
           <div style="display:flex;justify-content:flex-end;margin-top:10px"><button class="sm" id="ivTgSave" onclick="SFI.tSave()">${ic('check',12)} Save targets</button></div>
@@ -371,7 +371,7 @@
   function delAsk(id){
     const l=(S.d.lots||[]).find(x=>x.id===id); if(!l) return;
     openModal(ph('x',`Remove ${esc(l.ticker)} lot`,'','<button class="sm" onclick="closeModal()">✕</button>')+`<div class="pad">
-      <div style="font-size:12.5px;line-height:1.55">Remove the ${fmtSh(l.shares)}-share ${esc(l.ticker)} lot bought ${fd(l.date)} in your ${esc(l.account_label)}? Use this for entries made by mistake — it also removes any sales recorded against it. To record selling it, use <b>Sell</b> instead.</div>
+      <div style="font-size:12.5px;line-height:1.55">Remove the ${fmtSh(l.shares)}-share ${esc(l.ticker)} lot bought ${fd(l.date)} in your ${esc(l.account_label)}? Use this for entries made by mistake. It also removes any sales recorded against it. To record selling it, use <b>Sell</b> instead.</div>
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px"><button class="ghost" onclick="closeModal()">Cancel</button><button class="dangerfill" onclick="SFI.delGo(${id})">${ic('x',13)} Remove lot</button></div></div>`);
   }
   async function delGo(id){ try{ await api('/api/invest/lot/'+id,{method:'DELETE'}); closeModal(); toast('Lot removed'); await render(); }catch(err){ toast(err.message, 5000); } }
@@ -395,7 +395,7 @@
     S.sell={account, ticker, lots, method:lotId&&lots.length>1?'specific':'fifo', pick:new Set(lotId?[lotId]:[])};
     openModal(ph('portfolio',`Record a sale · ${esc(ticker)}`, esc(lots[0].account_label),'<button class="sm" onclick="closeModal()">✕</button>')+`
       <form class="pad" onsubmit="return SFI.sellGo(event)" autocomplete="off">
-        <div style="font-size:12.5px">You hold <b>${fmtSh(tot)}</b> shares in ${lots.length} ${T('tax_lot',lots.length===1?'lot':'lots')}${px?` · now ${money(px)}`:''}. This records a sale you made at your broker — it doesn't place one.</div>
+        <div style="font-size:12.5px">You hold <b>${fmtSh(tot)}</b> shares in ${lots.length} ${T('tax_lot',lots.length===1?'lot':'lots')}${px?` · now ${money(px)}`:''}. This records a sale you made at your broker. It doesn't place one.</div>
         <div style="margin-top:12px" class="segs" id="ivMeth">${[['fifo','First in, first out'],['hifo','Highest cost first'],['specific','Pick lots']].map(([k,l])=>`<button type="button" class="seg ${S.sell.method===k?'on':''}" data-m="${k}">${l}</button>`).join('')}</div>
         <div id="ivSellLots"></div>
         <div class="iv-form" style="margin-top:10px;grid-template-columns:repeat(3,minmax(0,1fr))">
@@ -488,60 +488,60 @@
    why:'StockFinder\'s Signals and Portfolio pages are satellite tools; the Long-term page tracks the core.', watch:'Decide the satellite cap in advance and don\'t refill it from the core after losses.', where:W, related:['index_fund','asset_allocation','position_size']},
   {id:'index_fund', term:'Index fund', cat:'invest', short:'A fund that simply holds everything in a market index instead of picking stocks.',
    body:'An index fund tracks a list such as the whole US market or the S&P 500. Because nobody is paid to pick stocks, fees are usually very low. Over long periods most actively managed funds have trailed comparable index funds after fees.',
-   why:'Broad index funds are the textbook building block of a long-term core.', watch:'"Index" doesn\'t mean diversified — a narrow sector index is still a concentrated bet. Check what the index actually holds.', where:W, related:['etf','expense_ratio','core_satellite']},
+   why:'Broad index funds are the textbook building block of a long-term core.', watch:'"Index" doesn\'t mean diversified. A narrow sector index is still a concentrated bet. Check what the index actually holds.', where:W, related:['etf','expense_ratio','core_satellite']},
   {id:'etf', term:'ETF (exchange-traded fund)', cat:'invest', short:'A fund that trades on the stock exchange like a single stock.',
    body:'An ETF holds a basket of investments (often an index) and you buy or sell shares of it during market hours. Mutual funds do the same job but trade once a day at the closing price; many 401(k) plans offer mutual funds instead.',
    why:'Prices for ETFs come from the same quote feeds as stocks, so the Long-term page can value them automatically.', watch:'Compare the expense ratio and what it holds, not just the ticker or the name.', where:W, related:['index_fund','expense_ratio']},
   {id:'expense_ratio', term:'Expense ratio', cat:'invest', short:'The yearly fee a fund charges, as a % of what you hold in it.',
-   body:'A 0.05% expense ratio costs $5 a year per $10,000; 1% costs $100. It comes out of the fund automatically, so you never see a bill — but over decades the difference compounds into a large amount.',
+   body:'A 0.05% expense ratio costs $5 a year per $10,000; 1% costs $100. It comes out of the fund automatically, so you never see a bill, but over decades the difference compounds into a large amount.',
    why:'Cost is one of the few things about a fund you control and know in advance.', watch:'Check the fund\'s own page or your 401(k) plan documents; the cheapest option in a plan can differ from what\'s cheapest elsewhere.', where:W, related:['index_fund','compounding']},
-  {id:'asset_allocation', term:'Asset allocation', cat:'invest', short:'How your money is split between kinds of investments — e.g. US stocks, international stocks, bonds.',
-   body:'Your target mix decides most of a long-term portfolio\'s ups and downs. More stocks: higher expected growth and bigger drops; more bonds: smoother but slower. There is no single right mix — it depends on timeline and how much of a drop you can sit through.',
+  {id:'asset_allocation', term:'Asset allocation', cat:'invest', short:'How your money is split between kinds of investments, e.g. US stocks, international stocks, bonds.',
+   body:'Your target mix decides most of a long-term portfolio\'s ups and downs. More stocks: higher expected growth and bigger drops; more bonds: smoother but slower. There is no single right mix. It depends on your timeline and how much of a drop you can sit through.',
    why:'Set your targets on the Long-term page; it measures every holding against them.', watch:'A sample split shown in demo mode is a textbook illustration, not a recommendation.', where:W, related:['rebalancing','drift','core_satellite']},
   {id:'rebalancing', term:'Rebalancing', cat:'invest', short:'Nudging your holdings back toward your target mix after markets move them.',
    body:'If stocks rally, they grow past their target share and your risk quietly rises. Rebalancing restores the mix. The gentlest way is to send new contributions to whatever is underweight (no selling, so no tax). A full rebalance also sells what\'s overweight.',
-   why:'The Rebalance card shows the cash-only plan first and a full buy/sell plan with tax notes.', watch:'Selling in a taxable account can realize gains — rebalance inside 401(k)/IRA accounts or with new money when you can.', where:W, related:['drift','asset_allocation','short_term_capital_gains']},
+   why:'The Rebalance card shows the cash-only plan first and a full buy/sell plan with tax notes.', watch:'Selling in a taxable account can realize gains. Rebalance inside 401(k)/IRA accounts or with new money when you can.', where:W, related:['drift','asset_allocation','short_term_capital_gains']},
   {id:'drift', term:'Drift', cat:'invest', short:'How far a holding\'s current share is from its target, in percentage points.',
    body:'Target 60%, currently 65.4% → drift +5.4 points. A <b>rebalance band</b> (say ±5 points) sets how much drift you tolerate before acting, which avoids constant tiny trades.',
    why:'StockFinder can alert you once when a holding drifts past your band.', watch:'Drift is measured across all your long-term accounts combined.', where:W, related:['rebalancing','asset_allocation']},
-  {id:'dollar_cost_averaging', term:'Dollar-cost averaging (DCA)', cat:'invest', short:'Investing a fixed amount on a schedule — e.g. every paycheck — whatever the market is doing.',
+  {id:'dollar_cost_averaging', term:'Dollar-cost averaging (DCA)', cat:'invest', short:'Investing a fixed amount on a schedule (every paycheck, say), whatever the market is doing.',
    body:'You buy more shares when prices are low and fewer when they\'re high, and you never have to decide when to get in. Investing from each paycheck is DCA by default.',
-   why:'The paycheck plan shows your next contribution dates and how to split each one toward your target mix.', watch:'With a lump sum already in hand, investing it all at once has historically come out ahead more often than spreading it out — DCA\'s main benefit is habit and nerves.', where:W, related:['compounding','rebalancing']},
+   why:'The paycheck plan shows your next contribution dates and how to split each one toward your target mix.', watch:'With a lump sum already in hand, investing it all at once has historically come out ahead more often than spreading it out. DCA\'s main benefit is habit and nerves.', where:W, related:['compounding','rebalancing']},
   {id:'tax_lot', term:'Tax lot', cat:'invest', short:'One purchase: the shares, the price you paid and the date. Each lot has its own gain and holding period.',
    body:'Buy VTI three times and you own three lots. When you sell, which lots you sell decides your gain and whether it\'s short- or long-term. Common methods: <b>FIFO</b> (oldest first, the usual default), highest cost first, or picking specific lots.',
-   why:'The Long-term page tracks lots so you can see before selling what each choice would realize.', watch:'Your broker\'s lot method is what counts for taxes — set it there before you sell.', where:W, related:['cost_basis','short_term_capital_gains','long_term_capital_gains']},
-  {id:'cost_basis', term:'Cost basis', cat:'invest', short:'What you paid for an investment — the starting point for measuring gain or loss.',
+   why:'The Long-term page tracks lots so you can see before selling what each choice would realize.', watch:'Your broker\'s lot method is what counts for taxes, so set it there before you sell.', where:W, related:['cost_basis','short_term_capital_gains','long_term_capital_gains']},
+  {id:'cost_basis', term:'Cost basis', cat:'invest', short:'What you paid for an investment. Gains and losses are measured from it.',
    body:'For a lot, cost basis = shares × price paid (fees can be included). Gain = what you sell for minus cost basis. A wash sale can add a disallowed loss to the replacement shares\' basis.',
    why:'Shown per lot and per account so you can see unrealized gains before selling.', watch:'Reinvested dividends create new lots with their own basis.', where:W, related:['tax_lot','wash_sale']},
-  {id:'short_term_capital_gains', term:'Short-term capital gains', cat:'invest', short:'Profit on something held one year or less — in the US usually taxed like ordinary income.',
+  {id:'short_term_capital_gains', term:'Short-term capital gains', cat:'invest', short:'Profit on something held one year or less. In the US it\'s usually taxed like ordinary income.',
    body:'Holding period starts the day after you buy. Sell on or before the one-year anniversary and the gain is short-term. In a taxable account that can mean a noticeably higher tax rate than long-term.',
-   why:'Each taxable lot shows how many days until it turns long-term.', watch:'Doesn\'t apply inside 401(k)s, IRAs and HSAs. Rules are simplified here — check current IRS guidance.', where:W, related:['long_term_capital_gains','tax_lot']},
-  {id:'long_term_capital_gains', term:'Long-term capital gains', cat:'invest', short:'Profit on something held more than one year — usually taxed at lower rates than short-term.',
+   why:'Each taxable lot shows how many days until it turns long-term.', watch:'Doesn\'t apply inside 401(k)s, IRAs and HSAs. Rules are simplified here, so check current IRS guidance.', where:W, related:['long_term_capital_gains','tax_lot']},
+  {id:'long_term_capital_gains', term:'Long-term capital gains', cat:'invest', short:'Profit on something held more than one year. Usually taxed at lower rates than short-term.',
    body:'Long-term starts the day after the one-year anniversary of the purchase. Rates depend on income and change over time.',
    why:'The "% long-term" figure and lot badges show how much of your taxable money already qualifies.', watch:'Verify current rates and thresholds each year.', where:W, related:['short_term_capital_gains','tax_lot']},
-  {id:'wash_sale', term:'Wash sale', cat:'invest', short:'Selling at a loss and buying the same (or substantially identical) investment within 30 days before or after — the loss can\'t be claimed yet.',
-   body:'The window is 61 days: 30 before the sale, the sale day, 30 after. Purchases in any of your accounts count — including IRAs, where the loss may be lost for good. "Substantially identical" isn\'t precisely defined, so two funds tracking the same index may count.',
-   why:'StockFinder flags possible wash sales when you record a loss sale or a nearby buy. It\'s informational only.', watch:'Automatic reinvestment of dividends can trigger it too. The rules are nuanced — ask a tax professional.', where:W, related:['cost_basis','tax_lot']},
+  {id:'wash_sale', term:'Wash sale', cat:'invest', short:'Selling at a loss and buying the same (or substantially identical) investment within 30 days before or after. The loss can\'t be claimed yet.',
+   body:'The window is 61 days: 30 before the sale, the sale day, 30 after. Purchases in any of your accounts count, including IRAs, where the loss may be lost for good. "Substantially identical" isn\'t precisely defined, so two funds tracking the same index may count.',
+   why:'StockFinder flags possible wash sales when you record a loss sale or a nearby buy. It\'s informational only.', watch:'Automatic reinvestment of dividends can trigger it too. The rules are nuanced, so ask a tax professional.', where:W, related:['cost_basis','tax_lot']},
   {id:'roth_ira', term:'Roth IRA', cat:'invest', short:'A retirement account funded with after-tax money; qualified withdrawals later are tax-free.',
    body:'You don\'t get a deduction now, but growth and qualified withdrawals in retirement aren\'t taxed. Yearly contribution limits and income limits apply and change, so check the current IRS numbers.',
    why:'Trades inside a Roth don\'t create taxable gains, so it\'s a tax-friendly place to rebalance.', watch:'Early withdrawals of earnings can be taxed and penalized.', where:W, related:['traditional_ira','401k_match']},
   {id:'traditional_ira', term:'Traditional IRA', cat:'invest', short:'A retirement account where contributions may be tax-deductible and withdrawals are taxed later.',
    body:'Growth is tax-deferred: no tax while it stays in the account, ordinary income tax when you withdraw in retirement. Whether contributions are deductible depends on income and workplace-plan coverage.',
-   why:'Like a Roth, selling inside it doesn\'t trigger capital-gains tax.', watch:'Limits and deduction rules change yearly — verify them.', where:W, related:['roth_ira','401k_match']},
-  {id:'401k_match', term:'401(k) match', cat:'invest', short:'Money your employer adds to your 401(k) when you contribute — e.g. 50% of what you put in, up to 6% of pay.',
+   why:'Like a Roth, selling inside it doesn\'t trigger capital-gains tax.', watch:'Limits and deduction rules change yearly, so verify them.', where:W, related:['roth_ira','401k_match']},
+  {id:'401k_match', term:'401(k) match', cat:'invest', short:'Money your employer adds to your 401(k) when you contribute, e.g. 50% of what you put in, up to 6% of pay.',
    body:'If your employer matches, contributing at least enough to get the full match is often described as the highest "return" available, since it\'s an immediate bonus on your contribution. Matches can have a vesting schedule.',
    why:'Order-of-operations guides usually put the match right after an emergency fund.', watch:'Check your plan\'s match formula, vesting and fund fees in your benefits documents.', where:W, related:['roth_ira','core_satellite']},
-  {id:'compounding', term:'Compounding', cat:'invest', short:'Growth on top of earlier growth — why time in the market matters so much.',
+  {id:'compounding', term:'Compounding', cat:'invest', short:'Growth on top of earlier growth. It\'s why time in the market matters so much.',
    body:'If $1,000 grows 7% it becomes $1,070; next year 7% applies to $1,070. Over decades this snowballs: most of a long-term balance can end up being growth rather than contributions.',
-   why:'The projection on the Long-term page shows contributions vs illustrative growth at 4%, 7% and 10%.', watch:'Real returns aren\'t steady — some years are sharply negative. Projections are illustrations, not forecasts.', where:W, related:['dollar_cost_averaging','expense_ratio']}
+   why:'The projection on the Long-term page shows contributions vs illustrative growth at 4%, 7% and 10%.', watch:'Real returns aren\'t steady, and some years are sharply negative. Projections are illustrations, not forecasts.', where:W, related:['dollar_cost_averaging','expense_ratio']}
   );
   SF.guides.push({id:'first_paycheck', title:'Your first paycheck: a core/satellite starting plan', mins:4, steps:[
     ['Emergency fund first','Before investing, many guides suggest keeping a few months of expenses in plain savings, so a surprise bill never forces you to sell investments at a bad time.'],
-    ['Grab the employer match','If your job offers a <a data-term="401k_match">401(k) match</a>, contributing enough to get all of it is commonly treated as the first investing step — it\'s extra pay you only get by contributing.'],
-    ['Use tax-advantaged accounts','After the match, guides typically look at a <a data-term="roth_ira">Roth</a> or <a data-term="traditional_ira">traditional IRA</a>, more 401(k), or an HSA if eligible. Contribution and income limits change every year — check the current IRS figures.'],
-    ['Build a low-cost broad core','Pick a target <a data-term="asset_allocation">asset allocation</a> you can stick with through a big drop, then fill it with broad, low-<a data-term="expense_ratio">cost</a> <a data-term="index_fund">index funds</a>. StockFinder doesn\'t recommend specific funds — compare what your accounts offer.'],
+    ['Grab the employer match','If your job offers a <a data-term="401k_match">401(k) match</a>, contributing enough to get all of it is commonly treated as the first investing step. It\'s extra pay you only get by contributing.'],
+    ['Use tax-advantaged accounts','After the match, guides typically look at a <a data-term="roth_ira">Roth</a> or <a data-term="traditional_ira">traditional IRA</a>, more 401(k), or an HSA if eligible. Contribution and income limits change every year, so check the current IRS figures.'],
+    ['Build a low-cost broad core','Pick a target <a data-term="asset_allocation">asset allocation</a> you can stick with through a big drop, then fill it with broad, low-<a data-term="expense_ratio">cost</a> <a data-term="index_fund">index funds</a>. StockFinder doesn\'t recommend specific funds. Compare what your accounts offer.'],
     ['Automate it','Set a fixed amount per paycheck (<a data-term="dollar_cost_averaging">DCA</a>) and enter it in the Long-term page\'s paycheck plan. New money goes to whatever is underweight, which keeps <a data-term="rebalancing">rebalancing</a> tax-friendly.'],
-    ['Keep the satellite small','Use a small, capped slice for individual picks from Signals — and check the strategy report card (Performance) before trusting the signals. If the satellite loses, the core plan doesn\'t change (<a data-term="core_satellite">core/satellite</a>).'],
-    ['Check yearly, not daily','Review your mix once or twice a year or when a drift alert fires. Before selling in a taxable account, look at <a data-term="tax_lot">tax lots</a> and the <a data-term="wash_sale">wash-sale</a> window. This is general education, not advice — a fee-only planner or tax pro can tailor it.'],
+    ['Keep the satellite small','Use a small, capped slice for individual picks from Signals, and check the strategy report card (Performance) before trusting the signals. If the satellite loses, the core plan doesn\'t change (<a data-term="core_satellite">core/satellite</a>).'],
+    ['Check yearly, not daily','Review your mix once or twice a year or when a drift alert fires. Before selling in a taxable account, look at <a data-term="tax_lot">tax lots</a> and the <a data-term="wash_sale">wash-sale</a> window. This is general education, not advice. A fee-only planner or tax pro can tailor it to you.'],
   ]});
 })();

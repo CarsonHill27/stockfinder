@@ -359,7 +359,7 @@
   addEventListener('resize', ()=>{ if(STATE && STATE.view==='map') fitHeight(document.getElementById('dkMap')); });
 
   SF.views.map = {icon:'tmap', label:'Market map', section:'Intel', title:'Market map',
-    sub:'The whole market in one picture — size is weight, colour is the move', render: renderMap};
+    sub:'The whole market in one picture. Size is weight, colour is the move', render: renderMap};
 
   // ========================================================== Compare ======
   const CMP = {tickers:[], range:'3mo', data:null, req:0};
@@ -389,7 +389,7 @@
     if(inp){
       const commit = () => { const add = parseList(inp.value); inp.value=''; if(!add.length) return false;
         const next = [...new Set(CMP.tickers.concat(add))];
-        if(next.length>5) toast('Compare up to 5 tickers at a time — remove one first.');
+        if(next.length>5) toast('You can compare up to 5 tickers. Remove one first.');
         CMP.tickers = next.slice(0,5); setHash(); bindCtl(); loadCompare(); document.getElementById('dkCmpIn')?.focus(); return true; };
       inp.onkeydown = e => {
         if(e.key==='Enter' || e.key===',' || (e.key===' ' && inp.value.trim())){ e.preventDefault(); if(!commit() && e.key==='Enter' && inp.value.trim()) toast('That doesn\'t look like a ticker. Use symbols like NVDA or BRK.B.'); }
@@ -438,7 +438,7 @@
     if(my!==CMP.req || STATE.view!=='compare') return;
     CMP.data = d; ch.style.opacity = 1;
     document.getElementById('dkDemo').innerHTML = d.demo ? `<span class="chip" title="Offline demo mode: these are made-up, deterministic prices">Demo prices</span>` : '';
-    document.getElementById('dkMiss').innerHTML = (d.missing||[]).length ? `<div class="dk-note">${ic('help',12)} No price history for ${d.missing.map(esc).join(', ')} — check the symbol, or Yahoo may not cover it.</div>` : '';
+    document.getElementById('dkMiss').innerHTML = (d.missing||[]).length ? `<div class="dk-note">${ic('help',12)} No price history for ${d.missing.map(esc).join(', ')}. Check the symbol, or Yahoo may not cover it.</div>` : '';
     drawChart(); drawMetrics(); drawCorr();
   }
 
@@ -648,7 +648,7 @@
   SF.terms.push(
     {id:'correlation', term:'Correlation', cat:'risk', short:'How closely two stocks move together, from −1 (opposite) through 0 (unrelated) to 1 (lockstep).',
      body:'<p>Correlation compares the daily returns of two tickers. At 0.9 they rise and fall on the same days; at 0.1 one tells you little about the other; below 0 they tend to move opposite.</p>',
-     why:'Owning five stocks that all correlate at 0.9 is closer to owning one big position. The Compare page shows the full matrix.', watch:'Correlations change — they tend to jump toward 1 in a crash, exactly when you wanted diversification.',
+     why:'Owning five stocks that all correlate at 0.9 is closer to owning one big position. The Compare page shows the full matrix.', watch:'Correlations change, and they tend to jump toward 1 in a crash, right when you wanted diversification.',
      where:['compare','Compare'], related:['volatility','max_drawdown']},
     {id:'volatility', term:'Volatility', cat:'risk', short:'How violently a price swings, as an annualised percentage.',
      body:'<p>The standard deviation of daily returns, scaled to a year (×√252). The S&amp;P 500 runs around 15–20%; a meme stock can top 100%.</p>',
@@ -656,7 +656,7 @@
      where:['compare','Compare'], related:['max_drawdown','correlation']},
     {id:'signal_streak', term:'Signal streak', cat:'scoring', short:'How many scan days in a row a ticker has been rated Buy or better.',
      body:'<p>A day counts when the ticker was rated Buy or Strong Buy in any scan that day. Days without a scan (weekends, app closed) don\'t break a streak unless the gap is longer than four days.</p>',
-     why:'A one-day Buy is often a buzz spike. A streak means the case held up scan after scan.', watch:'Long streaks can also mean a crowded trade — check the price chart and quality score.',
+     why:'A one-day Buy is often a buzz spike. A streak means the case held up scan after scan.', watch:'Long streaks can also mean a crowded trade. Check the price chart and quality score.',
      where:['signals','Signals'], related:[]}
   );
 })();

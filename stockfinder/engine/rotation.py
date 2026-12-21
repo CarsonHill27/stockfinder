@@ -70,5 +70,5 @@ def describe(e: dict) -> str:
     verb = {"inflow": "money flowing IN", "outflow": "money flowing OUT",
             "reversal_up": "turning UP after a weak month",
             "reversal_down": "rolling OVER after a strong month"}.get(e["state"], e["state"])
-    return (f"{e['label']} ({e['symbol']}): {verb} — {e['rs_1w']:+.1f} pts vs S&P this week"
+    return (f"{e['label']} ({e['symbol']}): {verb}, {e['rs_1w']:+.1f} pts vs S&P this week"
             + (f", {e['rs_1m']:+.1f} over the month" if e.get("rs_1m") is not None else ""))

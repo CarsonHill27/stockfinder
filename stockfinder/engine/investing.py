@@ -295,7 +295,7 @@ def clean_targets(raw: Any) -> list[dict]:
         out.append({"ticker": tk, "pct": _r4(p)})
     total = sum(t["pct"] for t in out)
     if out and abs(total - 100) > 0.5:
-        raise InvestError(f"Targets add up to {total:g}% — they need to total 100%.")
+        raise InvestError(f"Targets add up to {total:g}%, but they need to total 100%.")
     return out
 
 
@@ -402,7 +402,7 @@ def add_lot(account: Any, ticker: Any, shares: Any, price: Any = None, date_: An
     if px is None:
         px = _price_of(quote_fn, tk)
         if px is None:
-            raise InvestError(f"No price available for {tk} — enter what you paid per share.")
+            raise InvestError(f"No price available for {tk}. Enter what you paid per share.")
     d = _parse_date(date_) if date_ else today
     if d > today:
         raise InvestError("The buy date can't be in the future.")
@@ -468,7 +468,7 @@ def wash_sale_check(ticker: str, sale_date: date, account: str,
     msg = (f"Possible wash sale: this sells {ticker} at a loss, and {ticker} was bought on {m['date']} "
            f"({when}) in your {m['account_label']}. If the rule applies, the loss can't be claimed now; it is "
            f"usually added to the cost basis of the replacement shares"
-           + (" — and when the replacement is bought in an IRA, the loss can be lost for good" if ira else "")
+           + (". If the replacement is bought in an IRA, the loss can be lost for good" if ira else "")
            + ". " + WASH_NOTE)
     return {"flag": True, "matches": matches, "message": msg, "window_days": WASH_DAYS}
 
@@ -521,7 +521,7 @@ def plan_sale(account: Any = None, ticker: Any = None, shares: Any = None, price
     if px is None:
         px = _price_of(quote_fn, tk)
         if px is None:
-            raise InvestError(f"No price available for {tk} — enter the sale price per share.")
+            raise InvestError(f"No price available for {tk}. Enter the sale price per share.")
 
     picks: list[tuple[dict, float]] = []
     if method == "specific":
@@ -545,7 +545,7 @@ def plan_sale(account: Any = None, ticker: Any = None, shares: Any = None, price
     else:
         accts = {l["account"] for l in open_lots}
         if len(accts) > 1:
-            raise InvestError(f"You hold {tk} in more than one account — choose which account is selling.")
+            raise InvestError(f"You hold {tk} in more than one account. Choose which account is selling.")
         n = _num(shares)
         total = sum(l["remaining"] for l in open_lots)
         if n is None or n <= 0:
@@ -587,9 +587,9 @@ def plan_sale(account: Any = None, ticker: Any = None, shares: Any = None, price
                      f"so the holding period doesn't matter there.")
     else:
         if st > 0:
-            notes.append(f"{_fmt_money(st)} of this is a short-term gain (held 1 year or less) — usually taxed like ordinary income.")
+            notes.append(f"{_fmt_money(st)} of this is a short-term gain (held 1 year or less), usually taxed like ordinary income.")
         if lt > 0:
-            notes.append(f"{_fmt_money(lt)} is a long-term gain — usually taxed at lower long-term rates.")
+            notes.append(f"{_fmt_money(lt)} is a long-term gain, usually taxed at lower long-term rates.")
         if gain < 0:
             notes.append(f"This realizes a {_fmt_money(gain)} loss, which can offset gains (limits apply).")
         soon = [p for p in pieces if p["term"] == "short" and p["gain"] > 0]
@@ -746,7 +746,7 @@ def cash_only_plan(values: dict[str, float], targets: list[dict], cash: float,
     return {"cash": _r2(cash), "buys": rows, "sells": [], "before": before, "after": after,
             "max_drift_before": before["max_drift"], "max_drift_after": after["max_drift"],
             "cash_to_full": to_full, "untargeted": untargeted,
-            "note": "New money only — nothing is sold, so this never triggers a tax bill."}
+            "note": "New money only. Nothing is sold, so this never triggers a tax bill."}
 
 
 def _sell_order_key(l: dict) -> tuple:
@@ -786,7 +786,7 @@ def full_plan(values: dict[str, float], targets: list[dict], cash: float, lot_vi
         amt = -diff
         if not p:
             trades.append({"ticker": tk, "action": "sell", "amount": _r2(amt), "shares_est": None, "price": None,
-                           "note": "no current price — can't pick lots"})
+                           "note": "no current price, so lots can't be picked"})
             continue
         need = amt / p
         trades.append({"ticker": tk, "action": "sell", "amount": _r2(amt), "shares_est": _r4(need), "price": p})
@@ -801,13 +801,13 @@ def full_plan(values: dict[str, float], targets: list[dict], cash: float, lot_vi
                      "tax_advantaged": l["tax_advantaged"], "days_to_long": l["days_to_long"]}
             if l["tax_advantaged"]:
                 adv_sells = True
-                piece["note"] = "inside a tax-advantaged account — no tax on the sale"
+                piece["note"] = "inside a tax-advantaged account, so no tax on the sale"
             elif g < 0:
                 loss += g
-                piece["note"] = "realizes a loss — mind the 30-day wash-sale window"
+                piece["note"] = "realizes a loss; mind the 30-day wash-sale window"
             elif l["term"] == "short":
                 st_gain += g
-                piece["note"] = f"SHORT-TERM gain — turns long-term on {l['long_term_date']} ({l['days_to_long']} days)"
+                piece["note"] = f"SHORT-TERM gain; turns long-term on {l['long_term_date']} ({l['days_to_long']} days)"
                 piece["short_term_flag"] = True
                 short_soon.append(l["long_term_date"])
             else:
@@ -816,7 +816,7 @@ def full_plan(values: dict[str, float], targets: list[dict], cash: float, lot_vi
             sell_lots.append(piece)
     notes = []
     if adv_sells:
-        notes.append("Selling inside a 401(k), IRA or HSA doesn't trigger tax — rebalancing there first is the tax-friendly route.")
+        notes.append("Selling inside a 401(k), IRA or HSA doesn't trigger tax, so rebalancing there first is the tax-friendly route.")
     if st_gain > 0:
         notes.append(f"About {_fmt_money(st_gain)} of short-term gains in your taxable account (usually taxed like ordinary income). "
                      f"The first of those lots turns long-term on {min(short_soon)}.")
@@ -826,7 +826,7 @@ def full_plan(values: dict[str, float], targets: list[dict], cash: float, lot_vi
         notes.append(f"About {_fmt_money(loss)} of realized losses. Buying the same (or a substantially identical) fund within 30 days "
                      f"before or after can make it a wash sale.")
     if any(t["action"] == "buy" for t in trades) and any(t["action"] == "sell" for t in trades):
-        notes.append("Buys and sells usually need to happen in the same account — cash from a taxable sale can't move into an IRA "
+        notes.append("Buys and sells usually need to happen in the same account. Cash from a taxable sale can't move into an IRA "
                      "without counting as a new contribution.")
     after_vals = {t["ticker"]: tmap.get(t["ticker"], 0.0) * total for t in targets}
     return {"cash": _r2(cash), "trades": trades, "sell_lots": sell_lots, "notes": notes,

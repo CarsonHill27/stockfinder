@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.1.2 — 2026-12-21 · Copy pass
+
+- Rewrote the app's text so it reads like a person wrote it: page subtitles, tooltips, Learn entries, empty states, toasts, alerts, Data health fixes, quest descriptions and the README. Mostly this meant swapping long dash-joined sentences for plain ones and dropping slogan-style lines. No behaviour changes.
+- README now lists the current test count (385) and no longer mentions the removed Alpaca sandbox switch.
+
 ## 3.1.1 — 2026-12-21 · Housekeeping sweep
 
 - **Smaller database over time:** signal rows older than 14 days drop their display-only fields (headlines, sample posts, sparkline). Report card, source backtests and tuning use none of those, so history is unchanged; the newest scans keep everything.
@@ -9,8 +14,8 @@
 ## 3.1.0 — 2026-12-18 · One loop: discover → research → plan → act → monitor → review
 
 - **Pipeline** (Yours → Pipeline): every ticker you've touched sits on one stage — Spotted, Researching, Planned, Holding, Review due, Done — worked out from your watchlist, journal, holdings and broker sync (no double entry). Each card shows one next step ("Write a plan", "Set a stop", "Log the buy", "Review the trade"). Pin or drop ideas; broad index funds get "Check in" instead of stop nags.
-- **Trade inbox:** after a broker sync or Fidelity CSV import, new positions and share changes become questions — link the buy to your plan, log it as unplanned (the journal review grades that), or review a sale. Ignores an account's first sync, dividend reinvestment (<1%) and empty misreads. Read-only as always.
-- **Today** at the top of the dashboard: one ranked list of what needs you — inbox items, stops and limits, earnings for things you hold, reviews due, Buy signals on names you follow, allocation drift, stale syncs, your next quest.
+- **Trade inbox:** after a broker sync or Fidelity CSV import, new positions and share changes become questions: link the buy to your plan, log it as unplanned (the journal review grades that), or review a sale. Ignores an account's first sync, dividend reinvestment (<1%) and empty misreads. Read-only as always.
+- **Today** at the top of the dashboard: one ranked list of what needs you: inbox items, stops and limits, earnings for things you hold, reviews due, Buy signals on names you follow, allocation drift, stale syncs, your next quest.
 - **Your story** in the ticker drawer: a timeline of everything you've done with a ticker (first seen, rating changes, watchlist, plans, buys/sells, alerts, desk chats), plus one gold next-step button that matches the Pipeline.
 - **Right-click any ticker** (or Shift+F10) for Open, Watch, Plan, Compare with SPY, Ask the desk, Copy.
 - **Recently viewed** tickers in `Ctrl+K` and the drawer; Undo after removing a watchlist name; table sorts remembered; Esc closes only the top layer.
@@ -24,7 +29,7 @@ An independent review of 3.0 plus a full click-through of every page at 2560, 20
 **Security**
 - The local server now refuses requests from other websites (cross-site requests and DNS-rebinding tricks). Before, any web page open while StockFinder ran could quietly change settings, swap keys or import fake positions.
 - Ask the desk treats headlines, posts and notes strictly as data: text in them can no longer pose as instructions to the AI.
-- Saved keys show as "••••••••" in Settings — not even the last four characters are sent to the page.
+- Saved keys show as "••••••••" in Settings, and not even the last four characters are sent to the page.
 
 **Accounts**
 - Sell rules (stop, target, trailing stop) on synced holdings survive a sync that briefly misses a position.
@@ -34,7 +39,7 @@ An independent review of 3.0 plus a full click-through of every page at 2560, 20
 - Two accounts with the same name ("Individual") are told apart by their last digits.
 - Setup steps note that SnapTrade and Alpaca keys should be treated like passwords.
 
-**Report card (stricter, more honest)**
+**Report card (stricter)**
 - Stock and SPY are always priced at the same moment; calls made outside market hours are bought at the next open, so overnight gaps no longer count as gains you couldn't get.
 - Walk-forward uses fixed 10-day labels and drops training calls whose window overlaps the test period (no peeking at the future).
 - The confidence range resamples whole weeks of calls, since calls held over the same days move together.

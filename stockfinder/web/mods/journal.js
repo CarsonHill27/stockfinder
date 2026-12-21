@@ -59,11 +59,11 @@ function draw(ent, st){
       <td class="num"><span class="${e.process.good?'pos':'amb'}">${e.process.score}</span></td>
       <td class="num ${cls(o.decision_vs_spy_pct)}">${o.decision_vs_spy_pct!=null?vsTxt(o.decision_vs_spy_pct):'<span class="mutc">·</span>'}</td>
       <td style="white-space:normal;min-width:96px">${statusChip(e)}</td></tr>`; }).join('')
-    : `<tr><td colspan="9" class="empty">${all.length?'Nothing matches these filters.':'No entries yet. Before your next buy, write a trade plan — it takes two minutes and it\'s the cheapest edge there is.'}
+    : `<tr><td colspan="9" class="empty">${all.length?'Nothing matches these filters.':'No entries yet. Before your next buy, write a trade plan. It takes two minutes and it\'s the cheapest edge there is.'}
         ${all.length?'':`<div style="margin-top:12px"><button class="primary sm" onclick="SFJ.plan()">${ic('plus',12)} New trade plan</button></div>`}</td></tr>`;
   const seg=(k,opts)=>`<div class="segs sm">${opts.map(([v,l])=>`<button class="seg ${J.f[k]===v?'on':''}" onclick="SFJ.filter('${k}','${v}')">${l}</button>`).join('')}</div>`;
   V().innerHTML=`
-    ${st.demo?'<div class="infobox" style="margin-bottom:14px">Demo journal — sample entries so the stats and the 2×2 have something to show. They\'re wiped automatically once the app runs on live data.</div>':''}
+    ${st.demo?'<div class="infobox" style="margin-bottom:14px">Demo journal: sample entries so the stats and the 2×2 have something to show. They\'re wiped automatically once the app runs on live data.</div>':''}
     <div class="stats six">
       ${stat(`Entries${Q('trading_journal')}`, st.count||0, '', `${bs.open||0} open · ${bs.closed||0} closed · ${bs.reviewed||0} reviewed`)}
       ${stat('Due for review', st.due||0, st.due?'amb':'', st.due?'grade them while they\'re fresh':'nothing waiting')}
@@ -83,14 +83,14 @@ function draw(ent, st){
           <div class="toolbar">${seg('status',[['','All'],['open','Open'],['closed','Closed'],['due','Due'],['reviewed','Reviewed']])}
             ${seg('account',[['','All accounts'],...ACCTS,...(all.some(e=>e.account==='archived')?[ARCHIVED]:[])])}</div>
           <div class="scroll" style="max-height:620px"><table class="jtab"><thead><tr><th>Ticker</th><th>Action</th><th>Entry · target / stop</th><th>${T('reward_risk_ratio','R:R')}</th><th>Emotion</th><th>${T('pre_trade_checklist','Checklist')}</th><th>Process</th><th>vs SPY</th><th>Status</th></tr></thead><tbody>${tbl}</tbody></table></div>
-          <div class="footnote">vs SPY is signed by the decision: a <b>pass</b> or <b>sell</b> scores well when the stock then lagged the S&P 500. Process is judged only on what you knew at the time — checklist, written plan, emotion and size.</div></div>
+          <div class="footnote">vs SPY is signed by the decision: a <b>pass</b> or <b>sell</b> scores well when the stock then lagged the S&P 500. Process is judged only on what you knew at the time: checklist, written plan, emotion and size.</div></div>
       </div>
       <div class="grid" style="align-content:start">
         <div class="panel">${ph('target',`Process vs outcome${Q('process_vs_outcome')}`, 'reviewed decisions')}${quad(st)}</div>
         <div class="panel">${ph('sparkles','What your journal says')}${insights(st)}</div>
       </div>
     </div>
-    <div class="disclaimer"><b>Not financial advice.</b> The journal grades your own decisions against the S&P 500 so you can see your habits. Small samples mislead — a handful of reviews is anecdote, not a pattern.</div>`;
+    <div class="disclaimer"><b>Not financial advice.</b> The journal grades your own decisions against the S&P 500 so you can see your habits. Small samples mislead. A handful of reviews is an anecdote, not a pattern.</div>`;
 }
 function quad(st){
   const q=st.quadrants||{}, cell=k=>{ const d=q[k]||{n:0,tickers:[]}, [lab,t]=QUAD[k];
@@ -115,7 +115,7 @@ function insights(st){
   const lines=(st.insights||[]).map(x=>`<div class="jins"><span class="${esc(x.tone||'')}">${ic(x.tone==='pos'?'check':x.tone==='neg'?'flag':'help',13)}</span><span>${esc(x.text)}</span></div>`).join('');
   const emo=bars(st.by_emotion, k=>emoChip(k)), conf=bars(st.by_confidence, k=>`<span class="mutc">Confidence</span> ${'●'.repeat(+k)}<span class="dimc">${'●'.repeat(5-k)}</span>`),
         ck=bars(st.by_checklist, k=>({low:'Checklist < 50%',mid:'Checklist 50–79%',high:'Checklist ≥ 80%'})[k]);
-  if(!lines && !emo) return `<div class="pad mutc">Review a few decisions and patterns show up here — e.g. how your ${T('fomo','FOMO')} trades did vs the calm ones.</div>`;
+  if(!lines && !emo) return `<div class="pad mutc">Review a few decisions and patterns show up here, e.g. how your ${T('fomo','FOMO')} trades did vs the calm ones.</div>`;
   return `${lines?`<div class="pad" style="padding-bottom:6px">${lines}</div>`:''}
     ${emo?`<div class="subhead">By emotion</div>${emo}`:''}${conf?`<div class="subhead">By confidence</div>${conf}`:''}${ck?`<div class="subhead">By ${T('pre_trade_checklist','checklist')}</div>${ck}`:''}
     <div class="footnote">Average return vs SPY per decision, from your reviewed entries.</div>`;
@@ -138,9 +138,9 @@ J.plan = async function(tk, entry){
         <div class="jp-top"><label class="f">Ticker<input id="jpT" required spellcheck="false" placeholder="NVDA" value="${esc(e.ticker||tk||'')}" style="width:110px"></label>
           <label class="f">Account${segs('account',e.account==='archived'?[...ACCTS,ARCHIVED]:ACCTS)}</label><label class="f">Action${segs('action',ACTS)}</label></div>
         <div id="jpCtx" class="jp-ctx mutc">${(e.ticker||tk)?'<span class="loader sm"></span> reading the latest scan…':'Type a ticker to pull its price, signal and earnings date.'}</div>
-        <label class="f"><span>${T('thesis','Thesis')} — why am I doing this?</span><textarea id="jpThesis" maxlength="2000" placeholder="In one or two sentences, in my own words. Not 'it's trending'.">${val('thesis')}</textarea></label>
-        <label class="f"><span>Catalyst — what should move it, and when?</span><input id="jpCat" maxlength="500" placeholder="e.g. earnings on the 24th, product launch, index inclusion" value="${val('catalyst')}"></label>
-        <label class="f"><span>${T('invalidation','Invalidation')} — what would prove me wrong?</span><textarea id="jpInv" maxlength="1000" placeholder="A fact, not a price: e.g. 'data-centre revenue growth below 20%' or 'insiders start selling'.">${val('invalidation')}</textarea></label>
+        <label class="f"><span>${T('thesis','Thesis')}: why am I doing this?</span><textarea id="jpThesis" maxlength="2000" placeholder="In one or two sentences, in my own words. Not 'it's trending'.">${val('thesis')}</textarea></label>
+        <label class="f"><span>Catalyst: what should move it, and when?</span><input id="jpCat" maxlength="500" placeholder="e.g. earnings on the 24th, product launch, index inclusion" value="${val('catalyst')}"></label>
+        <label class="f"><span>${T('invalidation','Invalidation')}: what would prove me wrong?</span><textarea id="jpInv" maxlength="1000" placeholder="A fact, not a price: e.g. 'data-centre revenue growth below 20%' or 'insiders start selling'.">${val('invalidation')}</textarea></label>
         <div class="jp-nums">
           <label class="f">Entry ($)<input id="jpE" type="number" step="any" min="0" value="${val('entry')}"></label>
           <label class="f">Target ($)<input id="jpTg" type="number" step="any" min="0" value="${val('target')}"></label>
@@ -214,8 +214,8 @@ function upd(){
   const boxes=$$('[data-ck]',f), n=boxes.filter(b=>b.checked).length, tot=boxes.length||1;
   $('#jpScore').innerHTML=`<span class="${n>=tot*0.8?'pos':n>=tot*0.5?'amb':'neg'}">${n}/${tot}</span>`; $('#jpBar').style.width=(n/tot*100)+'%';
   const hint=(id,txt,tone)=>{ const h=$(`.jhint[data-h="${id}"]`,f); if(h) h.innerHTML=txt?`<span class="${tone||'mutc'}">${txt}</span>`:''; };
-  hint('not_chasing', c.day_change_pct!=null?(c.chasing?`Up ${c.day_change_pct.toFixed(1)}% today — this is chasing`:`Today: ${pct1(c.day_change_pct)}`):'', c.chasing?'neg':'pos');
-  hint('earnings_checked', J.ctx?(c.days_to_earnings!=null&&c.days_to_earnings>-1?`Reports in ${Math.max(0,Math.round(c.days_to_earnings))} days`:'No earnings date on file — look it up'):'', c.days_to_earnings!=null&&c.days_to_earnings<=14?'amb':'mutc');
+  hint('not_chasing', c.day_change_pct!=null?(c.chasing?`Up ${c.day_change_pct.toFixed(1)}% today. That\'s chasing`:`Today: ${pct1(c.day_change_pct)}`):'', c.chasing?'neg':'pos');
+  hint('earnings_checked', J.ctx?(c.days_to_earnings!=null&&c.days_to_earnings>-1?`Reports in ${Math.max(0,Math.round(c.days_to_earnings))} days`:'No earnings date on file. Look it up'):'', c.days_to_earnings!=null&&c.days_to_earnings<=14?'amb':'mutc');
   hint('quality_checked', c.quality_score!=null?`Quality score ${Math.round(c.quality_score)}/100`:(J.ctx?'No quality score in the latest scan':''), c.quality_score!=null&&c.quality_score<40?'neg':'mutc');
   hint('has_exit', (t&&s)?'Stop and target filled in':'Fill in the stop and target', (t&&s)?'pos':'amb');
   hint('size_ok', within===true?'Within your rules':within===false?'Over your risk rules':'', within===false?'neg':'pos');
@@ -225,7 +225,7 @@ function upd(){
   if(HOT.has(emo) && (act==='buy'||act==='sell')){ const b=(J.stats?.by_emotion||{})[emo];
     w.push(`${EMO[emo][1]} is a hot emotion. ${b&&b.n?`Your journal: ${EMO[emo][1]} decisions n=${b.n}, ${vsTxt(b.avg_vs_spy)} vs SPY. `:''}Consider sleeping on it, or halving the size.`); }
   if(act==='buy' && c.chasing) w.push(`It's up ${c.day_change_pct.toFixed(1)}% today. Buying the green candle is the classic retail mistake.`);
-  if(act==='buy' && (!t||!s)) w.push('No exit plan yet — decide the stop and target now, while you\'re calm.');
+  if(act==='buy' && (!t||!s)) w.push('No exit plan yet. Decide the stop and target now, while you\'re calm.');
   $('#jpWarn').innerHTML=w.length?`<div class="warnbox">${w.map(esc).join('<br>')}</div>`:'';
 }
 J.askBear = async function(tkArg, boxSel){
@@ -253,7 +253,7 @@ J.save = async function(ev){
   if(J.bear) body.ai_bear_case=J.bear;
   const b=$('#jpSave'); b.disabled=true;
   try{ const r=await post(J.editId?'/api/journal/entries/'+J.editId:'/api/journal/entries', body);
-    closeModal(); toast(J.editId?'Plan updated':`Plan saved for ${tk} — review due ${fmtD(r.entry.review_at)}`, 4200);
+    closeModal(); toast(J.editId?'Plan updated':`Plan saved for ${tk}. Review due ${fmtD(r.entry.review_at)}`, 4200);
     afterChange(tk);
   }catch(e){ toast('Couldn\'t save: '+e.message, 5000); b.disabled=false; }
   return false;
@@ -304,7 +304,7 @@ function actions(e, mode){
   if(mode==='review'){
     a.innerHTML=`<form class="jform" onsubmit="return SFJ.review(event,${e.id})">
       <div class="jf-h">${ic('check',13)} Review this decision ${e.status==='open'?'<span class="mutc jsm">— still open, so it\'s graded at today\'s price</span>':''}</div>
-      <label class="f">Lesson — what would you do the same / differently?<textarea id="jeL" maxlength="2000" placeholder="Be specific. 'Bought a green candle because a thread said so' beats 'be careful'.">${esc(e.lesson||'')}</textarea></label>
+      <label class="f">Lesson: what would you do the same or differently?<textarea id="jeL" maxlength="2000" placeholder="Be specific. 'Bought a green candle because a thread said so' beats 'be careful'.">${esc(e.lesson||'')}</textarea></label>
       <div style="display:flex;gap:10px;align-items:center;margin-top:8px;flex-wrap:wrap"><span class="mutc jsm">Did you follow your plan?</span>
         <div class="segs sm" id="jePF">${[['','Let the data decide'],['true','Yes'],['false','No']].map(([v,l])=>`<button type="button" class="seg ${v===''?'on':''}" data-v="${v}">${l}</button>`).join('')}</div>
         <span class="spacer"></span><button type="button" class="ghost sm" onclick="SFJ.open(${e.id})">Cancel</button><button class="primary sm" type="submit">Grade it</button></div></form>`;
@@ -343,7 +343,7 @@ J.review = async function(ev, id){
 J.close = async function(ev, id){
   ev.preventDefault();
   try{ const r=await post(`/api/journal/entries/${id}/close`, {exit_price:$('#jeX').value||null});
-    toast(`Closed at ${money(r.entry.exit_price)} — now review it`); afterChange(r.entry.ticker); J.open(id,'review');
+    toast(`Closed at ${money(r.entry.exit_price)}. Now review it`); afterChange(r.entry.ticker); J.open(id,'review');
   }catch(e){ toast('Close failed: '+e.message, 5000); }
   return false;
 };
@@ -384,14 +384,14 @@ SF.drawer.push(async (tk, d, body)=>{
   icons();
   const tks=[...new Set(due.map(e=>e.ticker))];
   const el=document.createElement('div'); el.className='jdue';
-  el.innerHTML=`${ic('journal',14)}<span><b>${due.length}</b> journal review${due.length===1?'':'s'} due — ${tks.slice(0,4).map(esc).join(', ')}${tks.length>4?'…':''}</span>
+  el.innerHTML=`${ic('journal',14)}<span><b>${due.length}</b> journal review${due.length===1?'':'s'} due: ${tks.slice(0,4).map(esc).join(', ')}${tks.length>4?'…':''}</span>
     <span class="spacer"></span><button class="sm" onclick="${due.length===1?`SFJ.open(${due[0].id},'review')`:`go('journal')`}">Review</button>`;
   const p=view.querySelector('#pulseBox'); if(p) p.insertAdjacentElement('afterend', el); else view.prepend(el);
 });
 
 // ------------------------------------------------------------- registry ---
 SF.views.journal={icon:'journal', label:'Journal', section:'Yours', after:'portfolio', title:'Decision journal',
-  sub:'Trade plans, a pre-trade checklist, the bear case — and honest grades afterwards', live:true, render};
+  sub:'Trade plans, a pre-trade checklist, the bear case, and a grade once the trade is over', live:true, render};
 SF.alertKinds.journal_review={icon:'journal', tone:'amb', label:'Journal review'};
 SF.cmds.push({label:'New trade plan', icon:'journal', hint:'action', run:()=>J.plan()});
 SF.cmds.push({label:'Open journal', icon:'journal', hint:'page', run:()=>go('journal')});
@@ -470,22 +470,22 @@ td .jq-chip{white-space:normal;display:inline-block;line-height:1.3;text-align:c
 // ------------------------------------------------------------- glossary ---
 SF.learnCats.push(['psych','Psychology & journaling','journal']);
 SF.terms.push(
-{id:'trading_journal', term:'Trading journal', cat:'psych', short:'A written record of each decision — why, the plan, how you felt — graded later against what actually happened.',
+{id:'trading_journal', term:'Trading journal', cat:'psych', short:'A written record of each decision (why, the plan, how you felt), graded later against what actually happened.',
  body:'Before a trade you write the thesis, what would prove you wrong, entry/target/stop, size, confidence and your emotion. Afterwards you review it: return vs the S&P 500, whether the stop or target came first, and whether you followed your own plan.',
- why:'Memory is kind to us: we remember the wins and the "reasons", and forget the impulse buys. A journal is the only honest record of your habits — the Journal page turns it into stats by emotion, confidence and checklist completeness.',
+ why:'Memory is kind to us: we remember the wins and the "reasons", and forget the impulse buys. A journal is the only honest record of your habits. The Journal page turns it into stats by emotion, confidence and checklist completeness.',
  watch:'A few entries prove nothing. Patterns need 20–30 reviewed decisions.', where:['journal','Journal'], related:['thesis','process_vs_outcome','pre_trade_checklist']},
-{id:'thesis', term:'Thesis', cat:'psych', short:'Your reason for the trade, in your own words — what you expect to happen and why.',
+{id:'thesis', term:'Thesis', cat:'psych', short:'Your reason for the trade, in your own words: what you expect to happen and why.',
  body:'A good thesis names a cause ("data-centre demand is still supply-constrained and guidance should rise"), not a symptom ("it\'s trending", "it\'s up a lot"). It should be specific enough that you could be clearly wrong.',
  why:'Writing it forces you to notice when you don\'t really have one.', watch:'"Everyone is talking about it" is the crowd\'s thesis, not yours.', where:['journal','Trade plan'], related:['invalidation','confirmation_bias']},
-{id:'invalidation', term:'Invalidation', cat:'psych', short:'The fact that would prove your thesis wrong — decided before you buy.',
+{id:'invalidation', term:'Invalidation', cat:'psych', short:'The fact that would prove your thesis wrong, decided before you buy.',
  body:'Usually a fact rather than a price: "next quarter\'s Azure growth below 30%", "insiders start selling", "the contract is cancelled". The stop-loss handles price; invalidation handles the story.',
  why:'Once you own something, every piece of news looks like a reason to keep holding. Deciding the "I was wrong" condition in advance beats that bias.',
- watch:'If you can\'t think of anything that would change your mind, you\'re not investing — you\'re hoping.', where:['journal','Trade plan'], related:['thesis','confirmation_bias','stop_loss']},
+ watch:'If you can\'t think of anything that would change your mind, you\'re not investing, you\'re hoping.', where:['journal','Trade plan'], related:['thesis','confirmation_bias','stop_loss']},
 {id:'reward_risk_ratio', term:'Reward : risk ratio (R:R)', cat:'psych', short:'(Target − entry) ÷ (entry − stop). 2:1 means you aim to make twice what you\'d lose if the stop hits.',
  body:'Buy at $100, target $120, stop $90 → reward $20, risk $10 → 2:1. With 2:1 you can be wrong more than half the time and still come out ahead; below 1:1 you need to be right most of the time.',
  why:'The trade-plan modal computes it live. A plan with R:R under 1 is flagged.', watch:'A far-away target makes any R:R look great. The target has to be realistic for the horizon.',
  where:['journal','Trade plan'], related:['stop_loss','take_profit','position_size']},
-{id:'fomo', term:'FOMO (fear of missing out)', cat:'psych', short:'Buying because it\'s moving and everyone is talking about it — not because of a plan.',
+{id:'fomo', term:'FOMO (fear of missing out)', cat:'psych', short:'Buying because it\'s moving and everyone is talking about it, not because of a plan.',
  body:'FOMO usually shows up after a big green day or a viral thread. It feels like urgency: "if I don\'t buy now it\'s gone." You end up buying from the people who got in early.',
  why:'The journal tags every decision with an emotion, then shows how each emotion performed for you vs SPY. Most people\'s FOMO trades lag.',
  watch:'If you feel you <i>have</i> to buy right now, that\'s the signal to wait a day.', where:['journal','Trade plan → emotion'], related:['revenge_trading','pre_trade_checklist','crowded']},
@@ -499,7 +499,7 @@ SF.terms.push(
  watch:'Dumb-luck wins teach the wrong lesson. Bad breaks are the price of a sound process in a noisy market.', where:['journal','Journal → 2×2'], related:['trading_journal','benchmark']},
 {id:'hit_rate_journal', term:'Hit rate (journal)', cat:'psych', short:'Share of your reviewed decisions that beat the S&P 500 over the same period.',
  body:'Signed by the decision: a buy scores when the stock beat SPY; a pass or sell scores when the stock then lagged SPY (so avoiding a loser counts as a hit).',
- why:'Beating SPY is the honest bar. Making 5% while the index made 9% was a worse decision than an index fund.', watch:'Read it next to average vs SPY: a high hit rate with a few huge losses is still a bad record.',
+ why:'SPY is the bar to beat. Making 5% while the index made 9% was a worse decision than an index fund.', watch:'Read it next to average vs SPY: a high hit rate with a few huge losses is still a bad record.',
  where:['journal','Journal stats'], related:['win_rate','benchmark']},
 {id:'devils_advocate', term:'Devil\'s advocate (bear case)', cat:'psych', short:'Deliberately arguing against your own idea to find its weak points before the market does.',
  body:'"Ask the bear" sends the data StockFinder holds on a ticker (score, components, sentiment, price action, risk and quality fields) to Claude with one instruction: argue against buying. You get the strongest bear arguments, what bulls miss, red flags in the data, three questions to answer, and what would prove the bear wrong.',

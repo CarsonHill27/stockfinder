@@ -203,7 +203,7 @@ def test_demo_no_key_gives_labelled_canned_answer():
     r = analyst.ask("Bull vs bear on $GME", ctx_fn=_ctx, rows_fn=lambda: ROWS)
     assert r["ok"] and r["demo"] and r["answer"]["model"] == "demo"
     md = r["answer"]["content"]
-    assert md.startswith("_Demo answer — no AI was called") and "**Bear case**" in md
+    assert md.startswith("_Demo answer: no AI was called") and "**Bear case**" in md
     assert "social chatter" in md                                   # buzz-led warning
     t = analyst.get_thread(r["thread_id"])
     assert t["title"] == "Bull vs bear on $GME" and len(t["messages"]) == 2

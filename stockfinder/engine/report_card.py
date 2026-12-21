@@ -62,8 +62,8 @@ BOOT_SEED = 2027
 CI_LEVEL = 0.90
 Z_ONE_SIDED = 1.645           # what mean/SE must exceed for a 90% CI to clear zero
 MIN_BLOCKS = 4                # calendar weeks needed before the week-block bootstrap says anything
-DISCLAIMER = ("Information, not financial advice. The track record is a backtest of past signals — "
-              "hypothetical buys at each call's price with a simple cost model and no taxes — not a "
+DISCLAIMER = ("Information, not financial advice. The track record is a backtest of past signals "
+              "(hypothetical buys at each call's price with a simple cost model and no taxes), not a "
               "promise of future results. StockFinder never places orders.")
 
 
@@ -898,8 +898,7 @@ def confidence(xs: list[float], n_boot: int = BOOT_N, seed: int = BOOT_SEED,
         out["ci_low"], out["ci_high"] = round(ci[0], 3), round(ci[1], 3)
     if n < MIN_STAT_N:
         out.update(key="too_few", plain=(
-            f"Only {n} call{'s' if n != 1 else ''} — far too few to tell skill from luck. "
-            f"Any average this early could easily be luck."))
+            f"Only {n} call{'s' if n != 1 else ''} so far. That's far too few to tell skill from luck."))
     elif ci is None:
         out.update(key="too_few", plain=(
             f"Only {n_blocks} week{'s' if n_blocks != 1 else ''} of calls. Calls in the same week move "
@@ -910,8 +909,8 @@ def confidence(xs: list[float], n_boot: int = BOOT_N, seed: int = BOOT_SEED,
             "(it still might not last)."))
     elif ci[1] < 0:
         out.update(key="negative", plain=(
-            "The whole 90% range is below zero: lagging SPY is unlikely to be bad luck — "
-            "the calls are reliably worse than just holding the index."))
+            "The whole 90% range is below zero, so lagging SPY is unlikely to be bad luck. "
+            "The calls are reliably worse than just holding the index."))
     else:
         out.update(key="inconclusive", plain=(
             "The 90% range crosses zero, so the result could easily be luck either way. "
@@ -1063,7 +1062,7 @@ def signal_performance(obs: list[dict], demo: bool = False) -> dict:
     n_obs = len(obs)
     note = ""
     if not n_obs:
-        note = ("No forward returns yet — a call needs at least one trading day and a later scan "
+        note = ("No forward returns yet. A call needs at least one trading day and a later scan "
                 "(or a live quote) to be judged. Keep scanning.")
     return {"horizons": list(HORIZONS), "buckets": buckets, "observations": n_obs,
             "notes": notes, "note": note, "demo": demo}
@@ -1150,8 +1149,8 @@ def gate(*, n_calls: int, days: float, conf: dict, mean_excess_net: float | None
         eta = ""
         if pace_per_week and pace_per_week > 0:
             wk = left / pace_per_week
-            eta = (f" — about {wk:.0f} more week{'s' if round(wk) != 1 else ''} at the current pace"
-                   if wk >= 1 else " — under a week at the current pace")
+            eta = (f", about {wk:.0f} more week{'s' if round(wk) != 1 else ''} at the current pace"
+                   if wk >= 1 else ", under a week at the current pace")
         hints.append(f"Keep scanning: {left} more judged call{'s' if left != 1 else ''} needed{eta}. "
                      f"Each call is judged {h} trading days after it's made.")
 
@@ -1207,14 +1206,14 @@ def gate(*, n_calls: int, days: float, conf: dict, mean_excess_net: float | None
     else:
         ok_sig = conf["ci_low"] > 0
         rng_txt = f"90% range {_fmt_pct(conf['ci_low'], 2)} to {_fmt_pct(conf['ci_high'], 2)} per call"
-        det = rng_txt + (" — entirely above zero." if ok_sig else " — crosses zero, not significant yet."
-                         if conf["ci_high"] >= 0 else " — entirely below zero.")
+        det = rng_txt + (", entirely above zero." if ok_sig else ", crosses zero, not significant yet."
+                         if conf["ci_high"] >= 0 else ", entirely below zero.")
         if not ok_sig and conf.get("n_needed") and conf["n_needed"] > conf["n"]:
             hints.append(f"If the current average edge held, about {conf['n_needed']} calls would be needed "
                          f"for the 90% range to clear zero (have {conf['n']}).")
         elif not ok_sig:
             hints.append("The confidence range needs to sit above zero; at today's average edge more calls "
-                         "won't get it there — the edge itself has to improve.")
+                         "won't get it there. The edge itself has to improve.")
     checks.append(_check("significant", "Edge unlikely to be luck (90% range above 0)", ok_sig, det,
                          "confidence_interval"))
 
@@ -1227,7 +1226,7 @@ def gate(*, n_calls: int, days: float, conf: dict, mean_excess_net: float | None
         det = (f"Worst peak-to-trough fall of the call curve, marked to market daily: {max_dd:.1f}% "
                f"(limit {dd_lim:g}%).")
         if not ok_dd:
-            hints.append(f"Following every call would have fallen {max_dd:.1f}% from a peak — over your "
+            hints.append(f"Following every call would have fallen {max_dd:.1f}% from a peak, over your "
                          f"{dd_lim:g}% limit. The calls swing together too much to follow blindly.")
     checks.append(_check("drawdown", f"Max drawdown ≤ {dd_lim:g}%", ok_dd, det, "max_drawdown"))
 
@@ -1245,7 +1244,7 @@ def gate(*, n_calls: int, days: float, conf: dict, mean_excess_net: float | None
             det = (f"Newest {ho.get('test_n')} calls: corr {ho.get('out_of_sample_corr', 0):+.2f} out-of-sample "
                    f"vs {ho.get('in_sample_corr', 0):+.2f} in-sample, on fixed {h}-day returns.")
         if not ok_wf:
-            hints.append("Don't apply tuned weights yet — they didn't hold up on newer data. "
+            hints.append("Don't apply tuned weights yet. They didn't hold up on newer data. "
                          "Re-check after a few more weeks of scans.")
     checks.append(_check("walk_forward", "Holds up on unseen data (walk-forward)", ok_wf, det, "walk_forward"))
 
@@ -1370,7 +1369,7 @@ def report(quote_fn: QuoteFn | None = None, bars_fn: BarsFn | None = None) -> di
                        not_passed=[c["id"] for c in g["checks"] if c["pass"] is False])
     if not calls:
         g["hints"].insert(0, f"No Buy or Strong Buy call is old enough to judge yet. Keep scanning "
-                             f"(scheduled scans help) — each call is judged {h} trading days after it's made.")
+                             f"(scheduled scans help). Each call is judged {h} trading days after it's made.")
     if calls and len(net) < len(calls) and not demo:
         g["hints"].append(f"{len(calls) - len(net)} judged call{'s' if len(calls) - len(net) != 1 else ''} "
                           f"had no SPY price for the same days, so they're left out of the vs-SPY checks.")

@@ -263,9 +263,9 @@ def _score(f: dict, cfg: dict) -> dict[str, Any]:
     bad: list[str] = []
     good: list[str] = []
     if "nano_cap" in flags or "micro_cap" in flags:
-        bad.append(f"Tiny company ({_money(mcap)} market value) — small floats are the easiest to pump")
+        bad.append(f"Tiny company ({_money(mcap)} market value). Small floats are the easiest to pump")
     if "illiquid" in flags:
-        bad.append(f"Only ~{_money(dvol)} trades per day — hard to sell without moving the price")
+        bad.append(f"Only ~{_money(dvol)} trades per day, so it's hard to sell without moving the price")
     if pm is not None and pm < 0:
         bad.append(f"Loses money: {_pct(pm)} net margin")
     elif unprofitable:
@@ -273,7 +273,7 @@ def _score(f: dict, cfg: dict) -> dict[str, Any]:
     if fcf is not None and fcf < 0:
         bad.append(f"Burning cash: {_money(fcf)} free cash flow over the last year")
     if de is not None and de < 0:
-        bad.append("Negative shareholder equity — liabilities exceed assets")
+        bad.append("Negative shareholder equity (liabilities exceed assets)")
     elif de is not None and de > 2.0:
         bad.append(f"Debt is {de:.1f}× shareholder equity")
     if rg is not None and rg <= -.10:
@@ -288,7 +288,7 @@ def _score(f: dict, cfg: dict) -> dict[str, Any]:
             bits.append(f"{fpe:.0f}× next year's earnings")
         bad.append("Priced for perfection: " + " and ".join(bits))
     if cr is not None and cr < 1.0 and (pm is None or pm < .05):
-        bad.append(f"Current ratio {cr:.2f} — short-term bills exceed short-term assets")
+        bad.append(f"Current ratio {cr:.2f}: short-term bills exceed short-term assets")
     if pm is not None and pm >= .15:
         good.append(f"Highly profitable: {_pct(pm)} net margin")
     elif pm is not None and pm > 0:
@@ -302,11 +302,11 @@ def _score(f: dict, cfg: dict) -> dict[str, Any]:
     if de is not None and 0 <= de <= .5:
         good.append(f"Light debt ({de:.2f}× equity)")
     if mcap is not None and mcap >= 200e9:
-        good.append(f"Mega-cap ({_money(mcap)}) — very hard to manipulate")
+        good.append(f"Mega-cap ({_money(mcap)}), very hard to manipulate")
     if coverage < .6 and coverage > 0:
-        bad.append(f"Only {coverage * 100:.0f}% of the usual fundamentals were available — treat the grade as rough")
+        bad.append(f"Only {coverage * 100:.0f}% of the usual fundamentals were available, so treat the grade as rough")
     if coverage == 0:
-        bad.append("No fundamentals available (ETF, fund, OTC or a data gap) — quality unknown")
+        bad.append("No fundamentals available (ETF, fund, OTC or a data gap), so quality is unknown")
 
     summary = ("Not enough data" if total is None else
                "High quality" if total >= 80 else "Solid" if total >= 65 else
@@ -333,7 +333,7 @@ def gate_reason(row: dict, q: dict, cfg: dict | None = None) -> str | None:
     flags = q.get("flags") or []
     s = q.get("score")
     if "micro_cap" in flags and "illiquid" in flags:
-        return ("Tiny and thinly traded — the classic pump-and-dump profile, so the buzz "
+        return ("Tiny and thinly traded. That's the classic pump-and-dump profile, so the buzz "
                 "can't earn a Buy on its own")
     try:
         min_q = float(cfg.get("min_quality_for_buy", 40))
@@ -342,7 +342,7 @@ def gate_reason(row: dict, q: dict, cfg: dict | None = None) -> str | None:
     if s is not None and s < min_q:
         why = ", ".join(FLAG_LABEL[f].lower() for f in flags if f in FLAG_LABEL)[:90]
         return (f"Investor score {s}/100 is below the {min_q:.0f} needed for a Buy"
-                + (f" ({why})" if why else "") + " — the buzz isn't backed by the business")
+                + (f" ({why})" if why else "") + ". The buzz isn't backed by the business")
     return None
 
 

@@ -75,7 +75,7 @@ async def api_brokerage_sync(request: Request, wait: bool = False, provider: str
 async def api_brokerage_import(file: UploadFile):
     data = await file.read(MAX_CSV_BYTES + 1)
     if len(data) > MAX_CSV_BYTES:
-        return _err("That file is over 5 MB — a positions CSV is usually a few KB. Check you picked the right file.")
+        return _err("That file is over 5 MB, and a positions CSV is usually a few KB. Check you picked the right file.")
     for enc in ("utf-8-sig", "cp1252", "latin-1"):
         try:
             text = data.decode(enc)

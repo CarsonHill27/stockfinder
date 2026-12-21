@@ -144,7 +144,7 @@ const ICONS = {
   layers:'<path d="m12 2 10 5-10 5L2 7Z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/>', target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
 };
 const ic = (n, size=16, extra='') => `<svg class="ico ${extra}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]||''}</svg>`;
-const FLAG = (tip='Big move — past the alert threshold') => `<span class="flagm" title="${esc(tip)}">${ic('flag',12)}</span>`;
+const FLAG = (tip='Big move, past your alert threshold') => `<span class="flagm" title="${esc(tip)}">${ic('flag',12)}</span>`;
 const FLAME = () => `<span class="hot" title="mention spike vs last scan">${ic('flame',13)}</span>`;
 const TREND = () => `<span class="trend" title="trending on StockTwits">${ic('trend',13)}</span>`;
 // Glossary-linked label: dotted underline, hover = one-line definition, click = full card.
@@ -186,15 +186,15 @@ const VIEWS = [
   ['sec','Yours'], ['portfolio','portfolio','Portfolio'], ['watch','watch','Watchlist','cWatch'], ['alerts','alerts','Alerts','cAlerts'],
   ['sec','System'], ['perf','perf','Performance'], ['learn','book','Learn'], ['settings','settings','Settings'],
 ];
-const TITLES = {dashboard:['Dashboard','The tape, your book and the top signals at a glance'],
-  signals:['Signals','Every scored ticker — click a row for the full breakdown'],
-  degen:['Degen plays','Meme momentum & squeeze setups — sized as gambles, not investments'],
+const TITLES = {dashboard:['Dashboard','The tape, your book and today\'s top signals'],
+  signals:['Signals','Every scored ticker. Click a row for the full breakdown'],
+  degen:['Degen plays','Meme momentum and squeeze setups. Size these like gambles, not investments'],
   buzz:['Social buzz','Reddit · StockTwits · X · TikTok · YouTube'], smart:['Smart money','Insiders · Congress · unusual options · analysts'],
-  earnings:['Earnings','Upcoming reports — yours first'], crypto:['Crypto','Trending coins and crypto chatter'],
+  earnings:['Earnings','Upcoming reports, with your holdings first'], crypto:['Crypto','Trending coins and crypto chatter'],
   portfolio:['Portfolio','Holdings, P/L and sell rules'], watch:['Watchlist','Names you\'re stalking'],
   alerts:['Alerts','Sell rules, watchlist targets, gaps and extended-hours moves'],
   perf:['Performance','Did the calls work? Auto-tune the weights from real returns'],
-  learn:['Learning hub','What every number means, and how to use it — hover any dotted label in the app'],
+  learn:['Learning hub','What every number means. Hover any dotted label in the app for a quick definition'],
   settings:['Settings','Sources, Apify, keys, notifications, schedule & the desktop app']};
 // ---- v2.5 plugin views (registered by /static/mods/*.js) ----
 const SYS_TICKERS = new Set(['DATA','RISK','PORTFOLIO','JOURNAL','SYSTEM']);   // alert sources that aren't stocks
@@ -324,7 +324,7 @@ async function doSearch(){
       ${r.rating?`<span class="rating ${ratingClass(r.rating)}">${esc(r.rating)}</span>`:''}<span class="num">${money(r.price)}</span></div>`).join('')
     + (cmds.length?`<div class="sgroup">Pages, actions & glossary</div>`:'')
     + cmds.map(c=>`<div class="sres" data-act="${c.k}" onmousedown="runCmd('${c.k}')">${ic(c.icon,14)}<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.label)}${c.extra?` <span class="mutc" style="font-size:11.5px">— ${esc(c.extra.replace(/<[^>]+>/g,'').slice(0,70))}${c.extra.length>70?'…':''}</span>`:''}</span><span class="chip">${c.hint}</span></div>`).join('')
-    || `<div class="sres mutc">No match — press Enter to look up ${esc(q.toUpperCase())}</div>`;
+    || `<div class="sres mutc">No match. Press Enter to look up ${esc(q.toUpperCase())}</div>`;
   box.classList.add('open');
 }
 // ================================================================== scan ===
@@ -333,7 +333,7 @@ async function runScan(){
   const depth=$('#depthSel').value||'standard';
   try{
     const r=await api('/api/scan?depth='+encodeURIComponent(depth),{method:'POST'});
-    if(!r.started) toast('A scan is already running — following it');
+    if(!r.started) toast('A scan is already running. Showing its progress');
     pollScan();
   }catch(e){ toast('Scan failed: '+e.message); }
 }
@@ -430,7 +430,7 @@ async function renderDashboard(){
       + line('Mention surges', d.surges, x=>`<span class="spacer"></span><span class="num">${x.prev_mentions} → <b class="amb">${x.mentions}</b></span>`)
       + line('Downgraded', d.downgrades, x=>` <span class="mutc">${esc(x.from)} →</span> <span class="rating ${ratingClass(x.rating)}">${esc(x.rating)}</span><span class="spacer"></span><span class="num neg">${sgn(x.delta,1)}</span>`)
       + line('Dropped off', d.dropped, x=>` <span class="mutc">was ${esc(x.rating)}</span>`);
-    box.innerHTML = ph('diff','Since last scan', d.since?ago(d.since):'') + (body || '<div class="pad mutc">Quiet — nothing material moved.</div>');
+    box.innerHTML = ph('diff','Since last scan', d.since?ago(d.since):'') + (body || '<div class="pad mutc">Nothing big has moved.</div>');
   }).catch(()=>{});
   api('/api/smartmoney').then(d=>{
     $('#dashSmart').innerHTML=`${ph('smart','Smart-money leaders','',`<button class="sm" onclick="go('smart')">Open</button>`)}
@@ -485,7 +485,7 @@ function setSessChip(ss){
   const [l,c]=SESS[ss.session]||[ss.label||ss.session,'closed'];
   el.className='sesschip '+c; el.innerHTML=`<i></i>${esc(l)}`; el.hidden=false; el.setAttribute('aria-label','Market session: '+l);
   el.title=[ss.label && ss.label!==l ? ss.label : '', ss.note, ss.session!=='open' && ss.next_open ? 'Next open '+ss.next_open : '', ss.et_time]
-    .filter(Boolean).join(' · ') + ' — click to learn more';
+    .filter(Boolean).join(' · ') + ' · click to learn more';
   el.onclick=()=>openTerm(ss.session==='overnight'?'overnight_session':'extended_hours');
 }
 function moverRow(r, thr){
@@ -495,7 +495,7 @@ function moverRow(r, thr){
   const lbl = MOVE_LBL[r.move_session]||r.move_session||'';
   const tip = [r.name, r.note, r.last_time&&!g?'last print '+etTime(r.last_time):''].filter(Boolean).join(' · ');
   return `<div class="chg mover" onclick='openTicker(${JSON.stringify(r.ticker)})' title="${esc(tip)}">
-    <span class="fl">${r.flag?FLAG(`Moved ≥ ${thr}% — past the alert threshold`):''}</span><b class="tk">${esc(r.ticker)}</b><span class="bdg ${esc(r.group)}">${esc(r.group)}</span>
+    <span class="fl">${r.flag?FLAG(`Moved ${thr}% or more, past your alert threshold`):''}</span><b class="tk">${esc(r.ticker)}</b><span class="bdg ${esc(r.group)}">${esc(r.group)}</span>
     <span class="chip ${g?'':'amb'}">${esc(lbl)}</span><span class="spacer"></span>
     <div class="msp">${(r.spark||[]).length>1?sparkline(r.spark,64,20,false):''}</div>
     <div class="mv num"><b class="${cls(main)}">${pct(main)}</b>${sub?`<small class="mutc">${sub}</small>`:''}</div></div>`;
@@ -703,9 +703,9 @@ async function loadBuzz(){
     const platCard=(k,label)=>`<div class="panel"><div class="panel-h"><h2><span class="src ${k}" style="margin-right:6px">${PLAT[k]||k}</span>${label}</h2><span class="sub">by mentions</span></div>
       <table class="tight"><tbody>${(bp[k]||[]).slice(0,10).map(r=>`<tr class="click" onclick='openTicker(${JSON.stringify(r.ticker)})'><td class="tk">${esc(r.ticker)}</td><td class="num">${r.mentions}</td>
         <td class="num ${cls(r.sentiment)}">${sgn(r.sentiment)}</td><td class="num ${cls(r.day)}">${pct(r.day)}</td></tr>`).join('')
-        ||`<tr><td class="mutc wrap">${k==='stocktwits'?'Nothing yet — run a scan.':(d.apify_configured?'No mentions cached yet — run a Deep scan or "Run now" in Settings → Apify.':'Needs Apify — add your token in Settings.')}</td></tr>`}</tbody></table></div>`;
+        ||`<tr><td class="mutc wrap">${k==='stocktwits'?'Nothing yet. Run a scan.':(d.apify_configured?'No mentions cached yet. Run a Deep scan, or press "Run now" in Settings → Apify.':'Needs Apify. Add your token in Settings.')}</td></tr>`}</tbody></table></div>`;
     V().innerHTML=`
-      ${d.apify_configured?'':`<div class="infobox" style="margin-bottom:14px">X, TikTok and YouTube come from Apify. Paste your Apify API token in <a href="#" onclick="go('settings');return false">Settings → Apify</a> to light those up — ApeWisdom and StockTwits work without it.</div>`}
+      ${d.apify_configured?'':`<div class="infobox" style="margin-bottom:14px">X, TikTok and YouTube come from Apify. Paste your Apify API token in <a href="#" onclick="go('settings');return false">Settings → Apify</a> to turn those on. ApeWisdom and StockTwits work without it.</div>`}
       <div class="grid g-dash">
         <div class="panel"><div class="panel-h"><h2>${ic('buzz',15)}Reddit + 4chan leaderboard</h2><span class="sub">ApeWisdom · last 24h vs the 24h before</span></div>
           <div class="scroll"><table><thead><tr><th>#</th><th>Ticker</th><th>Mentions</th><th>24h ago</th><th>Change</th><th>Upvotes</th><th>Rank Δ</th></tr></thead><tbody>
@@ -756,7 +756,7 @@ async function loadSmart(){
             <td class="num ${cls(f.flow_skew)}">${sgn(f.flow_skew)}</td></tr>`).join('')||'<tr><td colspan="7" class="empty">No unusual prints in the scanned names.</td></tr>'}</tbody></table></div></div>
       </div>
       <div class="panel" style="margin-top:14px"><div class="panel-h"><h2>${ic('user',15)}Insider trades</h2><span class="sub">open-market buys/sells · ${T('form4','SEC Form 4')} + Finviz (Apify)</span></div><div class="scroll">${trades(d.insider||[])}</div></div>
-      <div class="panel" style="margin-top:14px"><div class="panel-h"><h2>${ic('smart',15)}Congress trades</h2><span class="sub">${T('congress','STOCK Act disclosures')} (Apify) — filed up to 45 days after the trade</span></div><div class="scroll">${trades(d.congress||[],true)}</div></div>
+      <div class="panel" style="margin-top:14px"><div class="panel-h"><h2>${ic('smart',15)}Congress trades</h2><span class="sub">${T('congress','STOCK Act disclosures')} (Apify), filed up to 45 days after the trade</span></div><div class="scroll">${trades(d.congress||[],true)}</div></div>
       ${disclaimer()}`;
   }catch(e){ V().innerHTML=`<div class="panel"><div class="note">Couldn't load smart money: ${esc(e.message)}</div></div>`; }
 }
@@ -1075,9 +1075,9 @@ async function loadTuning(){
       ${d.ok?'<span class="spacer"></span><button class="sm" onclick="loadTuning()">↻</button><button class="primary sm" id="applyW" onclick="applyWeights()">Apply suggested weights</button>':''}</div>`;
     if(!d.ok){ el.innerHTML=head+`<div class="note">${esc(d.reason)}</div>${corr?`<table><tbody>${corr}</tbody></table>`:''}`; return; }
     const imp=d.improvement;
-    const verdict = !imp ? '<div class="warnbox">Not enough history for an out-of-sample check yet — treat as provisional.</div>'
+    const verdict = !imp ? '<div class="warnbox">Not enough history for an out-of-sample check yet, so treat these as provisional.</div>'
       : imp.delta>0.02 ? `<div class="okbox">Held up out-of-sample (trained on older ${imp.train_n} calls, tested on newer ${imp.test_n}). Reasonable to apply.</div>`
-      : imp.delta>0 ? `<div class="warnbox">Marginal out-of-sample gain (${imp.delta.toFixed(4)}) — probably noise.</div>`
+      : imp.delta>0 ? `<div class="warnbox">Marginal out-of-sample gain (${imp.delta.toFixed(4)}), probably noise.</div>`
       : '<div class="warnbox">No out-of-sample improvement. Applying is not recommended yet.</div>';
     el.innerHTML=head+`<div class="pad">${verdict}</div><table><thead><tr><th>Component</th><th>Rank corr. with forward return ${Q('spearman')}</th><th>Strength</th></tr></thead><tbody>${corr}</tbody></table>
       <table style="border-top:1px solid var(--line)"><thead><tr><th>Component</th><th>Current</th><th>Suggested</th><th>Change</th></tr></thead><tbody>
@@ -1085,7 +1085,7 @@ async function loadTuning(){
         return `<tr><td>${COMP_LABEL[c]}</td><td>${(cur*100).toFixed(1)}%</td><td><b>${(nw*100).toFixed(1)}%</b></td><td class="${dl>0.001?'pos':dl<-0.001?'neg':'mutc'}">${dl>=0?'+':''}${(dl*100).toFixed(1)} pts</td></tr>`; }).join('')}</tbody></table>`;
   }catch(e){ el.innerHTML=`<div class="note">Couldn't load tuning: ${esc(e.message)}</div>`; }
 }
-async function applyWeights(){ const d=STATE.tuning; if(!d?.ok) return; await post('/api/tuning/apply',{weights:d.suggested}); toast('Weights applied — next scan uses them'); loadTuning(); }
+async function applyWeights(){ const d=STATE.tuning; if(!d?.ok) return; await post('/api/tuning/apply',{weights:d.suggested}); toast('Weights applied. The next scan will use them'); loadTuning(); }
 
 // ========================================================= ticker drawer ====
 async function openTicker(tk){
@@ -1120,7 +1120,7 @@ async function openTicker(tk){
       </div>
       ${mine(tk, price)}
       ${s.is_degen&&s.position_warning?`<div class="warnbox" style="margin-top:12px">${esc(s.position_warning)}</div>`:''}
-      ${sec.dilution_risk?'<div class="warnbox" style="margin-top:8px">Recent S-1/S-3/424B filing — the company may be issuing new shares (dilution).</div>':''}
+      ${sec.dilution_risk?'<div class="warnbox" style="margin-top:8px">Recent S-1/S-3/424B filing: the company may be issuing new shares (dilution).</div>':''}
       <div style="display:flex;gap:6px;margin-top:12px;flex-wrap:wrap">
         <button class="sm" onclick='addWatchQuick(${JSON.stringify(tk)})'>${ic('watch',13)} Watchlist</button>
         <button class="sm" onclick='quickHold(${JSON.stringify(tk)},${price??0})'>${ic('plus',13)} Holding</button>
@@ -1253,7 +1253,7 @@ function renderFlashcards(body){
       <button onclick="nextCard(false)">${ic('rotate',14)} Still learning</button>
       <button class="primary" onclick="nextCard(true)">${ic('check',14)} Got it</button>
       <button class="ghost" onclick="openTerm('${t.id}')">${ic('book',14)} Full card</button></div>
-    <div class="mutc" style="text-align:center;font-size:12px;margin-top:8px">${pool.length ? `${pool.length} left to learn` : 'You know them all — shuffling the full deck.'}
+    <div class="mutc" style="text-align:center;font-size:12px;margin-top:8px">${pool.length ? `${pool.length} left to learn` : 'You know them all. Shuffling the full deck.'}
       ${known.size?` · <a href="#" onclick="store.set('known',[]);STATE.card=null;renderLearn();return false">reset progress</a>`:''} · keys: <kbd>Space</kbd> flip, <kbd>K</kbd> got it, <kbd>J</kbd> again</div></div>`;
 }
 function nextCard(gotIt){
@@ -1282,7 +1282,7 @@ async function loadSettings(){
       <div class="grid g-set">
       <div class="grid col">
         <div class="panel" id="set-app"><div class="panel-h"><h2>${ic('monitor',15)}Desktop app</h2><span class="sub">pin it, tray it, auto-start it</span></div>
-          ${row('Shortcuts','Adds StockFinder to the Start menu and Desktop — then right-click → Pin to taskbar.',`<button class="sm" onclick="makeShortcuts()">${ic('plus',12)} Create shortcuts</button>`)}
+          ${row('Shortcuts','Adds StockFinder to the Start menu and Desktop. Right-click one → Pin to taskbar.',`<button class="sm" onclick="makeShortcuts()">${ic('plus',12)} Create shortcuts</button>`)}
           ${row('Close button hides to tray','Keeps auto-scans and alerts running in the background.',chk('app.close_to_tray',s.app.close_to_tray))}
           ${row('Launch at Windows startup','Starts quietly in the tray when you log in.',chk('app.launch_at_startup',s.app.launch_at_startup))}
           ${row('Start minimized','',chk('app.start_minimized',s.app.start_minimized))}
@@ -1340,7 +1340,7 @@ async function loadSettings(){
     const dirty=()=>$('#saveBar')?.classList.add('show');
     $$('[data-p], .job [data-j]').forEach(el=>{ el.addEventListener('input',dirty); el.addEventListener('change',dirty); });
     api('/api/apify/usage').then(u=>{ if(u.ok) $('#apUsage').innerHTML=`this month <b>$${(u.usage_usd??0).toFixed(2)}</b>${u.limit_usd?' / $'+u.limit_usd:''}`; }).catch(()=>{});
-    if(!STATE.cfg.desktop) $('#installHint').innerHTML='<div class="infobox">Running in a browser tab. For the pinnable app window, launch <b>StockFinder.exe</b> — or use your browser menu → <b>Apps → Install StockFinder</b>.</div>';
+    if(!STATE.cfg.desktop) $('#installHint').innerHTML='<div class="infobox">Running in a browser tab. For the pinnable app window, launch <b>StockFinder.exe</b>, or use your browser menu → <b>Apps → Install StockFinder</b>.</div>';
   }catch(e){ V().innerHTML=`<div class="panel"><div class="note">Couldn't load settings: ${esc(e.message)}</div></div>`; }
 }
 function jobHtml(j){
@@ -1392,8 +1392,8 @@ async function saveSettings(){
   }catch(e){ toast('Save failed: '+e.message); }
 }
 async function testNotify(){ const r=await post('/api/notify/test'); const k=Object.entries(r.sent||{});
-  toast(k.length?k.map(([c,ok])=>`${c}: ${ok?'✓':'✗'}`).join(' · '):'No channels configured yet — save settings first'); }
-async function makeShortcuts(){ const r=await post('/api/app/shortcuts'); toast(r.ok?'Shortcuts created — right-click one → Pin to taskbar':(r.error||'Could not create shortcuts')); }
+  toast(k.length?k.map(([c,ok])=>`${c}: ${ok?'✓':'✗'}`).join(' · '):'No channels configured yet. Save settings first'); }
+async function makeShortcuts(){ const r=await post('/api/app/shortcuts'); toast(r.ok?'Shortcuts created. Right-click one → Pin to taskbar':(r.error||'Could not create shortcuts')); }
 
 // ================================================================= PWA =====
 let deferredPrompt=null;

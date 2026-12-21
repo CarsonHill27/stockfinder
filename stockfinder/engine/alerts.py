@@ -32,13 +32,13 @@ def evaluate(portfolio_rows: list[dict], signal_by_ticker: dict[str, dict]
         # Take profit
         tp = _rule(h, "take_profit_pct")
         if unreal_pct >= tp:
-            msg = f"{ticker} up {unreal_pct:.1f}% — hit take-profit target of {tp:.0f}%."
+            msg = f"{ticker} is up {unreal_pct:.1f}%, past your {tp:.0f}% take-profit target."
             _fire(fired, ticker, "take_profit", msg, price)
 
         # Stop loss
         sl = _rule(h, "stop_loss_pct")
         if unreal_pct <= sl:
-            msg = f"{ticker} down {unreal_pct:.1f}% — breached stop-loss of {sl:.0f}%."
+            msg = f"{ticker} is down {unreal_pct:.1f}%, through your {sl:.0f}% stop-loss."
             _fire(fired, ticker, "stop_loss", msg, price)
 
         # Trailing stop (from peak since buy)
@@ -94,6 +94,6 @@ def evaluate_watchlist(watch_rows: list[dict], quote_fn) -> list[dict[str, Any]]
         near_first = last is None and abs(price - tgt) / tgt <= 0.01
         if crossed or near_first:
             msg = (f"{w['ticker']} hit your target ${tgt:,.2f} "
-                   f"(now ${price:,.2f}){' — ' + w['note'] if w.get('note') else ''}.")
+                   f"(now ${price:,.2f}){'. Note: ' + w['note'] if w.get('note') else ''}.")
             _fire(fired, w["ticker"], "target_hit", msg, price)
     return fired

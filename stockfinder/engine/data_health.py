@@ -184,27 +184,27 @@ def _scan_value(sid: str, scan: dict, cfg: dict) -> tuple[float | None, float | 
 
 
 _EMPTY_FIX = {
-    "apewisdom": "ApeWisdom returned nothing — the site may be down or rate-limiting. It "
-                 "usually recovers on its own; if it stays empty for a day, check that "
+    "apewisdom": "ApeWisdom returned nothing. The site may be down or rate-limiting. It "
+                 "usually recovers on its own. If it stays empty for a day, check that "
                  "apewisdom.io loads in your browser.",
-    "stocktwits": "StockTwits returned no messages — usually rate limiting or a Cloudflare "
+    "stocktwits": "StockTwits returned no messages, usually because of rate limiting or a Cloudflare "
                   "block. Try a longer auto-scan interval or fewer extra symbols.",
-    "news": "No headlines from any RSS feed — usually a network/firewall issue on this PC. "
+    "news": "No headlines from any RSS feed. That's usually a network or firewall issue on this PC. "
             "Check your connection, VPN or antivirus web filter.",
-    "prices": "Price lookups are failing — Yahoo may be rate limiting. Scan at a lower depth "
+    "prices": "Price lookups are failing. Yahoo may be rate limiting. Scan at a lower depth "
               "for a while (fewer tickers), or add a free Finnhub key in Settings → Keys.",
-    "fundamentals": "Yahoo's quoteSummary is returning little — its cookie/crumb session has "
+    "fundamentals": "Yahoo's quoteSummary is returning little. Its cookie/crumb session has "
                     "probably expired. Restarting StockFinder refreshes it.",
-    "options": "Yahoo option chains are failing — rate limited or crumb expired. Restart "
+    "options": "Yahoo option chains are failing (rate limited or crumb expired). Restart "
                "the app, or lower 'options tickers' in Settings → Free sources.",
-    "sec": "No Form 4 trades from SEC EDGAR. EDGAR rejects requests without a real contact "
-           "— put your email in 'SEC contact' (Settings → Free sources).",
+    "sec": "No Form 4 trades from SEC EDGAR. EDGAR rejects requests without a real contact, "
+           "so put your email in 'SEC contact' (Settings → Free sources).",
 }
 _LOW_FIX = {
     "prices": _EMPTY_FIX["prices"],
     "fundamentals": _EMPTY_FIX["fundamentals"],
-    "options": "Few option chains came back — Yahoo is probably throttling. It usually "
-               "recovers; lowering 'options tickers' reduces the load.",
+    "options": "Few option chains came back, so Yahoo is probably throttling. It usually "
+               "recovers, and lowering 'options tickers' reduces the load.",
 }
 
 
@@ -245,7 +245,7 @@ def _eval_scan_source(spec: dict, scans: list[dict], cfg: dict, quiet: int,
             fb_ok = fb.get("status") == OK
             blocked = bool(s.get("reddit_blocked"))
             out["status"] = DOWN
-            out["reason"] = (f"Reddit is blocking direct requests from your network — 0 posts "
+            out["reason"] = (f"Reddit is blocking direct requests from your network: 0 posts "
                              f"{'for ' + str(streak) + ' scans in a row' if streak > 1 else 'this scan'}."
                              if blocked else "Reddit returned 0 posts this scan.")
             covered = [n for n, ok in (("ApeWisdom", ape_ok), ("the Apify Reddit fallback", fb_ok)) if ok]
@@ -264,8 +264,8 @@ def _eval_scan_source(spec: dict, scans: list[dict], cfg: dict, quiet: int,
                               "(client id/secret) can restore direct access.")
                 out["link"] = "settings-apify"
             else:
-                out["fix"] = ("Reddit is blocked and the fallbacks are not delivering either — "
-                              "check ApeWisdom and the reddit_fallback Apify job below.")
+                out["fix"] = ("Reddit is blocked and the fallbacks aren't delivering either. "
+                              "Check ApeWisdom and the reddit_fallback Apify job below.")
                 out["link"] = "settings-apify"
             return out
     else:
@@ -297,12 +297,12 @@ def _eval_scan_source(spec: dict, scans: list[dict], cfg: dict, quiet: int,
     if typical and last < 0.25 * typical:
         out["status"] = DEGRADED
         out["reason"] = f"Dropped to {_fmt(last)} (usually ~{_fmt(typical)})."
-        out["fix"] = ("A sharp drop is usually temporary rate limiting or a partial block — it often "
+        out["fix"] = ("A sharp drop is usually temporary rate limiting or a partial block, and it often "
                       "clears by the next scan. If it doesn't, space auto-scans further apart or scan "
                       "at a lower depth for a while.")
         return out
     out["status"] = OK
-    out["reason"] = (f"Normal — usually ~{_fmt(typical)}." if typical else "Delivering.")
+    out["reason"] = (f"Normal (usually ~{_fmt(typical)})." if typical else "Delivering.")
     return out
 
 
@@ -330,7 +330,7 @@ def _eval_apify_job(name: str, job: dict, runs: list[dict], cfg: dict, quiet: in
         out.update(status=OFF, reason="Job disabled in Settings → Apify.")
         return out
     if job.get("fallback_only") and not reddit_blocked:
-        out.update(status=OFF, reason="Standby — only runs while direct Reddit is blocked.")
+        out.update(status=OFF, reason="Standby. Only runs while direct Reddit is blocked.")
         out["series"] = [int(_num(r.get("item_count"))) if r.get("ok") else 0
                          for r in runs[-SERIES_LEN:]]
         return out
@@ -340,7 +340,7 @@ def _eval_apify_job(name: str, job: dict, runs: list[dict], cfg: dict, quiet: in
             out["last_success"] = r.get("ran_at")
     if not runs:
         out.update(status=DEGRADED, reason="No runs recorded yet.",
-                   fix="Scans at Standard depth or deeper refresh Apify jobs — or press Run now "
+                   fix="Scans at Standard depth or deeper refresh Apify jobs, or you can press Run now "
                        "on this job in Settings → Apify.")
         return out
 
@@ -367,13 +367,13 @@ def _eval_apify_job(name: str, job: dict, runs: list[dict], cfg: dict, quiet: in
         if _TOKEN_ERR.search(last.get("error") or ""):
             out["token_error"] = True
             out["status"] = DOWN
-            out["fix"] = ("Apify rejected your token — it's invalid, expired or was regenerated. Copy a "
+            out["fix"] = ("Apify rejected your token. It's invalid, expired or was regenerated. Copy a "
                           "fresh one from Apify Console → Settings → API & Integrations and paste it in "
                           "Settings → Apify.")
         elif re.search(r"timed? ?out|timeout", last.get("error") or "", re.I):
-            out["fix"] = "The run timed out — raise timeout_secs or lower max_items for this job."
+            out["fix"] = "The run timed out. Raise timeout_secs or lower max_items for this job."
         elif re.search(r"402|usage|limit|credit|insufficient", last.get("error") or "", re.I):
-            out["fix"] = "Looks like an Apify usage/plan limit — check your monthly usage in Settings → Apify."
+            out["fix"] = "Looks like an Apify usage or plan limit. Check your monthly usage in Settings → Apify."
         else:
             out["fix"] = "Open this job in Settings → Apify and press Run now to see the full error."
         return out
@@ -383,12 +383,12 @@ def _eval_apify_job(name: str, job: dict, runs: list[dict], cfg: dict, quiet: in
         out["reason"] = f"Last {streak} runs returned 0 items." if streak > 1 else "Last run returned 0 items."
         if src == "congress" and date_keys:
             out["fix"] = ('Congress job: remove the date filters (' + ", ".join(date_keys) +
-                          ') and use {"Max_Results": 300} — filings land 30-45 days after the trade.')
+                          ') and use {"Max_Results": 300}. Filings land 30-45 days after the trade.')
         elif job.get("kind") == "social":
-            out["fix"] = ("The search found nothing — use the {cashtags} placeholder in the job "
+            out["fix"] = ("The search found nothing. Use the {cashtags} placeholder in the job "
                           "input so the actor searches the tickers on your board.")
         else:
-            out["fix"] = "The actor input may be too narrow — test it with Run now in Settings → Apify."
+            out["fix"] = "The actor input may be too narrow. Test it with Run now in Settings → Apify."
         return out
 
     # capped: the same small count run after run
@@ -406,13 +406,13 @@ def _eval_apify_job(name: str, job: dict, runs: list[dict], cfg: dict, quiet: in
         out["capped"] = cap
         out["reason"] = f"Returned exactly {cap} items for {same} runs in a row."
         out["fix"] = (f"The actor or your Apify plan likely caps results at {cap} (max_items is "
-                      f"{max_items or 'unset'}) — try a different actor or raise maxItems in the job "
-                      "input; some actors need a paid plan for more.")
+                      f"{max_items or 'unset'}). Try a different actor or raise maxItems in the job "
+                      "input. Some actors need a paid plan for more.")
         return out
 
     if src == "congress" and date_keys:
         out["status"] = DEGRADED
-        out["reason"] = (f"Input has date filters ({', '.join(date_keys)}) — congress filings land "
+        out["reason"] = (f"Input has date filters ({', '.join(date_keys)}), but congress filings land "
                          "30-45 days after the trade, so date windows come back thin or stale.")
         out["fix"] = 'Congress job: remove date filters, use {"Max_Results": 300}.'
         return out
@@ -423,7 +423,7 @@ def _eval_apify_job(name: str, job: dict, runs: list[dict], cfg: dict, quiet: in
         if rate < 0.15:
             out["status"] = DEGRADED
             out["hit_rate"] = round(rate, 3)
-            out["reason"] = (f"Results look generic — only {rate * 100:.0f}% of {n_kept} items "
+            out["reason"] = (f"Results look generic: only {rate * 100:.0f}% of {n_kept} items "
                              "mention a ticker.")
             out["fix"] = ("Broad hashtags/keywords pull lifestyle content. Search with the "
                           "{cashtags} placeholder or finance-specific tags so items name tickers."
@@ -437,7 +437,7 @@ def _eval_apify_job(name: str, job: dict, runs: list[dict], cfg: dict, quiet: in
     hr = f" · {out['hit_rate'] * 100:.0f}% name a ticker" if out.get("hit_rate") is not None else ""
     out["reason"] = f"Last run delivered {_fmt(vals[-1])} items{hr}."
     if max_items and vals[-1] >= max_items:
-        out["reason"] += " (hitting your max_items cap — fine, just know it's capped)"
+        out["reason"] += " (hitting your max_items cap, which is fine as long as you know)"
     return out
 
 
@@ -461,7 +461,7 @@ def _keys_status(cfg: dict, token_error: bool) -> list[dict]:
     out = []
     for kid, label, configured, adds, link in rows:
         st = OK if configured else OFF
-        reason = "Configured." if configured else "Not configured — optional."
+        reason = "Configured." if configured else "Not configured (optional)."
         if kid == "apify" and configured and token_error:
             st, reason = DOWN, "Apify rejected the token on the latest run."
         out.append({"id": kid, "label": label, "configured": bool(configured), "status": st,
@@ -791,10 +791,10 @@ def _finish(res: dict, demo: bool) -> dict:
         notes.append("Demo mode: this history is simulated so the panel is informative offline.")
     elif _newest_is_demo():
         notes.append("Your newest scan used built-in demo data because nothing live was "
-                     "reachable — it is ignored here. Check your internet connection.")
+                     "reachable, so it's ignored here. Check your internet connection.")
     res["notes"] = notes
     if not res.get("ready"):
-        res["note"] = ("No live scans yet — run a scan and this page will show exactly what each "
+        res["note"] = ("No live scans yet. Run a scan and this page will show what each "
                        "source delivered.")
     return res
 
@@ -862,7 +862,7 @@ def on_scan(result: dict) -> None:
         parts = [f"{s['label']} ({s['consecutive_empty']} {unit(s)} empty)" for s in newly[:6]]
         msg = ("Data source gone quiet: " if len(newly) == 1 else "Data sources gone quiet: ") \
             + ", ".join(parts) + ". Scan trust " + str(res["trust"]["score"]) + \
-            " — see Data health for the fix."
+            ". See Data health for the fix."
         # log_alert de-dupes ticker+kind per day, so quiet sources are batched into one alert
         if db.log_alert("DATA", "source_quiet", msg, None):
             today = _today()

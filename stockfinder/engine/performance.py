@@ -62,7 +62,7 @@ def evaluate(quote_fn: Callable[[str], dict | None],
     calls = _first_calls(min_age_hours)
     if not calls:
         return {"buckets": [], "calls": [], "overall": {},
-                "note": "Not enough scan history yet — performance appears once "
+                "note": "Not enough scan history yet. Performance shows up once "
                         "calls are at least a few hours old. Keep scanning."}
 
     # price each distinct ticker once

@@ -267,7 +267,7 @@ def test_bear_case_demo_template():
     r = journal.bear_case("GME", q)
     assert r["ok"] and r["source"] == "demo"
     md = r["markdown"]
-    assert md.startswith("_Demo — template, not AI._")
+    assert md.startswith("_Demo: template, not AI._")
     for sec in ("Strongest bear arguments", "What the bulls are missing", "Red flags", "Answer these before buying",
                 "What would make me wrong"):
         assert sec in md

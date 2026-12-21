@@ -49,7 +49,7 @@ function threadList(){
 function statusChip(){
   const s=D.status||{};
   if(s.configured) return `<span class="ak-chip ok">${ic('spark',12)} Claude · ${esc(s.model||'')}</span>`;
-  if(s.demo) return `<span class="ak-chip amb">Demo answers — no API key</span>`;
+  if(s.demo) return `<span class="ak-chip amb">Demo answers (no API key)</span>`;
   return `<span class="ak-chip neg">No API key</span>`;
 }
 function emptyState(){
@@ -58,7 +58,7 @@ function emptyState(){
   return `<div class="ak-hero">
     <div class="ak-orb">${ic('spark',34)}</div>
     <h2>Ask the desk</h2>
-    <p>A plain-spoken research analyst that reads <b>your</b> StockFinder data — the latest scan, the market regime, your Portfolio, watchlist, alerts and journal plans — and explains it. It always gives the bear case${Q('devils_advocate')}, teaches the jargon it uses, and never tells you what to buy.</p>
+    <p>A plain-spoken research analyst that reads <b>your</b> StockFinder data (the latest scan, market regime, Portfolio, watchlist, alerts and journal plans) and explains it. It always gives the bear case${Q('devils_advocate')}, teaches the jargon it uses, and never tells you what to buy.</p>
     ${can?'':`<div class="ak-keybox"><b>${ic('key',14)} The desk needs an Anthropic API key</b>
       <ol><li>Get a key at console.anthropic.com (API keys).</li><li>Open <b>Settings → Keys</b> and paste it into <b>Anthropic (Claude)</b>.</li><li>Save, then come back here.</li></ol>
       <button class="primary sm" onclick="go('settings')">${ic('settings',13)} Open Settings</button></div>`}
@@ -80,11 +80,11 @@ function rail(){
     <div class="panel ak-rp"><div class="panel-h"><h2>${ic('zap',15)}Quick prompts</h2></div>
       <div class="ak-qp">${QUICK.map(q=>`<button class="ak-q" ${can?'':'disabled'} onclick="SFD.quick(${esc(JSON.stringify(q))})">${esc(q)}</button>`).join('')}</div></div>
     <div class="panel ak-rp"><div class="panel-h"><h2>${ic('shield',15)}House rules</h2></div>
-      <ul class="ak-rules"><li><b>Facts vs opinion</b> — numbers come from your data; opinions are labelled.</li>
-        <li><b>Always the bear case</b> — what could go wrong, every time.</li>
-        <li><b>Teaches as it goes</b> — jargon gets a one-line definition.</li>
-        <li><b>No orders, no sizing</b> — it can't trade and won't tell you how much to buy.</li>
-        <li><b>Buzz is weak evidence</b> — it says so when a signal is mostly chatter.</li></ul></div>`;
+      <ul class="ak-rules"><li><b>Facts vs opinion.</b> Numbers come from your data; opinions are labelled.</li>
+        <li><b>Always the bear case.</b> Every answer covers what could go wrong.</li>
+        <li><b>Teaches as it goes.</b> Jargon gets a one-line definition.</li>
+        <li><b>No orders, no sizing.</b> It can't trade and won't tell you how much to buy.</li>
+        <li><b>Buzz is weak evidence.</b> It says so when a signal is mostly chatter.</li></ul></div>`;
 }
 function draw(){
   const v=V(); if(STATE.view!=='desk') return;
@@ -225,7 +225,7 @@ Object.assign(D, {
 
 // ------------------------------------------------------------ registration ---
 SF.views.desk = {icon:'chat', label:'Ask the desk', section:'Intel', title:'Ask the desk',
-  sub:'A research analyst that reads your data — facts, the bear case, and the jargon explained', render};
+  sub:'An AI analyst that reads your data, gives the bear case and explains the jargon', render};
 SF.cmds.push({label:'Ask the desk (AI analyst)', icon:'chat', hint:'page', run:()=>go('desk')});
 SF.cmds.push({label:'New desk chat', icon:'spark', hint:'action', run:()=>{ D.curId=null; D.cur=null; D.fresh=true; store.set('deskThread',null); go('desk'); }});
 SF.drawer.push(async (tk, _d, body)=>{

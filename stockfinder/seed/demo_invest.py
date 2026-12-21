@@ -29,8 +29,8 @@ DEMO_PRICES: dict[str, dict] = {
 }
 
 SAMPLE_TARGETS = [{"ticker": "VTI", "pct": 60.0}, {"ticker": "VXUS", "pct": 30.0}, {"ticker": "BND", "pct": 10.0}]
-SAMPLE_LABEL = ("Sample: a common textbook \"three-fund\" split (US stocks / international stocks / bonds) — "
-                "not advice. Set your own targets.")
+SAMPLE_LABEL = ("Sample: a common textbook \"three-fund\" split (US stocks / international stocks / bonds). "
+                "Not advice. Set your own targets.")
 
 # annual drift of the made-up price path, and a phase for the deterministic wobble
 _PATH = {"VTI": (0.10, 0.3), "VOO": (0.10, 0.5), "VXUS": (0.06, 1.7), "BND": (0.005, 2.9), "SCHD": (0.05, 4.1)}
