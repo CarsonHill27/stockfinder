@@ -512,24 +512,29 @@ tr.fl-on td{background:var(--s3)!important}
     const w = S.earn.week, today = iso(new Date()), CAP = 14;
     return `<div class="fl-wk">${[0, 1, 2, 3, 4].map(i => { const d = plus(w, i), r = l.filter(x => x.date === d);
       const col = (k, lbl) => { const c = r.filter(x => k === 'x' ? x.when !== 'BMO' && x.when !== 'AMC' : x.when === k); if(k === 'x' && !c.length) return '';
-        return `<div><div class="l">${lbl}</div>${c.slice(0, CAP).map(x => { const m = mv(x); return `<button class="fl-e ${x.held ? 'held' : x.watched ? 'watch' : ''}" data-e="${esc(x.ticker + '|' + x.date)}" title="${esc(x.name || x.ticker)}${x.held ? ' (you hold it)' : ''}"><b>${esc(x.ticker)}</b><small>${m?.implied_move_pct != null ? '±' + n1(m.implied_move_pct, '%') : m === undefined ? '…' : 'no options'}</small></button>`; }).join('')}${c.length > CAP ? `<button class="sm ghost" data-more>+${c.length - CAP} more</button>` : ''}</div>`; };
+        return `<div><div class="l">${lbl}</div>${c.slice(0, CAP).map(x => { const m = mv(x); return `<button class="fl-e ${x.held ? 'held' : x.watched ? 'watch' : ''}" data-e="${esc(x.ticker + '|' + x.date)}" title="${esc(x.name || x.ticker)}${x.held ? ' (you hold it)' : ''}"><b>${esc(x.ticker)}</b><small>${m?.implied_move_pct != null ? '±' + n1(m.implied_move_pct, '%') : m === undefined ? (budget > 0 || moving ? '…' : 'not priced') : 'no options'}</small></button>`; }).join('')}${c.length > CAP ? `<button class="sm ghost" data-more>+${c.length - CAP} more</button>` : ''}</div>`; };
       return `<div class="fl-d ${d === today ? 'today' : ''} ${d < today ? 'shut' : ''}"><h4>${new Date(d + 'T12:00:00').toLocaleDateString(undefined, {weekday: 'short', day: 'numeric'})}<small>${r.length || ''}</small></h4><div class="fl-hf">${col('BMO', T('bmo_amc', 'Before open'))}${col('AMC', T('bmo_amc', 'After close'))}</div>${r.some(x => x.when !== 'BMO' && x.when !== 'AMC') ? `<div class="fl-hf" style="grid-template-columns:1fr;border-top:1px solid var(--line)">${col('x', 'Time not given')}</div>` : ''}</div>`; }).join('')}</div>`; }
   function table(l){ const st = D.season?.streaks || {};
-    return `<div class="scroll" style="max-height:620px"><table class="tight"><thead><tr><th>Date</th><th>${T('bmo_amc', 'When')}</th><th>Ticker</th><th>Company</th><th>${T('eps', 'EPS est.')}</th><th>${T('implied_move', 'Implied')}</th><th title="Average size of the last four or so moves, measured from the close before to the close after the report day">${T('typical_move', 'Typical')}</th><th>Impl vs typ</th><th>Beats</th></tr></thead><tbody>${l.slice(0, 400).map(r => { const s = st[r.ticker]; return `<tr class="click" data-e="${esc(r.ticker + '|' + r.date)}"><td>${esc(fmtDay(r.date))}</td><td class="mutc">${esc(r.when || '')}</td><td>${tkA(r.ticker)}${r.held ? '<span class="bdg held">held</span>' : ''}${r.watched ? '<span class="bdg watch">watch</span>' : ''}</td><td class="mutc" style="max-width:170px;overflow:hidden;text-overflow:ellipsis">${esc(r.name || '')}</td><td class="num">${r.eps_est ?? '—'}</td>${moveCells(mv(r))}<td class="num">${s?.n ? `${s.beats} of ${s.beats + s.misses}` : '—'}</td></tr>`; }).join('') || '<tr><td colspan="9" class="empty">No reports found. Untick “Only mine or scored” to see everything.</td></tr>'}</tbody></table></div>`; }
+    return `<div class="scroll" style="max-height:620px"><table class="tight fl-c"><thead><tr><th>Date</th><th>${T('bmo_amc', 'When')}</th><th>Ticker</th><th>Company</th><th>${T('eps', 'EPS est.')}</th><th>${T('implied_move', 'Implied')}</th><th title="Average size of the last four or so moves, measured from the close before to the close after the report day">${T('typical_move', 'Typical')}</th><th>Impl vs typ</th><th>Beats</th></tr></thead><tbody>${l.slice(0, 400).map(r => { const s = st[r.ticker]; return `<tr class="click" data-e="${esc(r.ticker + '|' + r.date)}"><td>${esc(fmtDay(r.date))}</td><td class="mutc">${esc(r.when || '')}</td><td>${tkA(r.ticker)}${r.held ? '<span class="bdg held">held</span>' : ''}${r.watched ? '<span class="bdg watch">watch</span>' : ''}</td><td class="mutc" style="max-width:170px;overflow:hidden;text-overflow:ellipsis">${esc(r.name || '')}</td><td class="num">${esc(r.eps_est ?? '—')}</td>${moveCells(mv(r))}<td class="num">${s?.n ? `${s.beats} of ${s.beats + s.misses}` : '—'}</td></tr>`; }).join('') || '<tr><td colspan="9" class="empty">No reports found. Untick “Only mine or scored” to see everything.</td></tr>'}</tbody></table></div>`; }
   function moveCells(m){
-    if(m === undefined) return '<td class="mutc"><span class="loader sm"></span></td><td></td><td></td>';
+    if(m === undefined) return `<td class="mutc">${budget > 0 || moving ? '<span class="loader sm"></span>' : '<span title="Not looked up yet">·</span>'}</td><td></td><td></td>`;
     if(!m || m.implied_move_pct == null && m.avg_abs_move == null) return '<td class="mutc">—</td><td class="mutc">—</td><td></td>';
     const r = m.ratio, tag = r == null ? '' : r >= 1.2 ? `<span class="chip amb">${r}× rich</span>` : r <= 0.8 ? `<span class="chip pos">${r}× cheap</span>` : `<span class="chip">${r}×</span>`;
     return `<td class="num">${m.implied_move_pct != null ? '±' + m.implied_move_pct.toFixed(1) + '%' : '—'}</td><td class="num" title="${esc((m.history || []).map(h => `${fmtDay(h.date)}: ${pct1(h.move_pct)}`).join('\n'))}">${m.avg_abs_move != null ? '±' + m.avg_abs_move.toFixed(1) + '%' : '—'}</td><td>${tag}</td>`;
   }
-  let moving = false;
-  async function moves(list){          // up to 30 at a time, until everything on screen is priced
-    if(moving) return; const want = list.filter(r => mv(r) === undefined).slice(0, 30); if(!want.length) return;
+  let moving = false, budget = 60;
+  // 30 at a time, biggest names first. Each one costs a couple of option-chain
+  // requests, so after 60 the rest wait for a click.
+  async function moves(list){
+    if(moving) return; const todo = list.filter(r => mv(r) === undefined), out = $('#eMovesNote');
+    if(todo.length && budget <= 0){ if(out){ out.innerHTML = `<button class="sm ghost">Price ${Math.min(60, todo.length)} more</button>`; out.firstChild.onclick = () => { budget = 60; moves(STATE.earnDraw()); }; } return; }
+    const want = todo.sort((a, b) => (b.held + b.watched) - (a.held + a.watched) || (b.market_cap || 0) - (a.market_cap || 0)).slice(0, 30); if(!want.length) return;
+    budget -= want.length;
     moving = true; const note = $('#eMovesNote'); if(note) note.innerHTML = `<span class="loader sm"></span> pricing options for ${want.length} reports…`;
     try{ const d = await post('/api/earnings/moves', {rows: want.map(r => ({ticker: r.ticker, date: r.date, when: r.when}))}); for(const m of d.moves || []) STATE.moves[m.ticker + '|' + m.date] = m; }catch{ /* shown as “—” below */ }
     for(const r of want) if(mv(r) === undefined) STATE.moves[r.ticker + '|' + r.date] = null;
     moving = false; if($('#eMovesNote')) $('#eMovesNote').textContent = '';
-    if(STATE.view === 'earnings' && $('#eBody') && STATE.earnDraw) moves(STATE.earnDraw());
+    if(STATE.view === 'earnings' && $('#eBody') && STATE.earnDraw){ const left = STATE.earnDraw(); moves(left); }
   }
   async function season(rows, mine){
     const box = $('#erS'), top = d => { const wk = monday(iso(new Date())), dr = d?.drift_all;
@@ -559,13 +564,13 @@ tr.fl-on td{background:var(--s3)!important}
     if(!s.n && !i) return `<div class="note" style="padding:10px">${esc(d.note)}</div>`;
     const ratio = i && s.n ? i.implied_move_pct / s.avg_abs : null;
     return `${x ? `<div class="warnbox" style="margin-bottom:10px">You hold ${num(x.shares)} shares worth ${money(x.value)}.${x.implied_usd ? ` A move of the implied size is about <b>±${money(x.implied_usd)}</b>.` : ''}${x.worst_usd != null ? ` ${x.worst_usd < 0 ? `A repeat of its worst reaction (${pct1(s.worst)}) would be <b>${money(x.worst_usd)}</b>.` : ''}` : ''}</div>` : ''}
-      <div class="fl-k">${kv(T('implied_move', 'Implied move'), i ? '±' + n1(i.implied_move_pct, '%') : '—', '', i ? `by ${day(i.expiry)} expiry` : 'no option quotes')}
+      <div class="fl-k" style="grid-template-columns:repeat(3,minmax(0,1fr))">${kv(T('implied_move', 'Implied move'), i ? '±' + n1(i.implied_move_pct, '%') : '—', '', i ? `by ${day(i.expiry)} expiry` : 'no option quotes')}
       ${kv(T('typical_move', 'Average reaction'), s.n ? '±' + n1(s.avg_abs, '%') : '—', '', s.n ? `${s.n} reports${ratio ? `, implied is ${ratio.toFixed(1)}× that` : ''}` : 'no history')}
       ${s.n ? kv('Rose after', `${s.up} of ${s.n}`, '', `best ${pct1(s.best)}, worst ${pct1(s.worst)}`) + kv('EPS beats', s.beats + s.misses ? `${s.beats} of ${s.beats + s.misses}` : '—', '', s.streak ? Math.abs(s.streak) === 1 ? `last one was a ${s.streak > 0 ? 'beat' : 'miss'}` : `${Math.abs(s.streak)} ${s.streak > 0 ? 'beats' : 'misses'} in a row` : 'no streak')
         + kv('Beat but fell', s.beats ? `${s.beat_fell} of ${s.beats}` : '—', s.beats && s.beat_fell / s.beats >= .5 ? 'amb' : '', s.misses ? `missed but rose ${s.miss_rose} of ${s.misses}` : 'no misses on record')
         + kv('Stayed in range', v.n ? `${v.inside} of ${v.n}` : '—', '', v.n ? `avg implied ±${n1(v.avg_implied)}, actual ±${n1(v.avg_actual)}` : 'needs saved implied moves')
         + kv(T('earnings_gap', 'Gap held'), s.gap_n ? `${s.gap_held} of ${s.gap_n}` : '—', '', 'closed beyond the opening gap')
-        + kv(T('earn_drift', '5-day follow-through'), s.drift_n ? `${s.drift_same} of ${s.drift_n}` : '—', '', s.drift_n ? `kept going vs SPY, avg ${pct1(s.drift_avg)}` : '')
+        + kv(T('earn_drift', '5-day drift'), s.drift_n ? `${s.drift_same} of ${s.drift_n}` : '—', '', s.drift_n ? `kept going vs SPY, avg ${pct1(s.drift_avg)}` : '')
         + kv('Run-up, 10 days', pct1(d.runup_now), cls(d.runup_now), s.runup != null ? `usually ${pct1(s.runup)} before a report` : '') : ''}</div>
       ${s.n ? `<div class="t" style="font-size:13px;font-weight:600;margin:14px 0 4px">Past reactions <span class="mutc" style="font-weight:400;font-size:12px">bar: close to close, tick: opening gap, shaded: implied range, dot: EPS beat or miss</span></div><div class="erC"></div>` : `<div class="note" style="padding:12px">${esc(d.note)}</div>`}
       ${s.n && s.n < 8 ? `<p class="fl-p">Only ${s.n} past reports could be measured, so these counts can swing a lot with one more.</p>` : ''}`;
