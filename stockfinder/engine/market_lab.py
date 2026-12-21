@@ -978,7 +978,7 @@ def build_brief(*, base: dict | None, now: float, groups: dict[str, str], hist: 
         items.append({"kind": "move" if big else "level" if cross else "rating", "ticker": tk, "group": grp, "own": own_word[grp],
                       "score": round(score, 1), "tone": "up" if (a["total"] if big else 1 if cross and cross[0]["tone"] == "up" else
                                                                moved if not cross else -1) > 0 else "down",
-                      "title": title, "detail": driver(a) if a and big else (f"{a['total']:+.1f}% over the same stretch." if a else ""),
+                      "title": title, "detail": driver(a) if a else "",
                       "parts": a, "sector": sectors.get(tk), "etf": etf, "news": _headline(row, start) if big else None,
                       "tags": tags if big else tags[1:] if cross else [t for t in tags if not t.startswith("rating ")],
                       "book_pts": _r(a["total"] * weights[tk] / 100, 2) if a and weights.get(tk) else None})
