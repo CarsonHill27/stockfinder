@@ -113,6 +113,7 @@
         </div>
       </div>
       <div class="panel iv-proj" id="ivProj" style="margin-top:14px">${projPanel()}</div>
+      <div id="boPlan"></div>
       <div class="disclaimer"><b>Educational tracking, not financial or tax advice.</b> StockFinder never places orders and doesn't recommend funds. Any example allocation is a textbook illustration. Tax rules here (holding periods, wash sales, account types) are simplified, and limits and rules change every year: verify with the IRS or a tax professional before acting. Projections are illustrative, not forecasts.</div>`;
     bindAfterDraw();
   }
@@ -336,6 +337,7 @@
     $$('#ivTgRows [data-tk], #ivTk').forEach(el=>el.addEventListener('input', e=>{ const v=e.target.value.toUpperCase().replace(/[^A-Z0-9.\-$]/g,''); if(v!==e.target.value) e.target.value=v; }));
     $$('#ivAmt, #ivFreq, #ivStart').forEach(el=>el.addEventListener('change', ()=>{ $('#ivDcaSave')?.classList.add('primary'); dcaPreview(); }));
     bindProj();
+    window.SFBook?.plan($('#boPlan'), S.d);     // Monte Carlo, fees, tax losses (mods/book.js)
   }
 
   // ------------------------------------------------------------ actions --

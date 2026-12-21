@@ -861,33 +861,8 @@ async function loadCrypto(){
 // ============================================================ portfolio ====
 async function refreshPortfolio(){ try{ STATE.portfolio = await api('/api/portfolio'); STATE.held=new Set((STATE.portfolio.holdings||[]).map(h=>h.ticker)); }catch{} }
 async function loadPortfolio(){ await Promise.all([refreshPortfolio(), moversMap().then(m=>{ STATE.mvMap=m; })]); renderPortfolio(); }
-function renderPortfolio(){
-  const p=STATE.portfolio||{holdings:[],totals:{}}, t=p.totals||{};
-  const sig=Object.fromEntries([...STATE.recs,...STATE.degen].map(r=>[r.ticker,r]));
-  const rows = p.holdings.length ? p.holdings.map(h=>{ const s=sig[h.ticker]; return `<tr>
-      <td>${tkLink(h.ticker)}</td><td class="num">${h.shares}</td><td class="num">${money(h.cost_basis)}</td><td class="num">${money(h.price)}</td>
-      <td class="num">${money(h.market_value)}</td><td class="num ${cls(h.unrealized)}">${money(h.unrealized)}<br><small>${pct(h.unrealized_pct)}</small></td>
-      <td class="num"><span class="${cls(h.day_change_pct)}">${pct(h.day_change_pct)}</span>${extSub((STATE.mvMap||{})[h.ticker])}</td><td class="num">${h.weight_pct}%</td>
-      <td>${s&&s.rating?`<span class="rating ${ratingClass(s.rating)}">${esc(s.rating)} ${s.score??''}</span>`:'<span class="mutc">—</span>'}</td>
-      <td><button class="sm" onclick='editRules(${h.id},${JSON.stringify(h.ticker)},${h.take_profit_pct??'null'},${h.stop_loss_pct??'null'},${h.trailing_stop_pct??'null'})'>Rules</button>
-          <button class="sm danger" onclick="delHolding(${h.id})">✕</button></td></tr>`; }).join('')
-    : `<tr><td colspan="10" class="empty">No holdings yet. Add one below, import a CSV, or link a brokerage on the Accounts page.</td></tr>`;
-  V().innerHTML = `
-    <div class="stats">${stat('Value',money(t.market_value),'',`${t.positions??0} positions`)}${stat('Cost',money(t.cost),'','')}
-      ${stat('Unrealized',money(t.unrealized),cls(t.unrealized),pct(t.unrealized_pct))}${stat('Today',money(t.day_change_val),cls(t.day_change_val),pct(t.day_change_pct))}</div>
-    <div class="panel"><div class="panel-h"><h2>${ic('portfolio',15)}Holdings</h2><span class="spacer"></span>
-        <button class="sm" onclick="syncAlpaca()">${ic('sync',13)} Sync from Alpaca</button>
-        <button class="sm" onclick="location.href='/api/export/portfolio'">${ic('download',13)} CSV</button></div>
-      <form class="toolbar" onsubmit="return addHolding(event)" style="align-items:end">
-        <label class="f">Ticker<input id="hT" placeholder="AAPL" required style="width:90px"></label>
-        <label class="f">Shares<input id="hS" type="number" step="any" placeholder="10" required style="width:90px"></label>
-        <label class="f">Avg cost<input id="hC" type="number" step="any" placeholder="185.50" style="width:100px"></label>
-        <label class="f">Bought<input id="hD" type="date" style="width:140px"></label>
-        <button class="primary" type="submit">${ic('plus',13)} Add</button><span class="spacer"></span>
-        <input id="hCSV" type="file" accept=".csv" hidden onchange="importCSV()"><button type="button" onclick="$('#hCSV').click()">${ic('upload',13)} Import CSV</button></form>
-      <div style="overflow-x:auto"><table><thead><tr><th>Ticker</th><th>Shares</th><th>Cost</th><th>Price</th><th>Value</th><th>Unrealized</th><th>Day · ext.${Q('extended_hours')}</th><th>Weight</th><th>Signal</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
-      <div class="pad mutc" style="font-size:11.5px">CSV columns: ticker/symbol, shares/qty, cost_basis/avg_cost/price, date. Optional per-holding sell rules: take_profit_pct, stop_loss_pct, trailing_stop_pct.</div></div>`;
-}
+// the page itself lives in mods/book.js; it updates in place when called again
+function renderPortfolio(){ SFBook.page(STATE.portfolio||{holdings:[],totals:{}}); }
 async function addHolding(e){ e.preventDefault();
   try{ await post('/api/portfolio/add',{ticker:$('#hT').value,shares:$('#hS').value,cost_basis:$('#hC').value,bought_at:$('#hD').value});
     toast('Added'); await loadPortfolio(); }catch(err){ toast(err.message); } return false; }

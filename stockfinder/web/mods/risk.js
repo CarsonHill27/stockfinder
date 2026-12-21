@@ -176,9 +176,10 @@
     const brs=(d.breaches||[]).length ? `<div class="warnbox">${d.breaches.map(x=>`<div>${ic('shield',13)} ${esc(x.message)}</div>`).join('')}</div>` : '';
     const sub = !noAcct ? `share of your $${Number(s.account_size).toLocaleString()} account`
       : d.basis==='linked' ? `share of your linked accounts ($${Math.round(d.account||0).toLocaleString()} incl. cash)`
-      : 'share of holdings · no account size set';
+      : d.basis==='sample' ? 'demo sample book' : 'share of holdings · no account size set';
     const field=(k,lbl,sub,step,w)=>`<div class="setrow"><div class="h">${lbl}${sub?`<small>${sub}</small>`:''}</div><div><input type="number" step="${step}" min="0" data-rs="${k}" value="${s[k]??''}" style="width:${w||100}px"></div></div>`;
-    const showSet = noAcct || store.get('rkSet', false);
+    const guess = noAcct && d.basis==='portfolio_value';
+    const showSet = guess || store.get('rkSet', false);
     return `${ph('shield', 'Exposure & limits', `<span title="${esc(d.basis_note||'')}">${sub}</span>`,
         `<button class="sm" onclick="SFRisk.openCalc()">${ic('scale',13)} Position size</button><button class="sm" onclick="SFRisk.toggleSet()">${ic('settings',13)} Limits</button>`)}
       <div class="mgrid">
@@ -186,7 +187,7 @@
         ${mb(T('concentration_risk','Top 3'), pos.length?`<span class="${d.top3_pct>=60?'amb':''}">${f1(d.top3_pct)}</span>`:'—')}
         ${mb(T('cash_buffer','Cash'), d.cash_pct==null?'<span class="mutc">set account</span>':`<span class="${d.cash_pct<s.cash_buffer_pct?'amb':''}">${f1(d.cash_pct)}</span> <small class="mutc" style="font-size:11px;font-weight:400">min ${s.cash_buffer_pct}%</small>`)}
         ${mb(T('beta','Beta'), b?`${Number(b.holdings).toFixed(2)}${b.account!=null&&Math.abs(b.account-b.holdings)>0.005?` <small class="mutc" style="font-size:11px;font-weight:400">acct ${Number(b.account).toFixed(2)}</small>`:''}`:'—')}</div>
-      ${noAcct?`<div class="rkbr"><div class="infobox">Set your real account size below so position, sector and cash limits are measured against your whole account, cash included.</div></div>`:''}
+      ${guess?`<div class="rkbr"><div class="infobox">Set your real account size below so position, sector and cash limits are measured against your whole account, cash included.</div></div>`:''}
       ${brs?`<div class="rkbr">${brs}</div>`:(pos.length?`<div class="rkbr"><div class="okbox">${ic('check',13)} Inside every limit you've set.</div></div>`:'')}
       <div class="grid rkcols" style="margin-top:6px">
         <div><div class="rkh">${T('position_size','Positions')}<span class="spacer"></span><span>limit ${s.max_position_pct}% ┆</span></div>
@@ -226,7 +227,7 @@
       el.innerHTML=`<div class="note"><span class="loader"></span> measuring exposure…</div>`;
       const disc=view.querySelector(':scope > .disclaimer'); if(disc) disc.before(el); else view.appendChild(el); }
     const keepOpen = !$('#rkSet')?.hidden;
-    let d; try{ d=await api('/api/risk/exposure?source=portfolio'); }
+    let d; try{ d=await api('/api/book/exposure'); }     // same numbers, or the sample book in demo
     catch(e){ if(el.isConnected) el.innerHTML=`<div class="note">Couldn't measure exposure: ${esc(e.message)}</div>`; return; }
     if(!el.isConnected || STATE.view!==v) return;
     el.innerHTML=R.expHtml(d);
@@ -243,7 +244,7 @@
   // ----------------------------------------------------------- registrations ---
   SF.alertKinds.risk_limit = {icon:'shield', tone:'amb', label:'Risk limit'};
   SF.cmds.push({label:'Position size calculator', icon:'scale', hint:'action', run:()=>R.openCalc()});
-  SF.prefetch.push('/api/risk/exposure?source=portfolio');
+  SF.prefetch.push('/api/book/exposure');
 
   SF.terms.push(
 {id:'risk_per_trade', term:'Risk per trade', cat:'risk', short:'The % of your whole account you accept losing if a trade hits its stop. 1% is the classic rule.',

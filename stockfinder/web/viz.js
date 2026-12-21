@@ -2,6 +2,7 @@
 // and gives every chart the same axes, colours and hover behaviour.
 //
 //   SFViz.line(el, {series:[{name, pts:[[x,y],…], color?, dash?, area?, width?}], height?, fmtY?, fmtX?, xType:'date'|'num',
+//                   // area shades down to the axis, or to another line with lower:[[x,y],…]
 //                   hlines:[{y,label,color?}], vlines:[{x,label}], bands:[{x0,x1,label,color?}], yMin?, yMax?, legend?})
 //   SFViz.bars(el, {items:[{label, value, color?, tip?, onclick?}], fmt?, max?})                      horizontal, handles negatives
 //   SFViz.cols(el, {items:[{label, value, color?, tip?}], height?, fmt?, xLabel?, hline?})            vertical (histograms, by-month)
@@ -90,7 +91,8 @@ const SFViz = (() => {
       const span = x1 - x0, fX = o.fmtX || (isDate ? v => dayFmt(v, span) : def);
       const nx = Math.max(2, Math.floor(iw / 110)), xt = isDate ? Array.from({length:nx + 1}, (_, i) => x0 + span * i / nx) : ticks(x0, x1, nx);
       const path = p => { let d = '', pen = false; for(const [x, y] of p){ if(y == null){ pen = false; continue; } d += (pen ? 'L' : 'M') + X(x).toFixed(1) + ' ' + Y(y).toFixed(1); pen = true; } return d; };
-      const area = s => { const q = s.p.filter(p => p[1] != null), b = Y(clamp(s.base ?? lo, lo, hi)).toFixed(1); return q.length ? path(q) + `L${X(q.at(-1)[0]).toFixed(1)} ${b}L${X(q[0][0]).toFixed(1)} ${b}Z` : ''; };
+      const area = s => { if(s.lower) return path(s.p) + s.lower.map(([x, y]) => `L${X(isDate ? toMs(x) : x).toFixed(1)} ${Y(y).toFixed(1)}`).reverse().join('') + 'Z';
+        const q = s.p.filter(p => p[1] != null), b = Y(clamp(s.base ?? lo, lo, hi)).toFixed(1); return q.length ? path(q) + `L${X(q.at(-1)[0]).toFixed(1)} ${b}L${X(q[0][0]).toFixed(1)} ${b}Z` : ''; };
       const anchor = x => x < 24 ? 'start' : x > iw - 24 ? 'end' : 'middle';
       const showLeg = o.legend ?? S.length > 1;
       el.innerHTML = `${showLeg ? `<div class="vz-leg">${S.map(s => { const l = s.p.filter(p => p[1] != null).at(-1); return `<span><i style="background:${s.color}"></i>${h(s.name)} <b>${l ? h(fY(l[1])) : ''}</b></span>`; }).join('')}</div>` : ''}
