@@ -685,9 +685,22 @@ async def api_watchlist() -> dict:
 
 
 @app.post("/api/watchlist/add")
-async def api_watch_add(req: Request) -> dict:
+async def api_watch_add(req: Request):
     body = await req.json()
-    db.add_watch(body["ticker"], _optnum(body.get("target_price")), body.get("note", ""))
+    from .engine import watchdesk
+    try:
+        tk = watchdesk.clean_ticker(body.get("ticker"))
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    given: dict[str, Any] = {}          # a field that isn't sent keeps what's saved
+    if "target_price" in body:
+        given["target_price"] = _optnum(body["target_price"])
+        if given["target_price"] is None and body["target_price"] not in (None, "", "null"):
+            return JSONResponse({"error": "Target should be a price."}, status_code=400)
+    if "note" in body:
+        given["note"] = str(body["note"] or "").strip()[:1000]
+    db.add_watch(tk, **given)
+    watchdesk.on_add(tk)
     return {"ok": True}
 
 
@@ -700,6 +713,8 @@ async def api_watch_delete(ticker: str) -> dict:
 # ------------------------------------------------------------------ alerts ---
 @app.get("/api/alerts")
 async def api_alerts() -> dict:
+    from .engine import rules
+    await asyncio.to_thread(rules.purge_demo)
     return {"alerts": db.list_alerts(include_ack=False)}
 
 
