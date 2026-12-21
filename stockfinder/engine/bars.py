@@ -136,6 +136,8 @@ def demo_bars(ticker: str, rng: str = "1y") -> list[dict]:
             cl = [c * k for c in cl[:-n]] + spark
             if q.get("price"):
                 cl[-1] = float(q["price"])
+                if q.get("day_change_pct") is not None:   # so the last candle shows the same day move as the quote
+                    cl[-2] = cl[-1] / (1 + float(q["day_change_pct"]) / 100)
         r = random.Random(zlib.crc32(("ohlc" + tk).encode()))
         avg_v = float(q.get("avg_vol_30d") or 2e6 + r.random() * 2e7)
         rets = [abs(b / a - 1) for a, b in zip(cl, cl[1:]) if a]

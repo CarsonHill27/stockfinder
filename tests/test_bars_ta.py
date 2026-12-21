@@ -51,6 +51,7 @@ def test_demo_bars_are_valid_candles_and_end_at_the_quote():
     assert len(b) == 520 and b == bars.get("NVDA", "2y", demo=True)
     assert all(x["l"] <= min(x["o"], x["c"]) and x["h"] >= max(x["o"], x["c"]) for x in b)
     assert b[-1]["c"] == SAMPLE_QUOTES["NVDA"]["price"]
+    assert (b[-1]["c"] / b[-2]["c"] - 1) * 100 == pytest.approx(SAMPLE_QUOTES["NVDA"]["day_change_pct"], abs=0.01)
 
 
 def test_moving_averages():
