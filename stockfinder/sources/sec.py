@@ -11,16 +11,18 @@ research record. We parse the raw Form 4 XML for exactly that.
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 import requests
 
 from ..config import CONFIG, DATA_DIR
+from ..engine.market_calendar import to_et
 from .http import TTLCache
 
 _TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
@@ -76,8 +78,17 @@ def cik_map() -> dict[str, int]:
 
 
 # ------------------------------------------------------------- Form 4 XML ----
+_PLAN = re.compile(r"10b5-?1", re.I)
+_NOT_PLAN = re.compile(r"\bnot\b[^.]{0,80}10b5-?1", re.I)
+
+
 def parse_form4(xml_text: str) -> list[dict[str, Any]]:
-    """Open-market buys/sells from one Form 4. Pure function (testable)."""
+    """Open-market buys/sells from one Form 4. Pure function (testable).
+
+    Besides the trade itself: shares owned afterwards, the % change in that
+    stake, whether the filing says it was a pre-arranged 10b5-1 plan (None when
+    the filing doesn't say; the checkbox only exists since 2023), and whether
+    the same filing also exercised options."""
     try:
         root = ET.fromstring(xml_text)
     except Exception:
@@ -100,6 +111,25 @@ def parse_form4(xml_text: str) -> list[dict[str, Any]]:
         elif t(rel, "isOfficer") in ("1", "true"):
             role = "Officer"
     sym = t(root, "issuer/issuerTradingSymbol").upper()
+    yes, no = ("1", "true"), ("0", "false")
+    box = t(root, "aff10b5One").lower()
+    notes = {n.get("id"): " ".join(n.itertext()) for n in root.findall("footnotes/footnote")}
+    exercised = any(t(x, "transactionCoding/transactionCode") == "M"
+                    for table in ("nonDerivativeTable/nonDerivativeTransaction",
+                                  "derivativeTable/derivativeTransaction") for x in root.findall(table))
+
+    def planned(tx) -> bool | None:
+        # the checkbox covers the whole form; a footnote on the trade itself is more specific
+        cited = " ".join(notes.get(f.get("id")) or "" for f in tx.iter("footnoteId"))
+        if box not in no and _PLAN.search(cited) and not _NOT_PLAN.search(cited):
+            return True
+        return True if box in yes else False if box in no else None
+
+    def owned(tx) -> float | None:
+        try:
+            return float(t(tx, "postTransactionAmounts/sharesOwnedFollowingTransaction/value"))
+        except ValueError:
+            return None
     out = []
     for tx in root.findall("nonDerivativeTable/nonDerivativeTransaction"):
         code = t(tx, "transactionCoding/transactionCode")
@@ -110,6 +140,8 @@ def parse_form4(xml_text: str) -> list[dict[str, Any]]:
             price = float(t(tx, "transactionAmounts/transactionPricePerShare/value") or 0)
         except ValueError:
             continue
+        after = owned(tx)
+        before = None if after is None else after - shares if code == "P" else after + shares
         out.append({
             "ticker": sym, "who": owner.title(), "role": role,
             "side": "buy" if code == "P" else "sell",
@@ -117,18 +149,28 @@ def parse_form4(xml_text: str) -> list[dict[str, Any]]:
             "amount_usd": round(shares * price, 2),
             "date": t(tx, "transactionDate/value"),
             "source": "sec",
+            "owned_after": after,
+            # no percentage for a first purchase: there was no stake to grow
+            "stake_change_pct": round((1 if code == "P" else -1) * shares / before * 100, 2)
+            if before and before > 0 else None,
+            "new_position": bool(code == "P" and before is not None and abs(before) < 1),
+            "ownership": {"D": "direct", "I": "indirect"}.get(
+                t(tx, "ownershipNature/directOrIndirectOwnership/value")),
+            "plan_10b5_1": planned(tx), "with_exercise": exercised and code == "S",
         })
     return out
 
 
 def insider_activity(ticker: str, days: int = 45, max_filings: int = 8) -> dict[str, Any]:
     tk = ticker.upper()
-    hit = _cache.get(tk)
+    # a longer look-back (the per-company insider record) is cached separately
+    key = tk if (days, max_filings) == (45, 8) else f"{tk}:{days}:{max_filings}"
+    hit = _cache.get(key)
     if hit is not None:
         return hit
     cik = cik_map().get(tk)
     if not cik:
-        return _cache.put(tk, {"ticker": tk, "trades": [], "filings": []})
+        return _cache.put(key, {"ticker": tk, "trades": [], "filings": []})
     subs = _get(_SUBS_URL.format(cik=cik))
     recent = ((subs or {}).get("filings") or {}).get("recent") or {}
     forms = recent.get("form") or []
@@ -147,19 +189,60 @@ def insider_activity(ticker: str, days: int = 45, max_filings: int = 8) -> dict[
                             "url": _ARCHIVE.format(cik=cik, acc=acc.replace("-", ""), doc=doc)})
         if form == "4" and len(form4) < max_filings:
             # primaryDocument points at the XSL-rendered view; raw XML is the basename
-            form4.append(_ARCHIVE.format(cik=cik, acc=acc.replace("-", ""),
-                                         doc=doc.split("/")[-1]))
+            form4.append((_ARCHIVE.format(cik=cik, acc=acc.replace("-", ""),
+                                          doc=doc.split("/")[-1]), fdate))
     trades: list[dict] = []
-    for url in form4:
+    for url, fdate in form4:
         xml = _get(url, as_json=False)
         if xml:
             for tr in parse_form4(xml):
                 tr["url"] = url
+                tr["disclosed"] = fdate
                 tr["ticker"] = tr["ticker"] or tk
                 trades.append(tr)
     res = {"ticker": tk, "trades": trades, "filings": filings[:12],
            "dilution_risk": any(f["form"] in ("S-1", "S-3", "424B5") for f in filings)}
-    return _cache.put(tk, res)
+    # an outage shouldn't be remembered for six hours as "no insider trades"
+    return _cache.put(key, res) if subs else res
+
+
+def parse_report_dates(subs: Any) -> list[dict[str, str]]:
+    """Earnings releases from an EDGAR submissions file: 8-Ks that list item 2.02
+    ("Results of Operations"). The acceptance time (UTC) says whether the
+    release came before the open or after the close; mid-session or missing
+    times are left blank instead of guessed."""
+    recent = ((subs or {}).get("filings") or {}).get("recent") or {} if isinstance(subs, dict) else {}
+    forms, items = recent.get("form") or [], recent.get("items") or []
+    accepted, filed = recent.get("acceptanceDateTime") or [], recent.get("filingDate") or []
+    out: list[dict[str, str]] = []
+    for i, form in enumerate(forms):
+        if form != "8-K" or i >= len(items) or "2.02" not in str(items[i]):
+            continue
+        day, when = filed[i] if i < len(filed) else "", ""
+        try:
+            et = to_et(datetime.fromisoformat(str(accepted[i]).replace("Z", "+00:00")))
+            hm = (et.hour, et.minute)
+            if hm < (9, 30):
+                day, when = et.date().isoformat(), "BMO"
+            elif hm >= (16, 0):
+                day, when = et.date().isoformat(), "AMC"
+        except (ValueError, IndexError, TypeError):
+            pass
+        if day:
+            out.append({"date": day, "when": when})
+    return out
+
+
+def report_dates(ticker: str) -> list[dict[str, str]]:
+    """Past earnings-release dates, newest first ([] when EDGAR has nothing)."""
+    key = "reports:" + ticker.upper()
+    hit = _cache.get(key)
+    if hit is not None:
+        return hit
+    cik = cik_map().get(ticker.upper())
+    subs = _get(_SUBS_URL.format(cik=cik)) if cik else None
+    out = parse_report_dates(subs)
+    return _cache.put(key, out) if subs else out
 
 
 def insider_bulk(tickers: list[str], workers: int = 3) -> dict[str, dict]:
