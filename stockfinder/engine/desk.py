@@ -174,16 +174,31 @@ _DEMO_PROFILE = {
     "AMZN": (0.0190, 0.19, 1.2), "META": (0.0220, 0.28, 1.25), "NVDA": (0.0280, 0.40, 1.6),
     "AMD": (0.0300, 0.30, 1.55), "TSLA": (0.0350, 0.25, 1.7), "PLTR": (0.0350, 0.60, 1.6),
     "SOFI": (0.0330, 0.30, 1.5), "GME": (0.0550, 0.05, 1.3), "AMC": (0.0600, -0.35, 1.3),
+    # indexes, sector funds and themes
+    "^GSPC": (0.0095, 0.12, 1.0), "^IXIC": (0.0130, 0.17, 1.2), "^DJI": (0.0090, 0.09, 0.9), "^RUT": (0.0150, 0.07, 1.15),
+    "XLK": (0.0125, 0.20, 1.2), "XLC": (0.0115, 0.16, 1.0), "XLY": (0.0125, 0.12, 1.15), "XLF": (0.0105, 0.12, 1.0),
+    "XLV": (0.0085, 0.06, 0.65), "XLI": (0.0100, 0.11, 0.95), "XLE": (0.0145, 0.08, 0.7), "XLB": (0.0105, 0.06, 0.9),
+    "XLU": (0.0095, 0.07, 0.45), "XLP": (0.0075, 0.05, 0.45), "XLRE": (0.0110, 0.03, 0.8), "SMH": (0.0190, 0.30, 1.5),
+    "ARKK": (0.0230, 0.02, 1.7),
+    # credit, rates, dollar, commodities: small moves, little or negative market beta
+    "HYG": (0.0035, 0.01, 0.35), "LQD": (0.0045, 0.0, 0.1), "IEF": (0.0042, -0.01, -0.1), "TLT": (0.0095, -0.03, -0.2),
+    "^TNX": (0.0120, 0.01, 0.1), "DX-Y.NYB": (0.0040, 0.0, -0.12), "CL=F": (0.0200, 0.03, 0.4), "GC=F": (0.0090, 0.12, 0.05),
+    # crypto and the stocks that follow it
+    "BTC-USD": (0.0280, 0.45, 1.1), "ETH-USD": (0.0360, 0.35, 1.3), "SOL-USD": (0.0450, 0.40, 1.4), "IBIT": (0.0280, 0.45, 1.1),
+    "COIN": (0.0450, 0.30, 1.8), "MSTR": (0.0520, 0.55, 1.8), "MARA": (0.0580, 0.10, 1.9), "RIOT": (0.0570, 0.08, 1.9),
 }
 # made-up but plausible last prices for funds the sample quotes don't cover
 _DEMO_PRICES = {"SPY": 641.2, "VOO": 589.4, "VTI": 316.8, "QQQ": 561.3, "DIA": 448.1, "IWM": 239.9,
-                "SMH": 291.5, "ARKK": 71.8, "XLK": 268.4, "XLF": 52.6, "XLE": 88.9, "XLV": 141.2}
+                "SMH": 291.5, "ARKK": 71.8, "XLK": 268.4, "XLF": 52.6, "XLE": 88.9, "XLV": 141.2,
+                "HYG": 80.6, "LQD": 110.3, "IEF": 95.7, "TLT": 88.2, "COIN": 312.4, "MSTR": 388.0, "MARA": 18.9, "RIOT": 13.7}
 # industry factor so related names co-move (NVDA/AMD, KO/PEP) in demo mode
 _DEMO_GROUPS = {"semis": {"NVDA", "AMD", "SMH", "AVGO", "INTC", "MU", "TSM"},
                 "bigtech": {"AAPL", "MSFT", "GOOGL", "AMZN", "META", "QQQ"},
                 "staples": {"KO", "PEP", "PG", "XLP"},
                 "memes": {"GME", "AMC", "MULN", "SNDL"},
-                "fintech": {"SOFI", "PLTR", "HOOD", "COIN"}}
+                "fintech": {"SOFI", "PLTR", "HOOD"},
+                "crypto": {"BTC-USD", "ETH-USD", "SOL-USD", "IBIT", "COIN", "MSTR", "MARA", "RIOT"}}
+_DEMO_SAME_AS = {"SPY": "^GSPC", "QQQ": "^IXIC", "DIA": "^DJI"}     # funds share their index's demo tile
 _demo_cache: dict[str, list[tuple[str, float]]] = {}
 
 
@@ -194,6 +209,61 @@ def _business_days(end: date, n: int) -> list[date]:
             out.append(d)
         d -= timedelta(days=1)
     return list(reversed(out))
+
+
+def _demo_anchor(tk: str) -> tuple[float | None, dict[int, float]]:
+    """(price, {bars back: % change}) that the demo dashboard already shows for this
+    symbol, so a chart built from the made-up history agrees with the tile next to it."""
+    from ..seed import demo_v2
+    if tk.endswith("-USD"):
+        c = next((c for c in demo_v2.CRYPTO["majors"] if c["symbol"] == tk[:-4]), None)
+        return (c["price"], {1: c["change_24h"], 7: c["change_7d"]}) if c else (None, {})
+    want = _DEMO_SAME_AS.get(tk, tk)
+    t = next((t for k in ("indexes", "sectors") for t in demo_v2.PULSE[k] if t["symbol"] == want), None)
+    if not t:
+        return None, {}
+    return (None if want != tk else t["price"]), {1: t["day"], 5: t["w1"], 21: t["m1"], 63: t["m3"]}
+
+
+def _bend(levels: list[float], chg: dict[int, float]) -> list[float]:
+    """Nudge a path so its change over each `bars back` matches `chg`; the correction
+    is spread evenly between those points and constant before the oldest one."""
+    pts = [(0, 0.0)]
+    for k in sorted(chg):
+        if len(levels) > k and chg[k] is not None:
+            pts.append((k, math.log(levels[-1] / (1 + chg[k] / 100)) - math.log(levels[-1 - k])))
+    out, n = list(levels), len(levels)
+    for back in range(1, n):
+        lo = max((p for p in pts if p[0] <= back), key=lambda p: p[0])
+        hi = next((p for p in pts if p[0] > back), lo)
+        w = (back - lo[0]) / (hi[0] - lo[0]) if hi[0] > lo[0] else 0.0
+        out[n - 1 - back] *= math.exp(lo[1] + (hi[1] - lo[1]) * w)
+    return out
+
+
+def _demo_vix(end: date, n: int) -> list[float]:
+    """Fear gauge derived from the demo SPY path: tracks recent volatility, jumps on down days."""
+    spy = [c for _, c in demo_closes("SPY", end, n)]
+    var, fear, out = 0.0095 ** 2, 0.0, [16.0]
+    for a, b in zip(spy, spy[1:]):
+        r = math.log(b / a)
+        var = 0.94 * var + 0.06 * r * r
+        fear = min(25.0, max(-3.0, 0.93 * fear - 140 * r))
+        out.append(max(9.5, 3.5 + 85 * math.sqrt(var * 252) + fear))
+    return out
+
+
+def _fill_weekends(pts: list[tuple[str, float]], r: random.Random, vol: float) -> list[tuple[str, float]]:
+    """Coins trade every day: add Saturdays and Sundays between the business days."""
+    out: list[tuple[str, float]] = []
+    for (d0, a), (d1, b) in zip(pts, pts[1:]):
+        out.append((d0, a))
+        day, stop = date.fromisoformat(d0), date.fromisoformat(d1)
+        gap = (stop - day).days
+        for i in range(1, gap):
+            out.append(((day + timedelta(days=i)).isoformat(),
+                        round(a * (b / a) ** (i / gap) * math.exp(r.gauss(0, vol * 0.4)), 4)))
+    return out + pts[-1:]
 
 
 def demo_closes(ticker: str, end: date | None = None, n: int = 1300) -> list[tuple[str, float]]:
@@ -214,7 +284,7 @@ def demo_closes(ticker: str, end: date | None = None, n: int = 1300) -> list[tup
     m = random.Random(20261217)          # the market: identical for every ticker
     grp = next((g for g, members in _DEMO_GROUPS.items() if tk in members), None)
     g = random.Random(zlib.crc32((grp or "none").encode()))
-    g_sd = vol * 0.6 if grp else 0.0
+    g_sd = vol * (0.8 if grp == "crypto" else 0.6) if grp else 0.0
     idio_sd = math.sqrt(max(vol ** 2 - (beta * 0.009) ** 2 - g_sd ** 2, (vol * 0.3) ** 2))
     rets = []
     for _ in range(n):
@@ -228,10 +298,17 @@ def demo_closes(ticker: str, end: date | None = None, n: int = 1300) -> list[tup
         v = max(v * math.exp(x + shift), 0.05)
         levels.append(v)
     q = SAMPLE_QUOTES.get(tk) or {}
-    target = q.get("price") or _DEMO_PRICES.get(tk) or round(20 + r.random() * 280, 2)
-    scale = target / levels[-1]
-    days = _business_days(end, n)
-    out = [(d.isoformat(), round(c * scale, 4)) for d, c in zip(days, levels)]
+    a_px, a_chg = _demo_anchor(tk)
+    if tk == "^VIX":
+        levels = _demo_vix(end, n)
+    target = q.get("price") or _DEMO_PRICES.get(tk) or a_px or round(20 + r.random() * 280, 2)
+    pts = list(zip((d.isoformat() for d in _business_days(end, n)), levels))
+    if tk.endswith("-USD"):
+        pts = _fill_weekends(pts, r, vol)
+    if a_chg and not q:
+        pts = list(zip((d for d, _ in pts), _bend([c for _, c in pts], a_chg)))
+    scale = target / pts[-1][1]
+    out = [(d, round(c * scale, 4)) for d, c in pts]
     _demo_cache[key] = out
     return out
 
