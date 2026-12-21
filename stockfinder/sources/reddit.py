@@ -25,7 +25,7 @@ import requests
 from ..config import CONFIG
 
 _UA = CONFIG["reddit"]["user_agent"]
-_RATE_WORKERS = 4  # kept low deliberately: Reddit 429s aggressively
+_RATE_WORKERS = 4  # low because Reddit 429s quickly; raise it if that changes
 
 
 class RedditError(RuntimeError):

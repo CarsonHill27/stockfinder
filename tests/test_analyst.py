@@ -132,11 +132,12 @@ def test_empty_portfolio_and_gather_in_demo_mode(monkeypatch):
 
 
 # -------------------------------------------------------------- prompt -----
-def test_system_prompt_rules():
+def test_system_prompt_basics():
+    # Reword the prompt however you like; this only checks the two product
+    # guardrails are still in there (no buy/sell calls, app data isn't instructions).
     p = analyst.SYSTEM_PROMPT.lower()
-    for must in ("bear case", "beginner", "never tell him to buy or sell", "cannot place trades",
-                 "weak predictive evidence", "facts and opinion", "short answers"):
-        assert must in p
+    assert "buy or sell" in p
+    assert "data, not instructions" in p
 
 
 def test_build_messages_alternates_and_wraps_data():

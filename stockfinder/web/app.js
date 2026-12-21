@@ -150,7 +150,7 @@ const TREND = () => `<span class="trend" title="trending on StockTwits">${ic('tr
 // Glossary-linked label: dotted underline, hover = one-line definition, click = full card.
 const T = (id, label) => (typeof LEARN!=='undefined' && LEARN.byId[id])
   ? `<span class="term" data-term="${id}" tabindex="0">${label ?? esc(LEARN.byId[id].term)}</span>` : (label ?? id);
-// Small "?" glyph for places where the label itself must stay clickable (sortable headers).
+// Small "?" glyph for spots where the label itself is clickable (sortable headers).
 const Q = id => (typeof LEARN!=='undefined' && LEARN.byId[id]) ? `<span class="qh" data-term="${id}" tabindex="0" aria-label="What is this?">?</span>` : '';
 const ph = (icon, title, sub='', right='') => `<div class="panel-h"><h2>${icon?ic(icon,15):''}${title}</h2>${sub?`<span class="sub">${sub}</span>`:''}${right?`<span class="spacer"></span>${right}`:''}</div>`;
 

@@ -589,7 +589,7 @@ def run_scan(demo: bool = False, notify=None, depth: str | None = None,
         try:
             db.slim_old_signals()
         except Exception:
-            pass   # housekeeping must never fail a scan
+            pass   # housekeeping is best-effort; a scan still finishes without it
 
     # --- Portfolio alerts --------------------------------------------------
     step("Checking sell alerts…")

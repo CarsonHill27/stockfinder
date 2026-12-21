@@ -28,7 +28,7 @@ def fresh(monkeypatch):
     monkeypatch.setattr(desk, "_signal_rows", lambda: {})
 
     def no_net(*a, **k):
-        raise AssertionError("network fetch must be monkeypatched")
+        raise AssertionError("network fetch is stubbed in tests")
     monkeypatch.setattr(desk, "_fetch_closes", no_net)
     yield
     db.DB_PATH = old
