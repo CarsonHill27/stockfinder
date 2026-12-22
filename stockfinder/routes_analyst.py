@@ -94,8 +94,8 @@ def _sse(event: str, data: Any) -> str:
 @router.post("/api/desk/ask")
 async def api_ask(request: Request):
     b = await _body(request)
-    if not b.get("stream") or not analyst.configured():
-        # demo/no-key answers are canned and instant: plain JSON is enough
+    if not b.get("stream") or analyst.local_model() or not analyst.configured():
+        # Local chat and demo answers use the JSON response path.
         res = await asyncio.to_thread(analyst.ask, b.get("question"), b.get("thread_id"))
         if not res.get("ok") and "thread_id" not in res:
             return _err(res.get("error") or "The desk couldn't answer.")

@@ -48,7 +48,7 @@ function threadList(){
 }
 function statusChip(){
   const s=D.status||{};
-  if(s.configured) return `<span class="ak-chip ok">${ic('spark',12)} Claude · ${esc(s.model||'')}</span>`;
+  if(s.configured) return `<span class="ak-chip ok">${ic('spark',12)} ${s.local?'Local':'Claude'} · ${esc(s.model||'')}</span>`;
   if(s.demo) return `<span class="ak-chip amb">Demo answers (no API key)</span>`;
   return `<span class="ak-chip neg">No API key</span>`;
 }
@@ -59,8 +59,8 @@ function emptyState(){
     <div class="ak-orb">${ic('spark',34)}</div>
     <h2>Ask the desk</h2>
     <p>A plain-spoken research analyst that reads <b>your</b> StockFinder data (the latest scan, market regime, Portfolio, watchlist, alerts and journal plans) and explains it. It always gives the bear case${Q('devils_advocate')}, teaches the jargon it uses, and never tells you what to buy.</p>
-    ${can?'':`<div class="ak-keybox"><b>${ic('key',14)} The desk needs an Anthropic API key</b>
-      <ol><li>Get a key at console.anthropic.com (API keys).</li><li>Open <b>Settings → Keys</b> and paste it into <b>Anthropic (Claude)</b>.</li><li>Save, then come back here.</li></ol>
+    ${can?'':`<div class="ak-keybox"><b>${ic('key',14)} Connect a local model or Claude</b>
+      <p>For local chat, set desk_local_model and desk_local_port in config.yaml and restart. For Claude, follow these steps.</p><ol><li>Get a key at console.anthropic.com (API keys).</li><li>Open <b>Settings → Keys</b> and paste it into <b>Anthropic (Claude)</b>.</li><li>Save, then come back here.</li></ol>
       <button class="primary sm" onclick="go('settings')">${ic('settings',13)} Open Settings</button></div>`}
     <div class="ak-examples">${QUICK.slice(0,4).map(q=>`<button class="ak-ex" ${can?'':'disabled'} onclick="SFD.quick(${esc(JSON.stringify(q))})"><span>${esc(q)}</span>${ic('right',14)}</button>`).join('')}</div>
   </div>`;
@@ -76,7 +76,7 @@ function rail(){
   return `<div class="panel intel ak-rp">
       <div class="panel-h"><h2>${ic('eye',15)}What the desk can see</h2><span class="sub">${last?'for the last answer':'right now'}</span></div>
       <ul class="ak-srcs">${srcList(src)||'<li class="mutc">Loading…</li>'}</ul>
-      <div class="ak-fine">When you ask, your question and this data go to Anthropic to write the answer. Mention a ticker as <b>$TSLA</b> to add its full drawer data.</div></div>
+      <div class="ak-fine"> ${D.status?.local?'Your question and context go to your configured local server.':D.status?.configured?'Your question and context go to Anthropic.':'No AI provider connected.'} Mention a ticker as <b>$TSLA</b> to add its full drawer data.</div></div>
     <div class="panel ak-rp"><div class="panel-h"><h2>${ic('zap',15)}Quick prompts</h2></div>
       <div class="ak-qp">${QUICK.map(q=>`<button class="ak-q" ${can?'':'disabled'} onclick="SFD.quick(${esc(JSON.stringify(q))})">${esc(q)}</button>`).join('')}</div></div>
     <div class="panel ak-rp"><div class="panel-h"><h2>${ic('shield',15)}House rules</h2></div>
@@ -97,7 +97,7 @@ function draw(){
       <div class="ak-mh"><div class="ak-title" id="akTitle">${esc(D.cur?D.cur.title:'New chat')}</div><span class="spacer"></span>${statusChip()}</div>
       <div class="ak-scroll" id="akScroll"><div class="ak-msgs" id="akMsgs">${convo()}</div></div>
       <div class="ak-comp">
-        <textarea id="akIn" rows="1" placeholder="${s.can_ask?'Ask about a ticker ($NVDA), your portfolio, a term, today\'s signals…':'Add an Anthropic API key in Settings to ask the desk'}" ${s.can_ask?'':'disabled'} aria-label="Ask the desk"></textarea>
+        <textarea id="akIn" rows="1" placeholder="${s.can_ask?'Ask about a ticker ($NVDA), your portfolio, a term, today\'s signals…':'Connect a local model or Claude to ask the desk'}" ${s.can_ask?'':'disabled'} aria-label="Ask the desk"></textarea>
         <div class="ak-cr"><span class="ak-hint"><kbd>Ctrl</kbd>+<kbd>Enter</kbd> to send</span>
           <button class="primary ak-send" id="akSend" ${s.can_ask?'':'disabled'} onclick="SFD.send()">${ic('send',14)} Send</button></div></div></div>
     <div class="ak-right" id="akRail">${rail()}</div></div></div>`;

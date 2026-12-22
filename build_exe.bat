@@ -96,7 +96,7 @@ echo   PIN IT:  launch StockFinder.exe, then right-click its taskbar
 echo            icon and choose "Pin to taskbar".  (It also adds itself
 echo            to the Start menu on first launch.)
 echo.
-echo   Keep StockFinder.exe, config.yaml and the data\ folder together.
+echo   Your settings and database live separately in your user profile.
 echo.
 choice /M "Launch StockFinder now"
 if not errorlevel 2 start "" "%CD%\StockFinder.exe"

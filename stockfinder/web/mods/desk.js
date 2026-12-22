@@ -762,7 +762,7 @@
   });
 
   function streakStrip(){
-    const s = STREAKS, open = store.get('dkStreakOpen', true);
+    const s = STREAKS, open = store.get('dkStreakOpen', false);
     const head = `<div class="panel-h"><h2>${flame(15)}Streaks</h2><span class="sub">${s&&s.as_of?`Scan days in a row rated Buy or better · as of ${fmtDay(s.as_of)}`:'Scan days in a row rated Buy or better'}</span><span class="spacer"></span>
       <button class="sm ghost" id="dkStrTog" aria-expanded="${open}">${open?'Hide':'Show'}</button></div>`;
     if(!open) return head;
@@ -777,7 +777,7 @@
       <div class="col"><h4>${ic('x',12)} Dropped off</h4><div class="dk-sl">${dr||'<span class="mutc">Nobody fell off.</span>'}</div></div></div>`;
   }
   function bindStrip(){ const tog = document.getElementById('dkStrTog');
-    if(tog) tog.onclick = () => { store.set('dkStreakOpen', !store.get('dkStreakOpen', true)); paintStrip(); }; }
+    if(tog) tog.onclick = () => { store.set('dkStreakOpen', !store.get('dkStreakOpen', false)); paintStrip(); }; }
   function paintStrip(){ const b = document.getElementById('dkStreaks'); if(b){ b.innerHTML = streakStrip(); bindStrip(); } }
   function ensureStrip(){
     if(STATE.view!=='signals') return;

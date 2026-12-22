@@ -172,7 +172,7 @@ def _in_units(key: str, c: float, row: dict, max_mentions: float | None) -> str 
         prior = _num(row.get("prior_mentions"))
         if not prior or prior <= 0:
             return None
-        return f"about {math.ceil(prior * 2 ** ((c - 0.5) * 4) - 1e-9):,} mentions, against {prior:,.0f} last scan"
+        return f"about {math.ceil(prior * 2 ** ((c - 0.5) * 4) - 1e-9):,} mentions, against {prior:,.0f} in the comparison sample"
     if key == "mention_volume" and max_mentions:
         return f"about {math.ceil(math.expm1(c * math.log1p(max_mentions)) - 1e-9):,} mentions (the loudest ticker has {max_mentions:,.0f})"
     return None

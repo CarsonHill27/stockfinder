@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Added a Scoring lab with saved rankings, replay, coverage and matched forward returns against SPY.
+- Fixed duplicate cashtags, cross-company sentiment, repeated posts and zero-mention failures. Separated market headlines from ticker news and matched daily mention sources.
+- Updated the dashboard, Signals controls, ticker research brief and catalyst timeline. Broad index funds on the built-in list stay out of Degen plays.
+- Aligned weight suggestions with fixed holding periods and walk-forward checks. The CLI and desktop launcher now share a connectivity check.
+- Added optional loopback chat for Ask the desk.
+- Scans finish much sooner when a source is down: Reddit is left alone once it rate-limits or blocks us, and Nasdaq and news feeds are skipped after repeated timeouts. Market headlines load alongside the social sources.
+- Insider filings already read are kept in the database, so the first scan after a launch no longer downloads them again.
+- The report card fetches price history in parallel and reuses what a scan downloaded. The Scoring lab comparison is cached until the next scan. A Nasdaq outage is no longer remembered as "no past earnings".
+- The dashboard no longer renders twice, and typing in the Signals filter and glossary search stays smooth.
+
 ## 3.2.0 — 2026-12-22 · Same pages, much deeper
 
 No new tabs. Every page that was already here does more.

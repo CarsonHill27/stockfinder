@@ -714,19 +714,59 @@ def horizon_labeler(quote_fn: QuoteFn | None, bars_fn: BarsFn | None, now: datet
                     books: Books | None = None) -> Callable[[str, datetime, float], dict | None]:
     """Label function for the walk-forward check: a call's return over the same
     fixed ``horizon`` the track record uses (same entry/exit rules), and when
-    that label window ends. None while the window is still open or unpriced."""
+    that label window ends. None while the window is still open or unpriced;
+    ``label.stats`` counts the finished windows that were and weren't priced."""
     books = books or Books(_signal_rows(), bars_fn)
     spy = books.get("SPY")
     live = _live_fn(quote_fn)
+    stats = {"priced": 0, "unpriced": 0}
 
     def label(tk: str, called: datetime, px: float) -> dict | None:
+        # Don't fetch a year's bars for calls that cannot have matured yet.
+        if _plan_target(called, horizon) > now:
+            return None
         lv = (lambda: (live(tk), live("SPY"))) if live else None
         st, info = price_call(called, px, books.get(tk), spy, horizon, now, lv)
+        if st == "unpriced":
+            stats["unpriced"] += 1
         if st != "ok":
             return None
+        stats["priced"] += 1
         return {"return_pct": info["return_pct"], "label_end": info["exit_at"].isoformat(),
                 "entry_at": info["entry_at"].isoformat()}
+    label.stats = stats
+    # the same tickers label() would ask for one by one, fetched in parallel
+    label.prefetch = lambda calls: books.prefetch(tk for tk, called in calls if _plan_target(called, horizon) <= now)
     return label
+
+
+def tuning_analysis(quote_fn: QuoteFn | None = None, bars_fn: BarsFn | None = None,
+                    demo: bool | None = None, now: datetime | None = None) -> dict:
+    """Weight suggestions for the tuning panel and ``cli tune``, on the same
+    fixed-horizon labels as the walk-forward check. In demo mode only stored scan
+    prices are used, and the result is never marked as fit to apply."""
+    from . import tuning
+    demo = _demo_mode() if demo is None else demo
+    now = now or _now()
+    cfg = _cfg()
+    h = int(cfg["horizon_days"])
+    rows = _signal_rows()
+    if demo:
+        # No market data to ask, so each day's stored scan price stands in for its
+        # bar (seeded scans often fall outside market hours, where a bar is needed).
+        quote_fn, days = None, defaultdict(dict)
+        for r in rows:
+            if (dt := _parse(r.get("ran_at"))):
+                days[r["ticker"]][_et_day(dt).isoformat()] = r["price"]
+
+        def bars_fn(tk: str) -> list[dict]:
+            return [{"t": d, "o": px, "c": px} for d, px in days.get(tk, {}).items()]
+    books = Books(rows, bars_fn)
+    due = {r["ticker"] for r in rows
+           if (dt := _parse(r.get("ran_at"))) and _plan_target(dt, h) <= now}
+    books.prefetch(["SPY", *sorted(due)])
+    return tuning.analyse(horizon_labeler(quote_fn, bars_fn, now, h, books=books), h, now,
+                          demo=demo, max_unpriced_pct=float(cfg["max_unpriced_pct"]))
 
 
 _DEMO_TRACK_TICKERS = ("AAPL", "MSFT", "NVDA", "AMD", "GOOGL", "PLTR", "SOFI", "TSLA", "KO", "PEP",

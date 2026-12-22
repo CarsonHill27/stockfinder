@@ -18,6 +18,18 @@
   const RATE_ORD = {Avoid:0, Neutral:1, Watch:2, Buy:3, 'Strong Buy':4};
 
   SF.css(`
+.research-summary{font-size:12.5px;background:var(--s2);border:1px solid var(--line);border-radius:10px;margin-top:10px;padding:9px 12px}
+.research-summary summary{cursor:pointer;line-height:1.7;font-weight:600}
+.research-summary summary span{display:inline-block;color:var(--mut);margin-left:10px;font-weight:400}
+.research-summary b{color:var(--txt)}
+.research-summary dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;line-height:1.45}
+.research-summary dt{color:var(--mut)} .research-summary dd{margin:0;overflow-wrap:anywhere}
+.research-summary p{margin:0}
+#scMore>summary{cursor:pointer;font-size:12.5px;padding:8px 18px;color:var(--mut);border-bottom:1px solid var(--line)}
+#scMore>summary:hover{color:var(--txt)}
+#scMore .scq-pre{padding:10px 18px}
+#scMsg:empty{display:none}
+#scShell .toolbar{padding-block:8px}
 .scq{padding:12px 18px 10px;border-bottom:1px solid var(--line);display:grid;gap:8px}
 .scq-row{display:flex;gap:8px;align-items:center}
 .scq-in{position:relative;flex:1;min-width:0}
@@ -76,6 +88,16 @@
 .hm .vz-heat th:first-child{width:52px}
 .cy{color:var(--cyan)}.vio{color:var(--violet-txt)}
 #dmExplain{margin-top:18px} #dmExplain .scx{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:12px 14px 14px}
+@media(max-width:620px){
+  .scq-row,.sc-tools,.scx-top .segs{flex-wrap:wrap}
+  .scq-in{flex-basis:100%}
+  .sc-tools{margin-left:0}
+  .sc-ac{min-width:0;max-width:calc(100vw - 24px)}
+  .scx .sce,.scx .scwi{overflow-x:auto}
+  .sct .c0{left:auto}
+  .sct .c1{left:0;max-width:132px;overflow:hidden;text-overflow:ellipsis}
+  .sccol{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 `);
 
   // =========================================================== columns =====
@@ -87,6 +109,9 @@
   const pctCell = v => v==null?'<span class="mutc">—</span>':`<span class="${cls(v)}">${pct1(v)}</span>`;
   const plain = (v, suf='') => v==null?'<span class="mutc">—</span>':n1(v)+suf;
   const sgnCell = v => v==null?'<span class="mutc">—</span>':`<span class="${cls(v)}">${sgn(v)}</span>`;
+  const velocity = r=>r.velocity_available===false||!r.prior_mentions?null:(r.velocity_mentions??r.mentions)/r.prior_mentions;
+  const social = r=>r.social_count===0?null:r.social_sentiment;
+  const news = r=>r.news_count===0?null:r.news_sentiment;
   const C = (id, label, group, get, html, o={}) => ({id, label, group, get, html:html||(r=>plain(get(r))), ...o});
   const COLS = [
     C('ticker','Ticker','Basics', r=>r.ticker, null, {text:1, fixed:1}),
@@ -99,10 +124,14 @@
     C('spark','30d','Basics', r=>(r.spark||[]).length>1 ? (r.spark.at(-1)/r.spark[0]-1)*100 : null, r=>miniSpark(r.spark), {long:'30-day chart'}),
     C('sector','Sector','Basics', r=>r.sector||null, r=>r.sector?esc(r.sector):'<span class="mutc">—</span>', {text:1}),
     C('mentions','Mentions','Crowd', r=>r.mentions, r=>`${r.mentions??'—'}${r.velocity_spike?' '+FLAME():''}${r.is_trending_stocktwits?' '+TREND():''}`, {term:'mention_volume', map:1}),
-    C('velocity','Velocity','Crowd', r=>r.prior_mentions?r.mentions/r.prior_mentions:null, r=>r.prior_mentions?`${(r.mentions/r.prior_mentions).toFixed(1)}x`:'<span class="mutc">new</span>', {term:'mention_velocity', map:1, ref:1, long:'Mentions ÷ last scan'}),
+    C('velocity','Velocity','Crowd', velocity, r=>velocity(r)==null?'—':velocity(r).toFixed(1)+'x', {term:'mention_velocity', map:1, ref:1, long:'Mentions vs matched sources a day ago'}),
     C('sources','Sources','Crowd', r=>(r.sources||[]).length, r=>`<span class="srcs left">${srcPills(r.sources)}</span>`, {term:'apewisdom', csv:r=>(r.sources||[]).join(' ')}),
-    C('social_sentiment','Social','Crowd', r=>r.social_sentiment, r=>sgnCell(r.social_sentiment), {term:'sentiment', map:1, ref:0, long:'Social sentiment'}),
-    C('news_sentiment','News','Crowd', r=>r.news_sentiment, r=>sgnCell(r.news_sentiment), {term:'sentiment', map:1, ref:0, long:'News sentiment'}),
+    C('social_sentiment','Social','Crowd', social, r=>sgnCell(social(r)), {term:'sentiment', map:1, ref:0, long:'Social sentiment'}),
+    C('news_sentiment','News','Crowd', news, r=>sgnCell(news(r)), {term:'sentiment', map:1, ref:0, long:'News sentiment'}),
+    C('opportunity','Opportunity','Research', r=>r.models?.opportunity, null, {map:1, long:'Experimental opportunity score out of 100'}),
+    C('coverage','Coverage','Research', r=>r.models?.confidence, r=>plain(r.models?.confidence,'%'), {map:1, long:'Evidence coverage, not a probability of profit'}),
+    C('attention','Attention','Research', r=>r.models?.attention, null, {map:1, long:'Attention score out of 100'}),
+    C('catalyst','Catalyst','Research', r=>r.models?.catalyst, r=>esc(r.models?.catalyst||'—'), {text:1}),
     C('streak','Streak','Crowd', r=>S.streaks?.[r.ticker]?.buy_streak_days ?? null, r=>{ const n=S.streaks?.[r.ticker]?.buy_streak_days; return n==null?'<span class="mutc">—</span>':n+'d'; }, {term:'signal_streak', long:'Buy streak (days)'}),
     C('momentum','Momo','Price', r=>r.momentum, r=>sgnCell(r.momentum), {term:'momentum', map:1, ref:0, long:'Momentum'}),
     C('rel_volume','Rel vol','Price', r=>r.rel_volume, r=>r.rel_volume==null?'<span class="mutc">—</span>':`<span class="${r.rel_volume>=2?'amb':''}">${Number(r.rel_volume).toFixed(2)}x</span>`, {term:'rel_volume', map:1, ref:1, long:'Relative volume'}),
@@ -126,7 +155,8 @@
   ];
   const COL = Object.fromEntries(COLS.map(c=>[c.id,c]));
   const SETS = {
-    Default:['rating','score','price','day_change_pct','spark','mentions','sources','social_sentiment','smart_money','quality_score','rsi','trend','short_pct_float','chg_1mo'],
+    Default:['rating','score','opportunity','coverage','risk_score','price','day_change_pct','spark','mentions','sources','social_sentiment','smart_money','quality_score','rsi','trend','short_pct_float','chg_1mo'],
+    Research:['score','opportunity','coverage','risk_score','attention','quality_score','catalyst','earnings'],
     Crowd:['rating','score','day_change_pct','mentions','velocity','sources','social_sentiment','news_sentiment','streak','rel_volume','momentum'],
     Technical:['rating','score','price','day_change_pct','chg_5d','chg_1mo','spark','rsi','trend','vs_sma50','vs_sma200','from_high','rs_1m','rs_3m','atr_pct','rel_volume'],
     Business:['rating','score','quality_score','price','market_cap','sector','upside','smart_money','short_pct_float','earnings','chg_1mo'],
@@ -185,7 +215,7 @@
         <div class="scq-row"><span>${ic('search',15)}</span><div class="scq-in"><input id="scQ" spellcheck="false" autocomplete="off" maxlength="600" aria-label="Screen the signals" role="combobox" aria-expanded="false" aria-controls="scAc"
             placeholder="Screen: score > 60 and rsi < 50 and trend = up and not degen" value="${esc(st.q)}"><button class="clr" id="scClr" title="Clear the screen" aria-label="Clear the screen">${ic('x',13)}</button></div>
           <button class="sm" id="scSave">${ic('plus',13)} Save screen</button><button class="sm ghost" id="scHelp">${ic('help',13)} Fields</button></div>
-        <div id="scMsg"></div><div class="scq-pre" id="scPre"></div></div>
+        <div id="scMsg"></div></div>
       <div class="toolbar">
         <input type="search" id="fQ" placeholder="Filter ticker, name or sub…" value="${esc(STATE.filter)}" style="min-width:170px;width:190px">
         <label class="chk" style="font-size:12px">Min score <input type="range" id="fS" min="0" max="100" step="5" value="${+STATE.minScore||0}" style="width:100px"> <span class="mutc num" id="fSv" style="width:18px">${+STATE.minScore||0}</span></label>
@@ -194,11 +224,17 @@
         <span class="mutc" id="scCount"></span><button class="sm ghost" id="scClear" onclick="clearFilters()">Clear filters</button><span class="sc-tools"><span class="segs sm" id="scView"><button class="seg" data-v="table">Table</button><button class="seg" data-v="map">Map</button></span>
         <button class="sm" id="scCols">${ic('layers',13)} Columns</button><button class="sm" id="scDense" title="Row height"></button>
         <button class="sm" id="scCsv" title="Download the rows and columns you see">${ic('download',13)} CSV</button></span></div>
-      <div class="chipbar" id="scChips"></div><div id="scSel"></div><div id="scBody"></div></div>`;
+      <details id="scMore" ${store.get('scMore',false)?'open':''}>
+        <summary>Saved screens, presets &amp; quick filters <span id="scActive"></span></summary>
+        <div class="scq-pre" id="scPre"></div>
+        <div class="chipbar" id="scChips"></div>
+      </details><div id="scSel"></div><div id="scBody"></div></div>`;
+    el('scMore').ontoggle=e=>store.set('scMore',e.currentTarget.open);
     el('scShell')._for=STATE.recs;
     el('fR').value=STATE.ratingFilter||''; el('fSrc').value=STATE.srcFilter||'';
-    el('fQ').oninput=e=>{ STATE.filter=e.target.value; paint(); };
-    el('fS').oninput=e=>{ STATE.minScore=+e.target.value; el('fSv').textContent=STATE.minScore; paint(); };
+    let pT; const paintSoon=()=>{ clearTimeout(pT); pT=setTimeout(()=>{ if(el('fQ')) paint(); }, 100); };   // up to 250 rows per repaint
+    el('fQ').oninput=e=>{ STATE.filter=e.target.value; paintSoon(); };
+    el('fS').oninput=e=>{ STATE.minScore=+e.target.value; el('fSv').textContent=STATE.minScore; paintSoon(); };
     el('fS').onchange=persistFilters;
     el('fR').onchange=e=>{ STATE.ratingFilter=e.target.value; persistFilters(); paint(); };
     el('fSrc').onchange=e=>{ STATE.srcFilter=e.target.value; persistFilters(); paint(); };
@@ -225,6 +261,7 @@
     const active=STATE.filter||STATE.minScore||STATE.ratingFilter||STATE.srcFilter||Object.values(chips).some(Boolean);
     el('scCount').textContent=`${rows.length} of ${screened?st.res.tickers.length+' matches':STATE.recs.length}`;
     el('scClear').hidden=!active;
+    el('scActive').textContent=QUICK_CHIPS.filter(([k])=>chips[k]).map(([,i,l])=>l).join(' · ');
     el('scView').querySelectorAll('.seg').forEach(b=>b.classList.toggle('on',b.dataset.v===st.view));
     el('scDense').textContent=st.dense?'Roomy rows':'Compact rows';
     el('scChips').innerHTML=QUICK_CHIPS.map(([k,i,l])=>`<button class="qchip ${chips[k]?'on':''}" data-c="${k}" aria-pressed="${!!chips[k]}">${ic(i,12)} ${l}</button>`).join('');
@@ -433,7 +470,7 @@
   async function helpModal(){
     if(!st.fields) await loadFields(); const fs=st.fields?.fields||[]; if(!fs.length){ toast('Could not load the field list.'); return; }
     modal(`<div class="panel-h"><h2>What you can screen on</h2><span class="spacer"></span><button class="sm" onclick="closeModal()">Done</button></div>
-      <div class="pad" style="font-size:13px;line-height:1.6"><p style="margin-top:0">Join conditions with <code>and</code>, <code>or</code>, <code>not</code> and brackets. Numbers take <code>10b</code>, <code>500m</code> and <code>20%</code>, and you can do maths: <code>mentions > prior_mentions * 2</code>.</p>
+      <div class="pad" style="font-size:13px;line-height:1.6"><p style="margin-top:0">Join conditions with <code>and</code>, <code>or</code>, <code>not</code> and brackets. Numbers take <code>10b</code>, <code>500m</code> and <code>20%</code>, and you can do maths: <code>velocity > 2</code>.</p>
       <p>Also: <code>rsi between 30 and 50</code>, <code>sector in (tech, energy)</code>, <code>name contains "bank"</code>, <code>rating >= buy</code>, <code>short is missing</code>.</p>
       <p class="mutc" style="margin-bottom:0">A row with a missing number never passes a condition on it, with or without <code>not</code>.</p></div>
       <div style="max-height:46vh;overflow:auto"><table><tbody>${[...new Set(fs.map(f=>f.group))].map(g=>`<tr><td colspan="3" class="mutc" style="font-weight:600">${esc(g)}</td></tr>`+fs.filter(f=>f.group===g).map(f=>`<tr class="click" data-k="${esc(f.key)}"><td><code>${esc(f.key)}</code></td><td style="white-space:normal">${esc(f.label)}${f.desc?`<div class="mutc" style="font-size:12px">${esc(f.desc)}</div>`:''}</td><td class="mutc num" style="font-size:12px">${f.min!=null?`${big2(f.min)} to ${big2(f.max)}`:f.known===0?'no data':esc(f.choices.slice(0,4).join(', '))}</td></tr>`).join('')).join('')}</tbody></table></div>`);
@@ -481,23 +518,30 @@
       <div class="scs-t">${thresholds.map(([n,t])=>`<span style="left:${t}%">${t}<br>${esc(n)}</span>`).join('')}</div>`;
   }
 
-  function whyTab(b, d){
-    const nx=d.next, g=d.gate, route=nx.routes.filter(r=>r.possible).slice(0,3);
+  function whyTab(b, d, tk){
+    const row=STATE.recs.find(r=>r.ticker===tk)||STATE.degen.find(r=>r.ticker===tk);
+    const missing=new Set();
+    if(row?.social_count===0) missing.add('social_sentiment');
+    if(row?.news_count===0) missing.add('news_sentiment');
+    if(row?.velocity_available===false) missing.add('mention_velocity');
+    const gaps=d.parts.filter(p=>missing.has(p.key)).map(p=>p.label);
+    const nx=d.next, g=d.gate, route=nx.routes.filter(r=>r.possible&&!missing.has(r.key)).slice(0,3);
     const gateTxt=g.state==='capped'?`<div class="warnbox callout">${ic('shield',13)} The score earns <b>${esc(g.from)}</b>, but the ${T('rating_cap','quality gate')} holds it at <b>${esc(g.to)}</b>. ${esc(g.reason)}.</div>`
       :g.state==='would_cap'?`<div class="warnbox callout">${ic('shield',13)} Even a Buy-level score would be held at Watch by the ${T('rating_cap','quality gate')}. ${esc(g.reason)}.</div>`
       :g.state==='clear'?`<p>${ic('check',12)} The ${T('rating_cap','quality gate')} has no objection, so the score alone sets the rating.</p>`:`<p>${esc(g.reason)}</p>`;
     b.innerHTML=`<div class="scx-2"><div>
         <h5>${T('score_points','Where the')} ${n1(d.score)} points come from</h5>${stack(d.parts,d.thresholds)}
+        ${gaps.length?`<p class="callout infobox">No observation for <b>${esc(gaps.join(', '))}</b>. The signal uses 50 as a placeholder for each missing reading.</p>`:''}
         ${d.exact?'':`<div class="infobox callout" style="margin:0 0 10px">The scoring weights have changed since this scan (it stored ${n1(d.stored)}). These points use today's weights.</div>`}
         <div class="sce"><div class="hd"><span>Component</span><span>Reading, 50 is ${T('neutral_baseline','neutral')}</span><span class="r"></span><span class="r">Points</span><span class="r">vs neutral</span></div>
         ${d.parts.map(p=>`<div><span>${T(COMP_TERM[p.key],esc(p.label))}</span><span class="bar"><i style="width:${p.value}%;background:${COMP_COL[p.key]}"></i><u></u></span><span class="r">${p.value.toFixed(0)}</span><span class="r"><b>${p.points.toFixed(1)}</b> <span class="mutc">of ${p.max.toFixed(1)}</span></span><span class="r ${cls(p.vs_neutral)}">${s1(p.vs_neutral)}</span></div>`).join('')}
         <div style="border-top:1px solid var(--line);font-weight:650"><span>Total</span><span></span><span></span><span class="r">${n1(d.score)}</span><span class="r ${cls(d.score-50)}">${s1(d.score-50)}</span></div></div>
       </div><div>
         <h5>What moved since the last scan</h5><div class="wf"></div>
-        <h5 style="margin-top:16px">What's holding it back</h5>
-        <p style="margin-top:0"><b>${esc(d.drag.label)}</b> leaves the most on the table: it reads ${n1(d.drag.value)} of 100 and costs ${n1(d.drag.missing)} points.
+        <h5 style="margin-top:16px">Rating thresholds</h5>
+        <p style="margin-top:0">${missing.has(d.drag.key)?'':`<b>${esc(d.drag.label)}</b> has the most room to rise (${n1(d.drag.missing)} points to its maximum).`}
         ${nx.next?`<b>${esc(nx.next.rating)}</b> starts at ${n1(nx.next.at)}, which is <b>${n1(nx.next.gap)}</b> more.`:'It already has the top rating.'}${nx.floor?` It drops below ${esc(nx.floor.rating)} if it loses more than ${n1(nx.floor.cushion)}.`:''}</p>
-        ${nx.next?(route.length?`<div class="scr"><span class="mutc">Any one of these alone would get it there:</span>${route.map(r=>`<div><b>${esc(r.label)}</b> ${n1(r.from)} → ${n1(r.to)}${r.means?`, ${esc(r.means)}`:''}</div>`).join('')}</div>`:'<p>No single component could get it there on its own. Several would have to improve together.</p>'):''}
+        ${nx.next?(route.length?`<div class="scr"><span class="mutc">Any one of these alone would get it there:</span>${route.map(r=>`<div><b>${esc(r.label)}</b> ${n1(r.from)} → ${n1(r.to)}${r.means?`, ${esc(r.means)}`:''}</div>`).join('')}</div>`:'<p>No single available component could reach the next threshold on its own.</p>'):''}
         ${gateTxt}</div></div>`;
     waterfall(b.querySelector('.wf'), d);
   }
@@ -520,7 +564,7 @@
     const slack=d.score-d.parts.reduce((s,p)=>s+p.value*p.weight/100,0);
     const score=()=>Math.max(0,Math.min(100,d.parts.reduce((s,p)=>s+vals[p.key]*w[p.key],0)+slack));
     const rate=s=>{ let r='Avoid'; for(const [n,t] of d.thresholds) if(+s.toFixed(1)>=t) r=n; return r; };
-    const say=(k,v)=>{ const i=d.inputs; if(k==='mention_volume') return i.max_mentions?`~${big(Math.expm1(v/100*Math.log1p(i.max_mentions)))} mentions`:''; if(k==='mention_velocity') return v>=100?'4x or more':v<=0?'¼x or less':(2**((v/100-.5)*4)).toFixed(1)+'x last scan'; return (v/50-1>=0?'+':'')+(v/50-1).toFixed(2); };
+    const say=(k,v)=>{ const i=d.inputs; if(k==='mention_volume') return i.max_mentions?`~${big(Math.expm1(v/100*Math.log1p(i.max_mentions)))} mentions`:''; if(k==='mention_velocity') return v>=100?'4x or more':v<=0?'¼x or less':(2**((v/100-.5)*4)).toFixed(1)+'x vs matched sources a day ago'; return (v/50-1>=0?'+':'')+(v/50-1).toFixed(2); };
     b.innerHTML=`<div class="scwi-s"><span class="big num"></span><span class="rt"></span><span class="mutc df"></span><span class="spacer"></span><button class="sm" data-r>Reset</button></div>
       <div class="scwi">${d.parts.map(p=>`<div><span>${T(COMP_TERM[p.key],esc(p.label))}</span><input type="range" min="0" max="100" step="1" value="${p.value}" data-k="${p.key}" aria-label="${esc(p.label)}" style="accent-color:${COMP_COL[p.key]}"><span class="r v"></span><span class="r p"></span><span class="mutc u" style="font-size:12px"></span></div>`).join('')}</div>
       <p>Each 10 points of a component is worth ${d.parts.map(p=>`${esc(p.label.toLowerCase())} ${(p.weight/10).toFixed(1)}`).join(', ')}. ${T('what_if','This is arithmetic')}, not a forecast. Real changes come together: more mentions lift volume and velocity at once.</p>`;
@@ -694,7 +738,7 @@
           <div class="metric"><span class="l">${T('rel_volume','Rel vol')}</span><span class="n">${r.rel_volume?r.rel_volume+'x':'—'}</span></div>
           <div class="metric"><span class="l">${T('short_interest','Short')}</span><span class="n ${r.short_pct_float>=20?'amb':''}">${r.short_pct_float!=null?r.short_pct_float.toFixed(0)+'%':'—'}</span></div>
           <div class="metric"><span class="l">1M</span><span class="n ${cls(r.chg_1mo)}">${pct1(r.chg_1mo)}</span></div>
-          <div class="metric"><span class="l">${T('sentiment','Social')}</span><span class="n ${cls(r.social_sentiment)}">${sgn(r.social_sentiment)}</span></div></div>
+          <div class="metric"><span class="l">${T('sentiment','Social')}</span><span class="n">${sgnCell(social(r))}</span></div></div>
         ${r.options?.unusual_count?`<div class="flowchip">${ic('zap',12)} ${r.options.unusual_count} unusual option prints · C/P ${r.options.call_put_ratio??'—'}</div>`:''}
         ${a?`<div class="dgx"><div class="hd"><span>${T('risk_anatomy','What the risk score is made of')}</span><span class="num">${sum}${a.clamped?', capped at 100':''}</span></div>
           <div class="scs" style="height:12px">${seg.map(p=>`<i style="width:${p.points/den*100}%;background:${p.c}" title="${esc(p.label+': '+p.points)}"></i>`).join('')}</div>
@@ -725,7 +769,7 @@
       'Points = component reading × its weight ÷ all weights. A component reading 80 with a 25% weight adds 20 points. The most it could ever add is 25.',
       'Open any row on Signals, or the drawer, to see the split and which component costs the most.', 'Points show how the score was built, not which component is right.', sig, ['signal_score','weights','neutral_baseline']),
     L('neutral_baseline','Neutral baseline','scoring','A reading of 50 on every component gives a score of 50. “vs neutral” is the distance from that.',
-      'For sentiment, momentum and smart money, 50 means zero. For mention velocity it means chatter is unchanged since the last scan. For mention volume it is just the midpoint of a log scale, so quiet tickers sit below it by nature.',
+      'For sentiment, momentum and smart money, 50 means zero. For mention velocity it means matched chatter is flat versus a day ago, or there is no usable comparison. For mention volume it is just the midpoint of a log scale, so quiet tickers sit below it by nature.',
       'It turns “news adds 7 points” into “news adds nothing special, 7 is what neutral news gives”.', 'Smart money shows 50 both when signals cancel out and when none were found.', sig, ['score_points','signal_score']),
     L('what_if','What-if sliders','scoring','Move a component and see the score and rating it would give.',
       'The sliders use the same weights and rating thresholds as the scan. The text beside each slider translates the reading into real units, like mentions or a sentiment value.',

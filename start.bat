@@ -74,11 +74,6 @@ if defined NEEDINSTALL (
   echo   [3/3] Dependencies ready.
 )
 
-if not exist "config.yaml" (
-  copy /y "config.example.yaml" "config.yaml" >nul
-  echo       Created config.yaml - edit it to tune subreddits and weights.
-)
-
 echo.
 echo   Launching the StockFinder window... (this console shows logs/errors)
 echo   Tip: build_exe.bat makes a proper StockFinder.exe you can pin to the taskbar.

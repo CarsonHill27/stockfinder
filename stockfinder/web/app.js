@@ -145,7 +145,7 @@ const ICONS = {
 };
 const ic = (n, size=16, extra='') => `<svg class="ico ${extra}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]||''}</svg>`;
 const FLAG = (tip='Big move, past your alert threshold') => `<span class="flagm" title="${esc(tip)}">${ic('flag',12)}</span>`;
-const FLAME = () => `<span class="hot" title="mention spike vs last scan">${ic('flame',13)}</span>`;
+const FLAME = () => `<span class="hot" title="Mention spike against matched sources a day ago">${ic('flame',13)}</span>`;
 const TREND = () => `<span class="trend" title="trending on StockTwits">${ic('trend',13)}</span>`;
 // Glossary-linked label: dotted underline, hover = one-line definition, click = full card.
 const T = (id, label) => (typeof LEARN!=='undefined' && LEARN.byId[id])
@@ -369,6 +369,7 @@ function pushNotify(alerts){
 async function loadRecs(){
   const [r, c]=await Promise.all([api('/api/recommendations'), api('/api/changes').catch(()=>null)]);
   STATE.recs=r.recommendations||[]; STATE.degen=r.degen_plays||[]; STATE.summary=r.summary||{};
+  setModeDot();
   if(c){ STATE.changes=c; STATE.newSet=new Set((c.new||[]).map(x=>x.ticker)); }
   updateCounts();
 }
@@ -386,11 +387,10 @@ async function renderDashboard(){
     <div class="mk-top">
       <section class="panel intel" id="dashBrief">${ph('brief','Morning brief')}<div class="pad mutc"><span class="loader"></span> Checking what changed…</div></section>
       <section class="panel gold td" id="sfToday">${ph('clock','Today')}<div class="pad mutc" data-wait><span class="loader"></span></div></section></div>
-    <div class="panel intel" style="margin-bottom:16px" id="pulseBox">${ph('trend','Market pulse')}<div class="note"><span class="loader"></span> reading the tape…</div></div>
-    <div class="stats six">
-      ${stat('Portfolio', money(p.market_value), '', `${p.positions??0} positions`)}
-      ${stat('Today', money(p.day_change_val), cls(p.day_change_val), pct(p.day_change_pct))}
-      ${stat('Unrealized P/L', money(p.unrealized), cls(p.unrealized), pct(p.unrealized_pct))}
+    <div class="stats ${p.positions?'six':'three'}">
+      ${p.positions ? stat('Portfolio', money(p.market_value), '', `${p.positions} positions`)
+        + stat('Today', money(p.day_change_val), cls(p.day_change_val), pct(p.day_change_pct))
+        + stat('Unrealized P/L', money(p.unrealized), cls(p.unrealized), pct(p.unrealized_pct)) : ''}
       ${stat('Buy signals', buys, 'pos', `of ${STATE.recs.length} scored`)}
       ${stat('Degen plays', STATE.degen.length, 'amb', 'high-risk flagged')}
       ${stat('Active alerts', STATE.alerts.length, STATE.alerts.length?'neg':'', s.ran_at?'last scan '+ago(s.ran_at):'')}
@@ -406,14 +406,15 @@ async function renderDashboard(){
       <div class="grid" style="align-content:start">
         <div class="panel yours">${ph('alerts','Alerts','',`<button class="sm" onclick="go('alerts')">Open</button>`)}
           <div>${STATE.alerts.slice(0,5).map(a=>`<div class="post chg" onclick='openTicker(${esc(JSON.stringify(a.ticker))})'>${esc(a.message)}</div>`).join('')||'<div class="pad mutc">No active sell signals.</div>'}</div></div>
-        <div class="panel intel" id="dashMovers">${ph('moon','Overnight & gap movers')}<div class="pad mutc"><span class="loader"></span></div></div>
         <div class="panel intel" id="dashChanges">${ph('diff','Since last scan')}<div class="pad mutc"><span class="loader"></span></div></div>
+        <div class="panel intel" id="dashMovers">${ph('moon','Overnight & gap movers')}<div class="pad mutc"><span class="loader"></span></div></div>
         <div class="panel intel" id="dashRot">${ph('rotate','Sector rotation')}<div class="pad mutc"><span class="loader"></span></div></div>
         <div class="panel intel" id="dashEarn">${ph('earnings','Earnings this week')}<div class="pad mutc"><span class="loader"></span></div></div>
         <div class="panel intel" id="dashSmart">${ph('smart','Smart-money leaders')}<div class="pad mutc"><span class="loader"></span></div></div>
         <div class="panel sys" id="dashClock">${ph('clock','Market clock')}<div class="pad mutc"><span class="loader"></span></div></div>
       </div>
     </div>
+    <div class="panel intel" style="margin-block:16px" id="pulseBox">${ph('trend','Market pulse')}<div class="note"><span class="loader"></span> reading the tape…</div></div>
     <div class="mk-cznote" style="text-align:center;margin-top:14px"><button class="sm ghost" id="mkCzN" onclick="SF.market.customise()">Customise this page</button></div>
     ${disclaimer()}`;
   SF.market.arrange();
@@ -423,7 +424,8 @@ async function renderDashboard(){
   loadPulseInto('#pulseBox').then(()=>renderRotationPanel());
   api('/api/movers').then(d=>{ STATE.moversData=d; renderMovers(d); })
     .catch(e=>{ const b=$('#dashMovers'); if(b) b.innerHTML=ph('moon','Overnight & gap movers')+`<div class="pad mutc">Unavailable right now (${esc(e.message)}).</div>`; });
-  api('/api/session').then(renderClock).catch(()=>{ const b=$('#dashClock'); if(b) b.remove(); });
+  // fresh, not cached: the clock text changes every minute, and a cached copy made the whole page render twice
+  pollGet('/api/session').then(renderClock).catch(()=>{ const b=$('#dashClock'); if(b) b.remove(); });
   api('/api/earnings?days=7').then(d=>{
     const rows=(d.mine.length?d.mine:d.earnings).slice(0,7);
     $('#dashEarn').innerHTML=`${ph('earnings','Earnings this week',d.mine.length?'yours & scored':'largest',`<button class="sm" onclick="go('earnings')">All</button>`)}
@@ -459,8 +461,9 @@ function sigCard(r){
   if(r.short_pct_float>=15) why.push(`${r.short_pct_float.toFixed(0)}% short`);
   const plat=['x','tiktok','youtube'].filter(p=>r[p+'_mentions']);
   if(plat.length) why.push('on '+plat.map(p=>PLAT[p]).join('/'));
-  if(r.ape_mentions) why.push(`${r.ape_mentions} Reddit mentions/24h`);
-  if(!why.length) why.push(`${r.mentions} mentions · social ${sgn(r.social_sentiment)}`);
+  if(r.ape_mentions) why.push(`${r.ape_mentions} ApeWisdom mentions/24h`);
+  if(!why.length) why.push(`${r.mentions} mentions · ${r.social_count===0?'no social text':'social '+sgn(r.social_sentiment)}`);
+  if(r.models?.confidence!=null) why.unshift(`${r.models.confidence}% coverage`);
   return `<div class="card" onclick='openTicker(${esc(JSON.stringify(r.ticker))})'>
     <div class="top"><div><span class="tk">${esc(r.ticker)}</span> <span class="px">${money(r.price)}</span> <span class="${cls(r.day_change_pct)} px">${pct(r.day_change_pct)}</span></div>
       ${r.is_degen?`<span class="risk risk-${esc(r.risk_tier)}">${esc(r.risk_tier)}</span>`:`<span class="rating ${ratingClass(r.rating)}">${esc(r.rating)}</span>`}</div>
@@ -473,8 +476,10 @@ function srcLine(){
   if(!s.tickers_found && !s.posts_scanned) return '';
   const ai=s.apify_items||{};
   const bits=[`depth <b>${esc(s.depth||'—')}</b>`,
-    s.reddit_blocked?'<span class="amb">Reddit blocked → ApeWisdom/Apify</span>':`<b>${s.posts_scanned||0}</b> posts · <b>${s.comments_scanned||0}</b> comments`,
-    `<b>${s.apewisdom_tickers||0}</b> ape`, `<b>${s.stocktwits_messages||0}</b> ST`, `<b>${s.headlines_scanned||0}</b> headlines`];
+    s.reddit_blocked?'<span class="amb">Direct Reddit unavailable</span>':`<b>${s.posts_scanned||0}</b> posts · <b>${s.comments_scanned||0}</b> comments`,
+    `<b>${s.apewisdom_tickers||0}</b> ApeWisdom tickers`, `<b>${s.stocktwits_messages||0}</b> StockTwits messages`,
+    s.depth==='quick'&&!s.headlines_scanned?'Market news skipped':`<b>${s.headlines_scanned||0}</b> market headlines`];
+  if(s.ticker_headlines!=null) bits.push(`<b>${esc(s.ticker_headlines)}</b> ticker headlines`);
   for(const [k,v] of Object.entries(ai)) bits.push(`<b>${v}</b> ${esc(PLAT[k]||k)}`);
   if(s.options_scanned) bits.push(`<b>${s.options_scanned}</b> option chains`);
   if(s.sec_insider_trades||s.apify_trades) bits.push(`<b>${(s.sec_insider_trades||0)+(s.apify_trades||0)}</b> insider/congress trades`);
@@ -871,29 +876,64 @@ async function loadSources(){
 }
 async function loadTuning(){
   const el=$('#tuneBox'); if(!el) return;
-  el.innerHTML='<div class="note"><span class="loader"></span> correlating components against forward returns…</div>';
+  el.innerHTML='<div class="note"><span class="loader"></span> testing weights against past calls…</div>';
   try{
     const d=await api('/api/tuning'); STATE.tuning=d;
     const corr=(d.correlations||[]).slice().sort((a,b)=>b.spearman-a.spearman).map(c=>{ const v=c.spearman, w=Math.min(100,Math.abs(v)*100);
       return `<tr><td>${COMP_LABEL[c.component]||c.component}</td><td><span class="scorebar" style="width:120px"><i style="width:${w}%;background:${v>=0?'var(--green)':'var(--red)'}"></i></span>
         <b class="${v>=0?'pos':'neg'}">${sgn(v,3)}</b></td><td class="mutc">${Math.abs(v)<0.1?'noise':Math.abs(v)<0.3?'weak':Math.abs(v)<0.5?'moderate':'strong'}</td></tr>`; }).join('');
-    const head=`<div class="panel-h"><h2>${ic('scale',15)}Weight tuning</h2><span class="sub">${d.ok?`${d.observations} observations · step ${d.step}`:'what measured returns say the weights should be'}</span>
-      ${d.ok?'<span class="spacer"></span><button class="sm" onclick="loadTuning()">↻</button><button class="primary sm" id="applyW" onclick="applyWeights()">Apply suggested weights</button>':''}</div>`;
+    const head=`<div class="panel-h"><h2>${ic('scale',15)}Weight tuning</h2><span class="sub">${d.ok?`${d.observations} finished calls, each held ${d.label_horizon_days} trading days`:'what measured returns say the weights should be'}</span>
+      ${d.ok?'<span class="spacer"></span><button class="sm" onclick="loadTuning()">↻</button>'+(d.validated?'<button class="primary sm" id="applyW" onclick="applyWeights()">Apply tested weights</button>':''):''}</div>`;
     if(!d.ok){ el.innerHTML=head+`<div class="note">${esc(d.reason)}</div>${corr?`<table><tbody>${corr}</tbody></table>`:''}`; return; }
     const imp=d.improvement;
-    const verdict = !imp ? '<div class="warnbox">Not enough history for an out-of-sample check yet, so treat these as provisional.</div>'
-      : imp.delta>0.02 ? `<div class="okbox">Held up out-of-sample (trained on older ${imp.train_n} calls, tested on newer ${imp.test_n}). Reasonable to apply.</div>`
-      : imp.delta>0 ? `<div class="warnbox">Marginal out-of-sample gain (${imp.delta.toFixed(4)}), probably noise.</div>`
-      : '<div class="warnbox">No out-of-sample improvement. Applying is not recommended yet.</div>';
+    const verdict=`<div class="${d.validated?'okbox':'warnbox'}">${d.validated?'':'<b>Not recommended.</b> '}${esc(d.reason||'These weights have not been validated.')}
+      ${imp?`<div class="mutc" style="margin-top:4px">Fitted on ${imp.train_n} older calls${imp.embargoed?` (${imp.embargoed} left out because they overlapped the test period)`:''}, tested on the newest ${imp.test_n}. Correlation with returns there: ${sgn(imp.corr_after,3)}, against ${sgn(imp.corr_before,3)} for your current weights.</div>`:''}</div>`;
     el.innerHTML=head+`<div class="pad">${verdict}</div><table><thead><tr><th>Component</th><th>Rank corr. with forward return ${Q('spearman')}</th><th>Strength</th></tr></thead><tbody>${corr}</tbody></table>
-      <table style="border-top:1px solid var(--line)"><thead><tr><th>Component</th><th>Current</th><th>Suggested</th><th>Change</th></tr></thead><tbody>
+      <table style="border-top:1px solid var(--line)"><thead><tr><th>Component</th><th>Current</th><th>Tested</th><th>Change</th></tr></thead><tbody>
       ${Object.keys(COMP_LABEL).map(c=>{ const cur=d.current[c]??0, nw=d.suggested[c]??0, dl=nw-cur;
         return `<tr><td>${COMP_LABEL[c]}</td><td>${(cur*100).toFixed(1)}%</td><td><b>${(nw*100).toFixed(1)}%</b></td><td class="${dl>0.001?'pos':dl<-0.001?'neg':'mutc'}">${dl>=0?'+':''}${(dl*100).toFixed(1)} pts</td></tr>`; }).join('')}</tbody></table>`;
   }catch(e){ el.innerHTML=`<div class="note">Couldn't load tuning: ${esc(e.message)}</div>`; }
 }
-async function applyWeights(){ const d=STATE.tuning; if(!d?.ok) return; await post('/api/tuning/apply',{weights:d.suggested}); toast('Weights applied. The next scan will use them'); loadTuning(); }
+async function applyWeights(){
+  const d=STATE.tuning; if(!d?.validated) return;
+  try{ await post('/api/tuning/apply',{weights:d.suggested}); toast('Weights applied. The next scan will use them'); }
+  catch(e){ toast(e.message); }
+  loadTuning();
+}
 
 // ========================================================= ticker drawer ====
+function catalystTimeline(row){
+  const events=[];
+  function add(value,label){
+    if(!value) return;
+    const date=new Date(typeof value==='number'?value*1000:value);
+    if(!Number.isFinite(date.getTime())) return;
+    const day=date.toISOString().slice(0,10);
+    if(!events.some(e=>e.day===day && e.label===label)) events.push({day,label});
+  }
+  add(row.earnings_date,'Earnings date · verify with issuer');
+  for(const trade of [...(row.insider_trades||[]),...(row.congress_trades||[])]){
+    if(trade.disclosed) add(trade.disclosed,`Disclosure · ${trade.who||trade.source||'Trade'} · ${trade.side||'reported'}`);
+  }
+  for(const n of row.news||[]) if(n.title) add(n.published,n.title);
+  if(!events.length) return '';
+  return `<details class="research-summary"><summary>Catalyst timeline · ${events.length} dated events</summary>
+    <dl>${events.sort((a,b)=>b.day.localeCompare(a.day)).map(e=>`<dt>${e.day}</dt><dd>${esc(e.label)}</dd>`).join('')}</dl>
+    <p class="mutc">Dates in UTC. Disclosures use the filing date. Headlines may cover several companies.</p></details>`;
+}
+function researchSummary(row){
+  const m=row.models;
+  if(!m) return '';
+  const notes=[['Bull case',m.bull],['Bear case',m.bear],['Catalyst',m.catalyst],['Reassess',m.invalidation],
+    ['Observed',m.evidence?.map(k=>m.contributions?.[k]==null?k:`${k} ${sgn(m.contributions[k],1)}`).join(' · ')],
+    ['Missing',m.missing?.join(' · ')]];
+  return `<details class="research-summary">
+    <summary>Research brief <span>Opportunity <b>${esc(m.opportunity)}</b></span>
+      <span>Risk <b>${esc(m.risk)}</b></span><span>Coverage <b>${esc(m.confidence)}%</b></span></summary>
+    <dl>${notes.filter(([,v])=>v).map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+    <p class="mutc">Opportunity starts at 50. Observed factors add or subtract points. Coverage shows how much of the model has data.</p>
+  </details>`;
+}
 async function openTicker(tk){
   tk=String(tk).toUpperCase();
   STATE.drawerTk=tk;
@@ -918,6 +958,7 @@ async function openTicker(tk){
         ${s.rating?`<span class="rating ${ratingClass(s.rating)}">${esc(s.rating)}</span> <b>${s.score}</b><span class="mutc">signal</span>`:'<span class="mutc">not in the last scan</span>'}
         ${s.is_degen?`<span class="risk risk-${esc(s.risk_tier)}">${esc(s.risk_tier)} RISK</span>`:''}</div>
       <div id="extBox"></div>
+      ${researchSummary(s)}${catalystTimeline(s)}
       ${mine(tk, price)}
       ${s.is_degen&&s.position_warning?`<div class="warnbox" style="margin-top:12px">${esc(s.position_warning)}</div>`:''}
       ${sec.dilution_risk?'<div class="warnbox" style="margin-top:8px">Recent S-1/S-3/424B filing: the company may be issuing new shares (dilution).</div>':''}
@@ -1020,6 +1061,7 @@ function renderLearn(){
       <summary><span class="gnum">${gi+1}</span><span class="gt">${esc(g.title)}</span><span class="mutc" style="font-size:11.5px">${g.mins} min</span></summary>
       <ol class="gsteps">${g.steps.map(([h,b])=>`<li><b>${esc(h)}</b><div>${b}</div></li>`).join('')}</ol></details>`).join('')}</div>`;
 }
+let gqT=null;
 function renderGlossary(body, focus){
   const q=(STATE.gq||'').toLowerCase(), cat=STATE.gcat||'';
   const rank=t=> !q?0 : t.term.toLowerCase().includes(q)?0 : t.short.toLowerCase().includes(q)?1 : 2;
@@ -1031,7 +1073,10 @@ function renderGlossary(body, focus){
       <div class="gcats"><button class="gcat ${!cat?'on':''}" data-c="">All <span>${LEARN.terms.length}</span></button>
       ${LEARN.cats.map(([k,l])=>`<button class="gcat ${cat===k?'on':''}" data-c="${k}">${esc(l)} <span>${LEARN.terms.filter(t=>t.cat===k).length}</span></button>`).join('')}</div></div>
     <div class="glist">${list.map(t=>termCard(t, focus===t.id || !!q)).join('') || '<div class="panel note">No terms match.</div>'}</div></div>`;
-  $('#gq').oninput=e=>{ STATE.gq=e.target.value; STATE.sub=null; renderGlossary(body); const n=$('#gq'); n.focus(); n.setSelectionRange(n.value.length,n.value.length); };
+  $('#gq').oninput=e=>{ STATE.gq=e.target.value; STATE.sub=null; clearTimeout(gqT); gqT=setTimeout(()=>{
+    const old=$('#gq'); if(!old || !body.contains(old)) return;      // left the page meanwhile
+    const at=old.selectionStart, typing=document.activeElement===old; renderGlossary(body);
+    if(typing){ const n=$('#gq'); n.focus(); n.setSelectionRange(at,at); } }, 120); };
   $$('.gcat',body).forEach(b=>b.onclick=()=>{ STATE.gcat=b.dataset.c; STATE.sub=null; renderGlossary(body); });
   // collapsed cards expand on click
   $$('.tcard',body).forEach(c=>{ if(!c.querySelector('.tbody')) c.classList.add('collapsed'); c.addEventListener('click', e=>{
@@ -1102,7 +1147,7 @@ async function loadSettings(){
         <div class="panel" id="set-notify"><div class="panel-h"><h2>${ic('alerts',15)}Notifications</h2><span class="spacer"></span><button class="sm" onclick="testNotify()">Send test</button></div>
           ${row('Windows notifications','From the tray icon.',chk('notify.desktop',s.notify.desktop))}
           ${row('Discord webhook','Server Settings → Integrations → Webhooks → Copy URL.',secret('notify.discord_webhook',s.notify,'discord_webhook','https://discord.com/api/webhooks/…'))}
-          ${row('ntfy topic','Free phone push: install the ntfy app, subscribe to a hard-to-guess topic.',txt('notify.ntfy_topic',s.notify.ntfy_topic,'stockfinder-carson-x7q2'))}
+          ${row('ntfy topic','Free phone push: install the ntfy app, subscribe to a hard-to-guess topic.',txt('notify.ntfy_topic',s.notify.ntfy_topic,'your-private-topic'))}
           ${row('Notify on','',`<div class="grid" style="gap:6px"><label class="chk">${chk('notify.on_sell_alerts',s.notify.on_sell_alerts)} Sell alerts on holdings</label>
             <label class="chk">${chk('notify.on_new_strong_buy',s.notify.on_new_strong_buy)} New Strong Buy signals</label><label class="chk">${chk('notify.on_watch_targets',s.notify.on_watch_targets)} Watchlist price targets hit</label>
             <label class="chk">${chk('notify.on_rotation',s.notify.on_rotation)} Sector rotation shifts</label>
@@ -1206,9 +1251,11 @@ if('serviceWorker' in navigator && location.protocol.startsWith('http')){ naviga
 
 // ================================================================ boot =====
 function setModeDot(){
-  const c=STATE.cfg||{}; $('#modeDot').className='dot '+(c.demo_mode?'demo':'live');
-  const srcs=c.sources||{};
-  $('#modeTxt').innerHTML = (c.demo_mode?'Demo data':'Live')+` · ${srcs.apify?`Apify ${srcs.apify_jobs} jobs`:'no Apify'}`;
+  const c=STATE.cfg||{}, s=STATE.summary||{};
+  const demo=c.demo_mode||s.used_demo, partial=!demo&&s.reddit_blocked;
+  $('#modeDot').className='dot '+(demo||partial?'demo':'live');
+  $('#modeTxt').textContent=demo?'Demo data':partial?'Live · Reddit unavailable':'Live';
+  $('#modeTxt').title=c.sources?.apify?`Apify · ${c.sources.apify_jobs} jobs`:'Apify not configured';
 }
 async function refreshSched(){
   pollGet('/api/session').then(setSessChip).catch(()=>{});
@@ -1277,7 +1324,8 @@ document.addEventListener('keydown', e=>{
   if(!store.get('seenTour32',false)){ store.set('seenTour32',true); setTimeout(()=>toast('StockFinder 3.2: same pages, much deeper. Open any ticker for the full chart, type a screen on Signals, and try the Portfolio lab. ? shows shortcuts.', 8000), 1200); }
   setInterval(()=>{ const a=$('#pulseAge'); if(a&&STATE.pulseAt) a.textContent='updated '+ago(new Date(STATE.pulseAt).toISOString()); }, 20000);
   try{ const st0=await api('/api/scan/status'); STATE.lastFinished=(st0.finished||0)*1000; if(st0.running) pollScan(); }catch{}
-  refreshSched(); setInterval(refreshSched, 30000);
+  refreshSched(); setInterval(()=>{ if(!document.hidden) refreshSched(); }, 30000);
+  document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) refreshSched(); });
   // keep prices fresh on the money views without hammering anything (quotes are cached 5 min server-side)
   setInterval(()=>{ if(document.hidden || $('#drawer').classList.contains('open')) return;
     SWR.m.delete('/api/portfolio'); SWR.m.delete('/api/watchlist');

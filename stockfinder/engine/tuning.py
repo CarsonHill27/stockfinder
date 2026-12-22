@@ -20,18 +20,21 @@ Deliberately conservative, because this is a small, noisy, non-stationary datase
     data nudges rather than lurches.
   * A per-component floor, so no signal is ever fully switched off on the strength
     of one bad month.
-  * A chronological train/test split, so the reported improvement is out-of-sample
-    rather than the in-sample number that always flatters itself.
+  * Every label is the return over the same fixed holding window (the report
+    card's), so older calls don't get longer to move than newer ones.
+  * The suggestion *is* the set of weights ``walk_forward`` fitted on older calls
+    and scored on newer ones, with overlapping training labels embargoed. It is
+    only offered for applying when it held up there and beat the current weights.
 """
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any, Callable
 
 from .. import db
 from .report_card import real_only
-from ..config import CONFIG, ROOT
+from ..config import APP_DIR, CONFIG, ROOT
 
 COMPONENTS = ["mention_volume", "mention_velocity", "social_sentiment",
               "news_sentiment", "price_momentum", "smart_money"]
@@ -43,6 +46,7 @@ MIN_OBSERVATIONS = 30      # below this we refuse to suggest weights at all
 CONFIDENT_AT = 200         # sample size where we allow the largest step
 MAX_STEP = 0.50            # never move more than halfway to the raw suggestion
 WEIGHT_FLOOR = 0.05        # every component keeps at least this much influence
+MIN_APPLY_GAIN = 0.02      # out-of-sample correlation gain below this is probably noise
 
 
 # --------------------------------------------------------------------- stats --
@@ -126,57 +130,14 @@ def _component_rows(cutoff: datetime, min_spacing_days: float) -> list[dict[str,
     return picked
 
 
-def collect_observations(quote_fn: Callable[[str], dict | None],
-                         min_age_hours: float = 12.0,
-                         min_spacing_days: float = 5.0) -> list[dict[str, Any]]:
-    """Past signals that carry components, paired with their realised return
-    to today's quote (used by the weight suggester; the report card's
-    walk-forward check uses ``collect_horizon_observations`` instead).
-
-    Two deliberate choices here, both to stop the fit from lying to us:
-
-    * **Spacing.** Consecutive scans of the same ticker are near-duplicates — a
-      name that trends for a week would otherwise contribute a dozen correlated
-      rows and quietly dominate the fit. We keep at most one observation per
-      ticker per `min_spacing_days`.
-    * **Time normalisation.** A call from 30 days ago has had ten times as long to
-      move as one from 3 days ago, so raw returns aren't comparable across ages —
-      any component that happened to be high in older scans would look predictive
-      purely through elapsed time. We rank on return *per day* instead.
-    """
-    now = datetime.now(timezone.utc)
-    picked = _component_rows(now - timedelta(hours=min_age_hours), min_spacing_days)
-
-    obs: list[dict[str, Any]] = []
-    price_cache: dict[str, float | None] = {}
-    for o in picked:
-        t = o["ticker"]
-        if t not in price_cache:
-            price_cache[t] = (quote_fn(t) or {}).get("price")
-        now_price = price_cache[t]
-        if not now_price or not o["price_then"]:
-            continue
-        age_days = max(0.5, (now - o["called_dt"]).total_seconds() / 86400)
-        ret = (float(now_price) / o["price_then"] - 1.0) * 100
-        obs.append({
-            "ticker": t, "called_at": o["called_at"],
-            "components": o["components"],
-            "price_then": o["price_then"], "price_now": float(now_price),
-            "return_pct": ret,
-            "age_days": round(age_days, 2),
-            # the value we actually rank on — comparable across call ages
-            "daily_return_pct": ret / age_days,
-        })
-    obs.sort(key=lambda o: o["called_at"])
-    return obs
-
-
 def collect_horizon_observations(label_fn: Callable[[str, datetime, float], dict | None],
                                  now: datetime | None = None, horizon: int = 10,
                                  min_spacing_days: float = 5.0) -> list[dict[str, Any]]:
-    """Like ``collect_observations`` but every label is the call's return over a
+    """Past signals that carry components, each labelled with its return over a
     *fixed* holding window (``label_fn`` → ``{"return_pct", "label_end"}``, or
-    None while the window is still open / can't be priced).
+    None while the window is still open / can't be priced). At most one row per
+    ticker per ``min_spacing_days``, so a name that trends for a week doesn't
+    dominate the fit with near-duplicates.
 
     Labels that run to today's quote overlap each other and any later test
     period, which leaks the future into a walk-forward fit. Fixed-horizon labels
@@ -184,7 +145,10 @@ def collect_horizon_observations(label_fn: Callable[[str, datetime, float], dict
     window reaches into the test period."""
     now = now or datetime.now(timezone.utc)
     obs: list[dict[str, Any]] = []
-    for o in _component_rows(now, min_spacing_days):
+    rows = _component_rows(now, min_spacing_days)
+    if prefetch := getattr(label_fn, "prefetch", None):
+        prefetch((o["ticker"], o["called_dt"]) for o in rows)
+    for o in rows:
         lab = label_fn(o["ticker"], o["called_dt"], o["price_then"])
         if not lab or lab.get("return_pct") is None:
             continue
@@ -227,94 +191,87 @@ def _apply_floor(w: dict[str, float]) -> dict[str, float]:
     return _normalise(floored)
 
 
+def _rounded(w: dict[str, float]) -> dict[str, float]:
+    """Weights to 4 decimals that still sum to 1 (the largest takes the remainder)."""
+    out = {c: round(w[c], 4) for c in COMPONENTS}
+    top = max(out, key=out.get)
+    out[top] = round(out[top] + 1.0 - sum(out.values()), 4)
+    return out
+
+
 def suggest(obs: list[dict], current: dict[str, float] | None = None) -> dict[str, Any]:
-    """Derive suggested weights from which components actually predicted returns."""
+    """Weights fitted on the older calls, with how they did on the newer ones.
+
+    ``suggested`` is exactly the set ``walk_forward`` tested (not a refit on all
+    the data, which nothing would have checked). ``ok`` means there is a tested
+    set to show; ``validated`` means it is good enough to apply."""
     current = dict(current or CONFIG["weights"])
     current = _normalise({c: float(current.get(c, 0.0)) for c in COMPONENTS})
-    n = len(obs)
-
-    if n < MIN_OBSERVATIONS:
-        return {
-            "ok": False,
-            "reason": (f"Only {n} scored observations with component data. StockFinder needs at "
-                       f"least {MIN_OBSERVATIONS} before weight suggestions mean "
-                       f"anything. Keep scanning."),
-            "observations": n, "current": current, "suggested": current,
-            "correlations": [], "improvement": None,
-        }
-
-    rets = [o["daily_return_pct"] for o in obs]
-    correlations = []
-    raw: dict[str, float] = {}
-    for c in COMPONENTS:
-        vals = [o["components"][c] for o in obs]
-        sp = spearman(vals, rets)
-        correlations.append({"component": c, "spearman": round(sp, 4),
-                             "pearson": round(pearson(vals, rets), 4)})
-        raw[c] = max(0.0, sp)          # negative predictors get zeroed, then floored
-
-    if sum(raw.values()) <= 0:
-        return {
-            "ok": False,
-            "reason": ("No component showed a positive relationship with forward "
-                       "returns over this sample, so the weights stay as they are. That points "
-                       "to a strategy that isn't working, not a tuning problem."),
-            "observations": n, "current": current, "suggested": current,
-            "correlations": correlations, "improvement": None,
-        }
-
-    target = _apply_floor(_normalise(raw))
-
-    # Shrinkage: step further only as the sample grows.
-    step = MAX_STEP * min(1.0, n / CONFIDENT_AT)
-    blended = _apply_floor(
-        {c: current[c] * (1 - step) + target[c] * step for c in COMPONENTS})
-
-    # Honest evaluation: fit on the older half, measure on the newer half.
-    split = max(3, int(n * 0.6))
-    train, test = obs[:split], obs[split:]
-    improvement = None
-    if len(test) >= 5:
-        train_raw = {}
-        train_rets = [o["daily_return_pct"] for o in train]
-        for c in COMPONENTS:
-            train_raw[c] = max(0.0, spearman([o["components"][c] for o in train],
-                                             train_rets))
-        if sum(train_raw.values()) > 0:
-            oos_target = _apply_floor(_normalise(train_raw))
-            oos_blended = _apply_floor(
-                {c: current[c] * (1 - step) + oos_target[c] * step for c in COMPONENTS})
-            before = score_correlation(test, current)
-            after = score_correlation(test, oos_blended)
-            improvement = {
-                "train_n": len(train), "test_n": len(test),
-                "corr_before": round(before, 4), "corr_after": round(after, 4),
-                "delta": round(after - before, 4),
-            }
-
-    return {
-        "ok": True, "reason": "", "observations": n,
-        "current": {c: round(current[c], 4) for c in COMPONENTS},
-        "suggested": {c: round(blended[c], 4) for c in COMPONENTS},
-        "raw_target": {c: round(target[c], 4) for c in COMPONENTS},
-        "step": round(step, 3),
-        "correlations": correlations,
-        "in_sample": {
-            "corr_current": round(score_correlation(obs, current), 4),
-            "corr_suggested": round(score_correlation(obs, blended), 4),
-        },
-        "improvement": improvement,
+    wf = walk_forward(obs, current)
+    train, _, _ = _holdout_split(obs, WF_TEST_FRAC)
+    out: dict[str, Any] = {
+        "ok": False, "validated": False, "status": wf["status"], "reason": wf["reason"],
+        "observations": len(obs), "current": _rounded(current), "suggested": _rounded(current),
+        "correlations": [], "improvement": None, "walk_forward": wf,
     }
+    if wf["status"] == "insufficient":
+        return out
+
+    # Same rows the weights were fitted on, so the table explains the suggestion.
+    rets = [o["daily_return_pct"] for o in train]
+    for c in COMPONENTS:
+        vals = [o["components"][c] for o in train]
+        out["correlations"].append({"component": c, "spearman": round(spearman(vals, rets), 4),
+                                    "pearson": round(pearson(vals, rets), 4)})
+    if wf["status"] == "no_signal":
+        out["reason"] = ("No component showed a positive relationship with forward returns in the "
+                         "older calls, so the weights stay as they are. That points to a strategy "
+                         "that isn't working, not a tuning problem.")
+        return out
+
+    ho = wf["holdout"]
+    gain = ho["delta_vs_current"]
+    validated = bool(wf["trusted"]) and gain > MIN_APPLY_GAIN
+    if wf["trusted"] and not validated:
+        out["reason"] = (f"The tested weights ranked the newest {ho['test_n']} calls about as well as the "
+                         f"current ones (correlation {ho['out_of_sample_corr']:+.2f} vs "
+                         f"{ho['current_oos_corr']:+.2f}), so there is no clear reason to switch.")
+    out.update({
+        "ok": True, "validated": validated, "suggested": dict(ho["weights"]),
+        "step": round(MAX_STEP * min(1.0, ho["train_n"] / CONFIDENT_AT), 3),
+        "in_sample": {"corr_current": round(score_correlation(train, current), 4),
+                      "corr_suggested": ho["in_sample_corr"]},
+        "improvement": {"train_n": ho["train_n"], "test_n": ho["test_n"], "embargoed": ho["embargoed"],
+                        "corr_before": ho["current_oos_corr"], "corr_after": ho["out_of_sample_corr"],
+                        "delta": gain},
+    })
+    return out
 
 
-def analyse(quote_fn: Callable[[str], dict | None],
-            min_age_hours: float = 12.0) -> dict[str, Any]:
-    obs = collect_observations(quote_fn, min_age_hours)
+def analyse(label_fn: Callable[[str, datetime, float], dict | None], horizon: int = 10,
+            now: datetime | None = None, demo: bool = False,
+            max_unpriced_pct: float | None = None) -> dict[str, Any]:
+    """``suggest()`` on the stored signal history. ``label_fn`` is normally
+    ``report_card.horizon_labeler``; see ``report_card.tuning_analysis``."""
+    obs = collect_horizon_observations(label_fn, now, horizon)
     out = suggest(obs)
+    out["label_horizon_days"] = horizon
+    out["demo"] = demo
+    stats = getattr(label_fn, "stats", None) or {}
+    unpriced = int(stats.get("unpriced", 0))
+    due = unpriced + int(stats.get("priced", 0))
+    out["unpriced"] = unpriced
+    if out["validated"] and max_unpriced_pct is not None and due and unpriced / due * 100 > max_unpriced_pct:
+        out["validated"] = False
+        out["reason"] = (f"{unpriced} of {due} finished calls couldn't be priced. The missing ones may be the "
+                         "names that did worst, so this test can't be relied on.")
+    if demo and out["ok"]:
+        out["validated"] = False
+        out["reason"] = "This is demo data, so the weights are only an example and can't be applied."
     out["sample"] = [
         {"ticker": o["ticker"], "return_pct": round(o["return_pct"], 2),
          "daily_return_pct": round(o["daily_return_pct"], 3),
-         "age_days": o["age_days"], "called_at": o["called_at"]}
+         "age_days": o["age_days"], "called_at": o["called_at"], "label_end": o["label_end"]}
         for o in obs[:200]]
     return out
 
@@ -331,8 +288,8 @@ def apply_weights(weights: dict[str, float]) -> dict[str, Any]:
     if cfg_path.exists():
         with open(cfg_path, "r", encoding="utf-8") as fh:
             existing = yaml.safe_load(fh) or {}
-    elif (ROOT / "config.example.yaml").exists():
-        with open(ROOT / "config.example.yaml", "r", encoding="utf-8") as fh:
+    elif (APP_DIR / "config.example.yaml").exists():
+        with open(APP_DIR / "config.example.yaml", "r", encoding="utf-8") as fh:
             existing = yaml.safe_load(fh) or {}
 
     existing["weights"] = {c: round(clean[c], 4) for c in COMPONENTS}
@@ -348,8 +305,7 @@ def apply_weights(weights: dict[str, float]) -> dict[str, Any]:
 
 
 # ------------------------------------------------------------ walk-forward ---
-# `suggest()` already reports a single 60/40 out-of-sample check. The report
-# card wants something stricter before it trusts tuned weights with real money:
+# Used by both the weight suggester and the report card's readiness gate:
 #
 #   * a final **holdout** — tune on the oldest ~70% of calls, then score the
 #     newest ~30% the fit never saw, and compare with the in-sample number;
@@ -363,13 +319,15 @@ def apply_weights(weights: dict[str, float]) -> dict[str, Any]:
 WF_TEST_FRAC = 0.30        # newest share of observations held out
 WF_FOLDS = 3               # anchored walk-forward folds
 WF_MIN_TEST = 10           # smallest test slice worth scoring
+WF_MIN_TRAIN = 20          # training calls that have to survive the embargo
+WF_MIN_FOLD_TRAIN = 10     # same, for a single walk-forward fold
 WF_MAX_DECAY = 0.10        # in-sample − out-of-sample correlation we tolerate
 WF_MIN_EDGE = 0.0          # out-of-sample correlation to beat (tweak freely)
 
 
 def fit_weights(train: list[dict], current: dict[str, float] | None = None) -> dict[str, float] | None:
-    """Weights `suggest()` would recommend from `train` alone (same rules:
-    positive Spearman only, floor, shrinkage toward `current`). None when no
+    """Weights fitted on `train` alone (positive Spearman only, floor,
+    shrinkage toward `current` that eases as the sample grows). None when no
     component predicted anything in this slice."""
     current = _normalise({c: float((current or CONFIG["weights"]).get(c, 0.0)) for c in COMPONENTS})
     if len(train) < 3:
@@ -403,6 +361,15 @@ def embargo(train: list[dict], test: list[dict]) -> tuple[list[dict], int]:
     return kept, len(train) - len(kept)
 
 
+def _holdout_split(obs: list[dict], test_frac: float) -> tuple[list[dict], list[dict], int]:
+    """(embargoed training rows, newest ``test_frac`` as the test set, rows embargoed)."""
+    data = sorted(obs, key=lambda o: str(o.get("called_at") or ""))
+    n_test = int(round(len(data) * test_frac))
+    test = data[len(data) - n_test:]
+    train, dropped = embargo(data[:len(data) - n_test], test)
+    return train, test, dropped
+
+
 def walk_forward(obs: list[dict], current: dict[str, float] | None = None,
                  test_frac: float = WF_TEST_FRAC, folds: int = WF_FOLDS) -> dict[str, Any]:
     """Out-of-sample evaluation of the tuner. Pure function of `obs`.
@@ -421,12 +388,17 @@ def walk_forward(obs: list[dict], current: dict[str, float] | None = None,
                 "reason": (f"{n} observations. Needs at least {max(MIN_OBSERVATIONS, int(WF_MIN_TEST / test_frac + 0.999))} "
                            f"to hold back the newest {test_frac:.0%} as an unseen test set.")}
 
-    train, test = data[:n - n_test], data[n - n_test:]
-    train, embargoed = embargo(train, test)
+    train, test, embargoed = _holdout_split(data, test_frac)
+    if len(train) < WF_MIN_TRAIN:
+        return {**base, "status": "insufficient",
+                "reason": (f"Only {len(train)} older calls finished before the test period began "
+                           f"({embargoed} overlapped it and were left out). Needs at least {WF_MIN_TRAIN}. "
+                           "Keep scanning.")}
     w = fit_weights(train, current)
     if w is None:
         return {**base, "status": "no_signal",
                 "reason": "On the older data no component predicted returns, so there is nothing to tune."}
+    w = _rounded(w)          # score the exact numbers that would be applied
 
     ins = score_correlation(train, w)
     oos = score_correlation(test, w)
@@ -436,10 +408,11 @@ def walk_forward(obs: list[dict], current: dict[str, float] | None = None,
                "in_sample_corr": round(ins, 4), "out_of_sample_corr": round(oos, 4),
                "current_oos_corr": round(cur_oos, 4), "decay": round(ins - oos, 4),
                "delta_vs_current": round(oos - cur_oos, 4), "embargoed": embargoed,
-               "weights": {c: round(w[c], 4) for c in COMPONENTS}}
+               "weights": w}
 
     # anchored walk-forward folds over the whole history
     fold_rows = []
+    usable = 0
     k = max(1, int(folds))
     chunk = n // (k + 1)
     if chunk >= WF_MIN_TEST // 2:
@@ -447,18 +420,26 @@ def walk_forward(obs: list[dict], current: dict[str, float] | None = None,
             tr = data[:chunk * i]
             te = data[chunk * i: chunk * (i + 1) if i < k else n]
             tr, emb = embargo(tr, te)
+            if len(tr) < WF_MIN_FOLD_TRAIN or len(te) < 3:
+                continue
+            usable += 1
             fw = fit_weights(tr, current)
-            if fw is None or len(te) < 3:
+            if fw is None:
                 continue
             fold_rows.append({"fold": i, "train_n": len(tr), "test_n": len(te), "embargoed": emb,
                               "oos_corr": round(score_correlation(te, fw), 4),
                               "current_corr": round(score_correlation(te, current), 4)})
+    # The last fold tests nearly the same calls as the holdout, so on its own it
+    # adds no second opinion.
+    if usable < min(2, k):
+        return {**base, "status": "insufficient",
+                "reason": ("The history is too short to repeat the test at an earlier date, and one split "
+                           "could pass by luck. Keep scanning.")}
     fold_mean = (sum(f["oos_corr"] for f in fold_rows) / len(fold_rows)) if fold_rows else None
     folds_up = sum(1 for f in fold_rows if f["oos_corr"] > WF_MIN_EDGE)
 
     holds = oos > WF_MIN_EDGE and (ins - oos) <= WF_MAX_DECAY and oos >= cur_oos - 0.01
-    if fold_rows:
-        holds = holds and folds_up * 2 >= len(fold_rows)   # at least half the folds positive
+    holds = holds and bool(fold_rows) and folds_up * 2 >= len(fold_rows)   # at least half the folds positive
     if holds:
         status = "holds"
     elif oos > WF_MIN_EDGE:

@@ -2,7 +2,7 @@
 
 A self-hosted stock research desk: a FastAPI backend with a plain-JS single-page
 frontend, a local SQLite database, and a scanner that pulls social, news,
-filings and market data. Carson's personal project. Iterate freely: nothing in
+filings and market data. Iterate freely: nothing in
 here is frozen, and this file is a map, not a rulebook.
 
 ## Getting around
@@ -49,8 +49,7 @@ cloud sandbox.
 
 ## Graphify
 
-The repo is indexed on Graphify as `CarsonHill27/stockfinder` (about 2.6k nodes
-and 7.3k edges). Use it to find definitions and callers, see what a change
+If the Graphify index is available, use it to find definitions and callers, see what a change
 affects, or find the tests that cover a symbol. Each answer names the commit it
 was built from. If that commit isn't `HEAD`, read the current files for anything
 changed since.
@@ -65,13 +64,13 @@ Everything else is open to change. These are product choices, not code style:
 - **Demo data stays out of real tracking.** Rows flagged `demo` get cleaned up
   once the app runs live.
 - **The local-request guard in `server.py`** blocks other websites (CSRF) and
-  foreign Host headers (DNS rebinding), since the API serves Carson's own data.
+  foreign Host headers (DNS rebinding), since the API serves private user data.
 - **The AI analyst** (`engine/analyst.py`) doesn't give buy/sell calls and
   treats app data (headlines, posts, notes) as data, not instructions. Reword
   the prompt as much as you like: `test_system_prompt_basics` only checks
   those two ideas are still in it.
 
-If one of these gets in the way, raise it with Carson rather than quietly
+If one of these gets in the way, raise it with the user rather than quietly
 working around it. They're open to discussion.
 
 ## Style

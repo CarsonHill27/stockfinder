@@ -21,6 +21,7 @@ from typing import Any
 
 import requests
 
+from .. import db
 from ..config import CONFIG, DATA_DIR
 from ..engine.market_calendar import to_et
 from .http import TTLCache
@@ -62,7 +63,22 @@ def _get(url: str, as_json: bool = True):
         return None
 
 
+_cik_lock = threading.Lock()
+_ciks: tuple[float, dict[str, int]] = (0.0, {})
+
+
 def cik_map() -> dict[str, int]:
+    """Ticker → CIK. Read once a day; the lock keeps parallel lookups from each downloading it.
+    A failure is remembered for a minute, so they don't each wait on it either."""
+    global _ciks
+    with _cik_lock:
+        if time.time() - _ciks[0] > (86400 if _ciks[1] else 60):
+            found = _load_ciks()
+            _ciks = (time.time(), found)
+        return _ciks[1]
+
+
+def _load_ciks() -> dict[str, int]:
     if _CIK_CACHE.exists() and time.time() - _CIK_CACHE.stat().st_mtime < 30 * 86400:
         try:
             return json.loads(_CIK_CACHE.read_text())
@@ -167,6 +183,27 @@ def parse_form4(xml_text: str) -> list[dict[str, Any]]:
     return out
 
 
+FORM_VERSION = 1       # raise it when parse_form4 changes, so stored filings are read again
+
+
+def _form4(url: str, may_fetch: bool) -> list[dict] | None:
+    """One filing's trades. Filings never change, so they're kept in the database:
+    EDGAR allows about 8 requests a second, which made this the slowest part of the
+    first scan after every launch. None when it couldn't be read."""
+    parsed = _forms.get(url)
+    if parsed is None:
+        parsed = db.sec_form_get(url, FORM_VERSION)
+        if parsed is None:
+            xml = _get(url, as_json=False) if may_fetch else None
+            if not xml:
+                return None
+            parsed = parse_form4(xml)
+            if "<ownershipDocument" in xml:          # not an error page served as 200
+                db.sec_form_put(url, FORM_VERSION, parsed)
+        _forms.put(url, parsed)
+    return parsed
+
+
 def insider_activity(ticker: str, days: int = 45, max_filings: int = 8,
                      max_seconds: float = 60) -> dict[str, Any]:
     """Recent Form 4 trades and filings. `incomplete` means EDGAR failed or ran out
@@ -206,13 +243,10 @@ def insider_activity(ticker: str, days: int = 45, max_filings: int = 8,
     trades: list[dict] = []
     incomplete = not subs
     for url, fdate in form4:
-        parsed = _forms.get(url)
+        parsed = _form4(url, time.time() < stop)
         if parsed is None:
-            xml = _get(url, as_json=False) if time.time() < stop else None
-            if not xml:
-                incomplete = True
-                continue
-            parsed = _forms.put(url, parse_form4(xml))
+            incomplete = True
+            continue
         trades += [{**tr, "url": url, "disclosed": fdate, "ticker": tr["ticker"] or tk} for tr in parsed]
     res = {"ticker": tk, "trades": trades, "filings": filings[:12],
            "dilution_risk": any(f["form"] in ("S-1", "S-3", "424B5") for f in filings), "incomplete": incomplete}
