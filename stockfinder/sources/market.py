@@ -21,6 +21,7 @@ from typing import Any
 
 from ..config import CONFIG
 from ..engine import bars
+from .http import yahoo_symbol
 
 # Quotes are cached with a TTL, not forever. A plain lru_cache froze prices for
 # the lifetime of the server process, so portfolio values and day-change never
@@ -96,7 +97,7 @@ def _fetch_quote(ticker: str) -> dict[str, Any] | None:
     try:
         import requests
         resp = requests.get(
-            _CHART_URL.format(sym=ticker),
+            _CHART_URL.format(sym=yahoo_symbol(ticker)),
             params={"range": "1y", "interval": "1d"},
             headers={"User-Agent": _UA}, timeout=15)
         if resp.status_code != 200:

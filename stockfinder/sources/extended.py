@@ -22,7 +22,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable
 
 from ..engine import market_calendar as mc
-from .http import TTLCache, get_json
+from .http import TTLCache, get_json, yahoo_symbol
 
 try:  # Windows Pythons need the `tzdata` package for this (it's in requirements)
     from zoneinfo import ZoneInfo
@@ -87,7 +87,7 @@ def fetch_bars(ticker: str) -> dict[str, Any] | None:
     hit = _cache.get(key)
     if hit is not None:
         return hit
-    data = get_json(CHART_URL.format(sym=key),
+    data = get_json(CHART_URL.format(sym=yahoo_symbol(key)),
                     params={"range": "5d", "interval": "5m", "includePrePost": "true"})
     out = parse_chart(data)
     if out is not None:

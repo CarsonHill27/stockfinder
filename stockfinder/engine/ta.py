@@ -6,6 +6,7 @@ a year of bars down to the handful of numbers a table or a rule needs.
 """
 from __future__ import annotations
 
+import bisect
 import math
 from typing import Any
 
@@ -173,9 +174,16 @@ def snapshot(bars: list[dict], spy: list[dict] | None = None) -> dict[str, Any] 
     label = None if trend is None else ("Uptrend" if trend >= 2 else "Downtrend" if trend <= -2 else "Mixed")
     rel = {}
     if spy:
-        sc = [b["c"] for b in spy]
+        # measured between the same two dates, since coins have a bar every day and SPY doesn't
+        sc, days = [b["c"] for b in spy], [b["t"] for b in bars]
+
+        def at(day: str) -> float | None:
+            i = bisect.bisect_right(days, day) - 1
+            return c[i] if i >= 0 else None
         for name, n in (("rs_1m", 21), ("rs_3m", 63)):
-            mine, mkt = change(c, n), change(sc, n)
+            mkt = change(sc, n)
+            a, b = (at(spy[-1 - n]["t"]), at(spy[-1]["t"])) if len(spy) > n else (None, None)
+            mine = (b / a - 1) * 100 if a and b else None
             rel[name] = _r(mine - mkt, 1) if mine is not None and mkt is not None else None
     span = hi[-1] - lo[-1] if hi[-1] is not None and lo[-1] is not None else 0
     return {

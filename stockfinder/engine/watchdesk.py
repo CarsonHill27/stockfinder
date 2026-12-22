@@ -381,7 +381,8 @@ def restore(b: dict) -> dict:
         raise RuleError("That entry no longer exists.")
     if b.get("fresh"):                # back on the list as a new idea; the old exit stays on record
         w = json.loads(a["watch"])
-        db.add_watch(a["ticker"], w.get("target_price"), w.get("note") or "")
+        now = next((x for x in db.list_watch() if x["ticker"] == a["ticker"]), {})      # it may be back already, with newer notes
+        db.add_watch(a["ticker"], now.get("target_price") or w.get("target_price"), now.get("note") or w.get("note") or "")
         return {"ok": True, "ticker": a["ticker"]}
     db.add_watch(a["ticker"])
     with db._lock, db.get_conn() as conn:

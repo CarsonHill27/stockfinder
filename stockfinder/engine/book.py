@@ -780,7 +780,11 @@ def diversifiers(weight: float = 5.0, quote_fn: Callable | None = None, demo: bo
     bk = load(quote_fn, demo)
     if _empty(bk):
         return _empty(bk)
-    return {**_meta(bk), **_memo(("div", weight, _print(bk)[:3], tuple(sorted(_values(bk))), _today().isoformat(),
+    vals = _values(bk)
+    total = sum(vals.values()) or 1
+    mix = tuple(sorted((t, round(v / total * 100)) for t, v in vals.items()))      # whole percents, so a tick doesn't recompute it
+    radar = tuple(sorted(w["ticker"] for w in db.list_watch()))
+    return {**_meta(bk), **_memo(("div", weight, _print(bk)[:3], mix, radar, _today().isoformat(),
                                   str(db.DB_PATH)), 1800, lambda: _div_build(bk, weight))}
 
 

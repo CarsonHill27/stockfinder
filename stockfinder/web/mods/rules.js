@@ -188,7 +188,7 @@
   ACT.toggleRule = async el => { await post(`/api/rules/${el.dataset.id}/${el.dataset.on?'enable':'disable'}`); await R.loadAlerts(); };
   const delRule = id => api('/api/rules/'+id,{method:'DELETE'});
   ACT.ruleDel = async el => { closePop(); const r=await delRule(el.dataset.id); if(A.draft&&A.draft.id===+el.dataset.id) A.draft=null; await refreshAny();
-    toast(`"${r.rule.name}" deleted`, 7000, {label:'Undo', run: async()=>{ await post('/api/rules', r.rule); refreshAny(); }}); };
+    toast(`"${r.rule.name}" deleted`, 7000, {label:'Undo', run: async()=>{ await post(`/api/rules/${r.rule.id}/restore`); refreshAny(); }}); };
   const refreshAny = async () => { if(here('alerts')) await R.loadAlerts(); else if(here('watch')) await R.loadWatch(); if($('#drawer').classList.contains('open')) drawerFill(); };
 
   // ----------------------------------------------------------------- builder ---

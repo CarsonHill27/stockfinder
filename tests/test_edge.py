@@ -361,3 +361,22 @@ def test_routes(monkeypatch):
         assert r.status_code == 400 and r.json()["error"]
     for q in ("hold=0", "hold=abc", "stop_kind=magic", "stop_kind=pct&stop=-1", "target=inf"):
         assert c.get("/api/edge/exit?" + q).status_code == 400
+
+
+# ------------------------------------------------------ found in review -------
+@pytest.mark.parametrize("action,entry,target,exit_px,cut", [
+    ("buy", 100.0, 120.0, 108.0, True), ("buy", 100.0, 100.0, 108.0, False), ("buy", 100.0, 95.0, 108.0, False),
+    ("sell", 100.0, 80.0, 92.0, True), ("sell", 100.0, 100.0, 92.0, False)])
+def test_cut_winner_needs_room_to_the_target(action, entry, target, exit_px, cut):
+    side = "long" if action == "buy" else "short"
+    t = {"tagged": [], "stop": 90.0, "emotion": "calm", "checklist": 100, "side": side, "late_stop": False, "no_path": False,
+         "r": 0.8, "after": {"hit_target": True}, "exit": exit_px, "entry": entry, "target": target}
+    assert ("cut_winner" in tl._auto_mistakes(t, {"thesis": "a long enough thesis"}, {})) is cut
+
+
+def test_plan_that_expires_before_its_first_session():
+    ds = days_from(date(2026, 5, 4), 1)
+    e = plan(exit_px=110, closed=ds[0], horizon_days=1)
+    e["created_at"] = "2026-05-01T23:00:00+00:00"               # Friday evening
+    t = tl.measure(e, lambda _: series(ds[0], [110] + [150] * 15))
+    assert t["plan_r"] <= 1.0

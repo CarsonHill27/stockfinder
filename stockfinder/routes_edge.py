@@ -23,6 +23,8 @@ async def _run(fn, *a) -> Any:
         return await asyncio.to_thread(fn, *a)
     except (trade_lab.LabError, journal.JournalError) as e:
         return _err(str(e), 404 if "not found" in str(e) else 400)
+    except OverflowError:               # an id too big for SQLite
+        return _err("Not found.", 404)
 
 
 async def _body(request: Request) -> dict:

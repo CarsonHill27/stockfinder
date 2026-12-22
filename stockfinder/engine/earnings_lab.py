@@ -22,6 +22,7 @@ from . import flow
 MAX_REPORTS = 12
 MIN_DRIFT_N = 10
 _hist = TTLCache(12 * 3600)
+_nothing = TTLCache(3600)      # names with no measurable reports (funds, foreign filers), so they don't hold up the rest
 
 
 # ------------------------------------------------------------- price action ---
@@ -165,7 +166,10 @@ def history(ticker: str, hint: str = "", demo: bool | None = None) -> list[dict]
             if demo:
                 x["implied"] = r["implied_pct"]
             out.append(x)
-    return _hist.put(_key(tk, demo), out) if out or demo else out
+    if not out and not demo:
+        _nothing.put(_key(tk, demo), True)
+        return out
+    return _hist.put(_key(tk, demo), out)
 
 
 def _with_implied(tk: str, rows: list[dict], demo: bool) -> list[dict]:
@@ -275,7 +279,7 @@ def season(max_new: int = 8) -> dict[str, Any]:
         pool = list(dict.fromkeys([*pool, *hint]))
     pool = [t for t in pool if t.replace(".", "").replace("-", "").isalnum()][:40]
     ready = [t for t in pool if demo or _hist.get(_key(t, demo)) is not None]
-    new = [t for t in pool if t not in ready][:max_new]
+    new = [t for t in pool if t not in ready and not _nothing.get(_key(t, demo))][:max_new]
     if new:
         with ThreadPoolExecutor(max_workers=4) as ex:
             list(ex.map(lambda t: history(t, hint.get(t, ""), demo), new))

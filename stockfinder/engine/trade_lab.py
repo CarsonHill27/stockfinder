@@ -270,7 +270,7 @@ def _path(t: dict, e: dict, side: int, risk: float | None, created: datetime, cl
                           "complete": len(after) == AFTER}
         horizon = e.get("horizon_days") or 30
         limit = (rc._et_day(created) + timedelta(days=horizon)).isoformat()
-        hold = sum(b["t"] <= limit for b in bars) - 1
+        hold = max(0, sum(b["t"] <= limit for b in bars) - 1)     # a weekend plan can expire before its first session
         over = tape.days[-1].isoformat() >= limit
         got = {}
         for s in STOP_SCALES:
@@ -298,7 +298,9 @@ def _auto_mistakes(t: dict, e: dict, snap: dict) -> list[str]:
         out.append("chased")
     if t["late_stop"] or (t["no_path"] and t["r"] is not None and t["r"] <= -1.25):
         out.append("held_past_stop")
-    if t["r"] and t["r"] > 0 and t["after"] and t["after"]["hit_target"] and (t["exit"] - t["entry"]) / (t["target"] - t["entry"]) < 0.8:
+    sign = -1 if t["side"] == "short" else 1
+    room = sign * (t["target"] - t["entry"]) if t["target"] else 0      # filled at or past the target leaves nothing to cut short
+    if t["r"] and t["r"] > 0 and t["after"] and t["after"]["hit_target"] and room > 0 and sign * (t["exit"] - t["entry"]) / room < 0.8:
         out.append("cut_winner")
     return list(dict.fromkeys(out))
 

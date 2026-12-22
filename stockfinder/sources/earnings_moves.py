@@ -23,7 +23,7 @@ from typing import Any
 
 from .. import db
 from ..engine.market_calendar import to_et
-from .http import TTLCache, get_json
+from .http import TTLCache, get_json, yahoo_symbol
 from .yahoo_plus import option_chain
 
 _CHART = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}"
@@ -34,7 +34,7 @@ _hist_cache = TTLCache(12 * 3600)
 
 # ------------------------------------------------------------ price history --
 def daily_closes(ticker: str, rng: str = "2y") -> list[tuple[str, float]]:
-    data = get_json(_CHART.format(sym=ticker.upper()),
+    data = get_json(_CHART.format(sym=yahoo_symbol(ticker)),
                     params={"range": rng, "interval": "1d"})
     try:
         res = data["chart"]["result"][0]

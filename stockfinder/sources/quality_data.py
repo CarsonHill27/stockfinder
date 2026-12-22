@@ -21,7 +21,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor, wait
 from typing import Any, Callable
 
-from .http import TTLCache, yahoo
+from .http import TTLCache, yahoo, yahoo_symbol
 
 _QS = "https://query2.finance.yahoo.com/v10/finance/quoteSummary/{sym}"
 MODULES = "financialData,defaultKeyStatistics,summaryDetail,price,assetProfile"
@@ -115,7 +115,7 @@ def fetch(ticker: str, getter: Callable | None = None) -> dict[str, Any]:
     if hit is not None:
         return hit
     try:
-        data = (getter or yahoo.get)(_QS.format(sym=key), params={"modules": MODULES})
+        data = (getter or yahoo.get)(_QS.format(sym=yahoo_symbol(key)), params={"modules": MODULES})
         parsed = parse_quality(data) if data else {}
     except Exception:
         parsed = {}

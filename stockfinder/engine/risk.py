@@ -106,7 +106,7 @@ def _num(v: Any) -> float | None:
         return None
     try:
         f = float(v)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     return f if math.isfinite(f) else None
 
@@ -250,7 +250,7 @@ def _synthetic_bars(ticker: str, n: int = 90) -> list[dict]:
 def _fetch_bars(ticker: str, rng: str = "6mo") -> list[dict]:
     """Daily OHLC from Yahoo's public chart endpoint (same one sources/market uses)."""
     from ..sources import http
-    data = http.get_json(_CHART_URL.format(sym=ticker), params={"range": rng, "interval": "1d"},
+    data = http.get_json(_CHART_URL.format(sym=http.yahoo_symbol(ticker)), params={"range": rng, "interval": "1d"},
                          timeout=12)
     try:
         res = ((data or {}).get("chart") or {}).get("result") or []

@@ -261,6 +261,12 @@ def update_peak(ticker: str, price: float) -> None:
 KEEP: Any = object()          # "not given", as opposed to None / "" which clear
 
 
+def _forget_last_price(conn: sqlite3.Connection, tk: str) -> None:
+    """Target alerts compare with the last price seen. Drop it when the target changes
+    or the name leaves, or an old price could look like a crossing."""
+    conn.execute("DELETE FROM kv WHERE k IN (?,?)", (f"watch_last:{tk}", f"watch_last:demo:{tk}"))
+
+
 def add_watch(ticker: str, target_price: float | None = KEEP, note: str = KEEP) -> None:
     """Add a name, or update one already there. Fields that aren't given keep what
     was saved (the one-click "add" buttons only send a ticker); None or "" clears."""
@@ -268,6 +274,9 @@ def add_watch(ticker: str, target_price: float | None = KEEP, note: str = KEEP) 
     with _lock, get_conn() as conn:
         conn.execute("INSERT INTO watchlist (ticker, note, created_at) VALUES (?,'',?) ON CONFLICT(ticker) DO NOTHING", (tk, now))
         if target_price is not KEEP:
+            was = conn.execute("SELECT target_price FROM watchlist WHERE ticker=?", (tk,)).fetchone()
+            if was["target_price"] != target_price:
+                _forget_last_price(conn, tk)
             conn.execute("UPDATE watchlist SET target_price=? WHERE ticker=?", (target_price, tk))
         if note is not KEEP:
             conn.execute("UPDATE watchlist SET note_at=?, note=? WHERE ticker=? AND COALESCE(note,'')<>?",
@@ -292,6 +301,7 @@ def delete_watch(ticker: str, reason: str | None = None, detail: str = "") -> in
         cur = conn.execute(
             "INSERT INTO watch_archive (ticker, watch, groups, reason, detail, removed_at) VALUES (?,?,?,?,?,?)",
             (tk, json.dumps(row_to_dict(row)), json.dumps(gids), reason, detail, now_iso()))
+        _forget_last_price(conn, tk)
         conn.execute("DELETE FROM watch_members WHERE ticker=?", (tk,))
         conn.execute("DELETE FROM watchlist WHERE ticker=?", (tk,))
         return cur.lastrowid

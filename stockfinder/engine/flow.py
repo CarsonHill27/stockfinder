@@ -22,7 +22,7 @@ import time
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from datetime import date, datetime, timedelta
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 
 from .. import cache, db
 from . import bars as bars_engine
@@ -171,6 +171,9 @@ def recall(kind: str, ticker: str | None = None) -> list[dict]:
 
 
 def _scan_rows() -> list[dict]:
+    """The latest scan's rows. A demo scan left over from before going live counts as none."""
+    if not _demo() and _scan_was_demo():
+        return []
     try:
         from stockfinder import server
         return server._latest_rows() or []
@@ -194,7 +197,7 @@ def _scan_was_demo() -> bool:
 
 def _live_rows(kind: str) -> list[dict]:
     field = "congress_trades" if kind == "congress" else "insider_trades"
-    out = [] if _scan_was_demo() else [{**t, "ticker": t.get("ticker") or r["ticker"]} for r in _scan_rows() for t in r.get(field) or []]
+    out = [{**t, "ticker": t.get("ticker") or r["ticker"]} for r in _scan_rows() for t in r.get(field) or []]
     try:
         from ..config import CONFIG
         from ..sources import apify
@@ -456,14 +459,17 @@ def insider_company(ticker: str) -> dict[str, Any]:
     tk, demo = ticker.upper(), _demo()
 
     def build() -> dict[str, Any]:
-        note = None
+        note, partial = None, False
         if not demo:
             from ..config import CONFIG
             if CONFIG["extras"].get("sec_insiders"):
                 from ..sources import sec
-                got = sec.insider_activity(tk, days=730, max_filings=40)
+                got = sec.insider_activity(tk, days=730, max_filings=40, max_seconds=30)
+                partial = bool(got.get("incomplete"))
                 remember("insider", to_events(got.get("trades") or []))
-                if not got.get("trades"):
+                if got.get("incomplete"):
+                    note = "SEC EDGAR was slow or didn't answer for some filings, so this list may be missing trades. Open it again in a few minutes."
+                elif not got.get("trades"):
                     note = "SEC EDGAR returned no open-market Form 4 trades for the past two years, or didn't answer."
             else:
                 note = "SEC insider data is switched off in Settings, so only trades from other feeds show here."
@@ -472,8 +478,12 @@ def insider_company(ticker: str) -> dict[str, Any]:
         _mark(evs, demo)
         b = bars_engine.get(tk, "2y", demo=demo)
         return {**company_view(tk, evs), "demo": demo, "events": evs[:120], "people": _people(evs, 20),
-                "closes": [[x["t"], round(x["c"], 2)] for x in b], "note": note, "min_record": MIN_RECORD}
-    return cache.get(("demo:" if demo else "live:") + "flow:ins:" + tk, 1800, build)
+                "closes": [[x["t"], round(x["c"], 2)] for x in b], "note": note, "incomplete": partial, "min_record": MIN_RECORD}
+    key = ("demo:" if demo else "live:") + "flow:ins:" + tk
+    out = cache.get(key, 1800, build)
+    if out.get("incomplete"):
+        cache.invalidate(key)          # the next look carries on from the filings already read
+    return out
 
 
 def member_view(xs: list[dict], sectors: dict[str, str]) -> dict[str, Any]:
@@ -661,7 +671,24 @@ def on_scan(result: dict) -> None:
             pass
 
 
-_tried: dict[str, set[str]] = {}
+_tried: dict[str, dict[str, tuple[int, float]]] = {}      # day -> job -> (attempts, earliest next try)
+_DONE = (99, math.inf)
+_RETRY_S = 35 * 60          # longer than the 30 minutes a failed option chain is remembered
+
+
+def _due(jobs: dict[str, tuple[int, float]], key: str) -> bool:
+    n, at = jobs.get(key, (0, 0.0))
+    return n < 4 and time.time() >= at
+
+
+def _attempt(jobs: dict[str, tuple[int, float]], key: str, fn: Callable[[], Any]) -> None:
+    """A failed try is repeated later the same day, a few times, instead of losing the day."""
+    jobs[key] = (jobs.get(key, (0, 0.0))[0] + 1, time.time() + _RETRY_S)
+    try:
+        if fn():
+            jobs[key] = _DONE
+    except Exception:
+        pass
 
 
 def _followed() -> list[str]:
@@ -682,23 +709,18 @@ def tick() -> None:
     day = options_lab._trading_day()
     if not day:
         return
-    done = _tried.setdefault(day, set())
+    jobs = _tried.setdefault(day, {})
     for old in [d for d in _tried if d != day]:
         _tried.pop(old, None)
-    for tk in [t for t in _followed() if "iv:" + t not in done][:4]:
-        done.add("iv:" + tk)
-        try:
-            options_lab.snapshot_iv(tk)
-        except Exception:
-            pass
+    for tk in [t for t in _followed() if _due(jobs, "iv:" + t)][:4]:
+        _attempt(jobs, "iv:" + tk, lambda tk=tk: options_lab.snapshot_iv(tk))
     try:
         from stockfinder import server
         from ..sources import earnings_moves
         mine = {h["ticker"] for h in db.list_holdings()} | {w["ticker"] for w in db.list_watch()}
         soon = (date.today() + timedelta(days=3)).isoformat()
         for r in [r for r in server._earnings_cal() if r["ticker"] in mine and day <= (r.get("date") or "") <= soon
-                  and "er:" + r["ticker"] not in done][:4]:
-            done.add("er:" + r["ticker"])
-            earnings_moves.enrich([r])
+                  and _due(jobs, "er:" + r["ticker"])][:4]:
+            _attempt(jobs, "er:" + r["ticker"], lambda r=r: earnings_moves.enrich([r])[0]["implied_move_pct"])
     except Exception:
         pass

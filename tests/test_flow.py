@@ -447,3 +447,77 @@ def test_routes_validate(client):
     assert client.post("/api/flow/payoff", json={"spot": 100, "days": 30, "legs": []}).status_code == 400
     ok = client.post("/api/flow/payoff", json={"spot": 100, "days": 30, "iv": 40, "legs": [L("call", 1, 100, 4)]})
     assert ok.status_code == 200 and ok.json()["breakevens"] == [104]
+
+
+# ------------------------------------------------------ found in review -------
+def test_sec_outage_is_not_remembered_and_filings_are_read_once(monkeypatch):
+    sec._cache = sec.TTLCache(3600)
+    sec._forms = sec.TTLCache(3600)
+    monkeypatch.setattr(sec, "cik_map", lambda: {})
+    assert sec.insider_activity("ABC")["incomplete"]
+    monkeypatch.setattr(sec, "cik_map", lambda: {"BRK-B": 1})
+    day = date.today().isoformat()
+    subs = {"filings": {"recent": {"form": ["4", "4"], "filingDate": [day, day], "accessionNumber": ["1-1", "2-2"],
+                                   "primaryDocument": ["a.xml", "b.xml"]}}}
+    calls, down = [], {"b.xml"}
+
+    def get(url, as_json=True):
+        calls.append(url)
+        return subs if as_json else None if url.split("/")[-1] in down else form4()
+    monkeypatch.setattr(sec, "_get", get)
+    first = sec.insider_activity("BRK.B")
+    assert first["incomplete"] and len(first["trades"]) == 1
+    down.clear()
+    again = sec.insider_activity("BRK.B")
+    assert not again["incomplete"] and len(again["trades"]) == 2
+    assert sum(u.endswith("a.xml") for u in calls) == 1
+
+
+def test_leftover_demo_scan_is_not_live_data(monkeypatch):
+    from stockfinder.engine import market_lab
+    from stockfinder.engine.jobs import runner
+    monkeypatch.setattr(runner, "result", None)
+    db.save_scan("full", {"used_demo": True}, [{"ticker": "FAKE", "rating": "Buy", "score": 70}])
+    monkeypatch.setattr(server, "_latest_rows", lambda: [{"ticker": "FAKE"}])
+    assert flow._scan_rows() and market_lab._rows()
+    monkeypatch.setattr(server, "DEMO_MODE", False)
+    assert flow._scan_rows() == [] == market_lab._rows()
+
+
+def test_daily_jobs_retry_later_and_then_stop(monkeypatch):
+    clock = {"t": 1000.0}
+    monkeypatch.setattr(flow.time, "time", lambda: clock["t"])
+    jobs, runs = {}, []
+    for _ in range(40):
+        if flow._due(jobs, "iv:A"):
+            flow._attempt(jobs, "iv:A", lambda: runs.append(1))
+        if flow._due(jobs, "iv:B"):
+            flow._attempt(jobs, "iv:B", lambda: runs.append("b") or True)
+        clock["t"] += 300
+    assert runs.count(1) == 4 and runs.count("b") == 1
+
+
+def test_unquoted_chain_is_not_worth_saving():
+    assert ol._well_quoted([{"days": 28, "quoted_pct": 80}, {"days": 35, "quoted_pct": 60}, {"days": 2, "quoted_pct": 0}])
+    assert not ol._well_quoted([{"days": 28, "quoted_pct": 0}, {"days": 35, "quoted_pct": 90}]) and not ol._well_quoted([])
+
+
+def test_yahoo_symbols():
+    from stockfinder.sources.http import yahoo_symbol
+    assert [yahoo_symbol(x) for x in ("BRK.B", "shop.to", "VOD.L", "DX-Y.NYB", "AAPL")] == ["BRK-B", "SHOP.TO", "VOD.L", "DX-Y.NYB", "AAPL"]
+
+
+def test_names_without_reports_do_not_block_the_season_pool(monkeypatch):
+    from stockfinder.engine import bars
+    monkeypatch.setattr(server, "DEMO_MODE", False)
+    monkeypatch.setattr(el, "_nothing", el.TTLCache(3600))
+    monkeypatch.setattr(el, "_calendar", lambda: [])
+    monkeypatch.setattr(bars, "get", lambda *a, **k: [])
+    asked = []
+    monkeypatch.setattr(sec, "report_dates", lambda t: asked.append(t) or [])
+    monkeypatch.setattr(earnings_moves, "surprises", lambda t: [])
+    for t in ("AAA", "BBB", "CCC"):
+        db.add_watch(t)
+    for _ in range(4):
+        el.season(max_new=1)
+    assert sorted(asked) == ["AAA", "BBB", "CCC"]

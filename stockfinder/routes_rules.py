@@ -25,6 +25,8 @@ async def _run(fn: Callable, *a: Any):
         return await asyncio.to_thread(fn, *a)
     except rules.RuleError as e:
         return JSONResponse({"error": str(e)}, status_code=400)
+    except OverflowError:               # an id too big for SQLite
+        return JSONResponse({"error": "Not found."}, status_code=404)
 
 
 # ------------------------------------------------------------------- rules --

@@ -427,3 +427,14 @@ def test_day_change_is_measured_from_yesterdays_value(tmp_path, monkeypatch):
     t = portfolio.value_portfolio(lambda _t: {"price": 110.0, "day_change_pct": 10.0})["totals"]
     assert t["day_change_val"] == 100.0        # $1,000 yesterday, $1,100 now
     assert t["day_change_pct"] == 10.0
+
+
+def test_diversifiers_follow_the_mix(fresh):
+    db.add_holding("AAA", 100, 100)
+    hid = db.add_holding("BBB", 100, 100)
+    db.add_watch("CCC")
+    fresh["CCC"] = mk([3 * r for r in M])
+    before = book.diversifiers(10)["rows"][0]["vol_after"]
+    with db.get_conn() as c:
+        c.execute("UPDATE holdings SET shares=1 WHERE id=?", (hid,))
+    assert book.diversifiers(10)["rows"][0]["vol_after"] != before

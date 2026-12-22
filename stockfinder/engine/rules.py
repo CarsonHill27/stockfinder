@@ -186,6 +186,7 @@ class Cond:
     testable: bool = True
     edge: bool = False                            # an event (compares with the last reading) rather than a level
     help: str = ""
+    news: str = ""                                # "day" / "scan": a true reading belongs to that day or scan, so the next one is a new event
 
 
 def _f(key: str, label: str, default: float, lo: float, hi: float, unit: str = "", integer: bool = False) -> dict:
@@ -456,12 +457,12 @@ CONDS: dict[str, Cond] = {
     "price_cross": Cond("Price crosses a level", "price", [_AB, _f("level", "price", 100, 0.0001, 1e6, "$")],
                         _c_price_cross, lambda p: f"price crosses {p['dir']} {_usd(p['level'])}", edge=True),
     "day_move": Cond("Moves % today", "price", [_WAY3, _f("pct", "at least", 5, 0.1, 500, "%")],
-                     _c_day_move, lambda p: f"it moves {_way(p)} {_g(p['pct'])}% or more in a day"),
+                     _c_day_move, lambda p: f"it moves {_way(p)} {_g(p['pct'])}% or more in a day", news="day"),
     "move_n": Cond("Moves % over N days", "price",
                    [_WAY3, _f("pct", "at least", 15, 0.1, 1000, "%"), _f("days", "over", 10, 2, 250, "days", True)],
                    _c_move_n, lambda p: f"it moves {_way(p)} {_g(p['pct'])}% or more over {p['days']} trading days"),
     "gap": Cond("Gaps at the open", "price", [_WAY3, _f("pct", "at least", 4, 0.1, 500, "%")],
-                _c_gap, lambda p: f"it opens {_way(p)} {_g(p['pct'])}% or more from the prior close"),
+                _c_gap, lambda p: f"it opens {_way(p)} {_g(p['pct'])}% or more from the prior close", news="day"),
     "streak": Cond("Up / down days in a row", "price", [_WAY2, _f("days", "at least", 5, 2, 20, "days", True)],
                    _c_streak, lambda p: f"it closes {p['way']} {p['days']} or more days in a row"),
     "new_high": Cond("New N-day high / low", "price",
@@ -500,16 +501,16 @@ CONDS: dict[str, Cond] = {
                         _c_score_cross, lambda p: f"signal score crosses {p['dir']} {_g(p['level'])}", testable=False, edge=True),
     "rating": Cond("Signal rating changes", "signals", [_pick("way", [("up", "upgrade"), ("down", "downgrade"), ("any", "either way")])],
                    _c_rating, lambda p: {"up": "its signal rating is upgraded", "down": "its signal rating is downgraded",
-                                         "any": "its signal rating changes"}[p["way"]], testable=False, edge=True),
+                                         "any": "its signal rating changes"}[p["way"]], testable=False, edge=True, news="scan"),
     "mentions": Cond("Mentions spike", "signals", [_f("x", "at least", 3, 1.1, 100, "x the last scan"), _f("min", "and at least", 10, 1, 1e5, "mentions", True)],
-                     _c_mentions, lambda p: f"mentions jump to {_g(p['x'])}x the previous scan or more (at least {p['min']})", testable=False),
+                     _c_mentions, lambda p: f"mentions jump to {_g(p['x'])}x the previous scan or more (at least {p['min']})", testable=False, news="scan"),
     "sentiment": Cond("Sentiment flips", "signals", [_pick("way", [("up", "to bullish"), ("down", "to bearish")])],
                       _c_sentiment, lambda p: f"social sentiment flips to {'bullish' if p['way'] == 'up' else 'bearish'}", testable=False, edge=True,
                       help="Past ±0.1, with at least 3 posts, so one loud post can't flip it."),
     "investor": Cond("Investor score is", "signals", [_AB, _f("level", "level", 70, 0, 100)],
                      _c_investor, lambda p: f"investor score is {p['dir']} {_g(p['level'])}", testable=False),
     "smart": Cond("Smart money shifts", "signals", [_WAY2, _f("by", "by", 0.2, 0.01, 2, "since the last scan")],
-                  _c_smart, lambda p: f"the smart-money score moves {p['way']} by {_g(p['by'])} or more between scans", testable=False, edge=True),
+                  _c_smart, lambda p: f"the smart-money score moves {p['way']} by {_g(p['by'])} or more between scans", testable=False, edge=True, news="scan"),
     "earnings": Cond("Earnings coming up", "events", [_f("days", "within", 3, 0, 14, "days", True)],
                      _c_earnings, lambda p: "it reports earnings " + ("today" if p["days"] == 0 else f"within {p['days']} day{'' if p['days'] == 1 else 's'}"),
                      testable=False),
@@ -522,6 +523,11 @@ WHY_NOT = {
 }
 
 
+for _c in CONDS.values():
+    if _c.edge and not _c.news:
+        _c.news = "day"           # crossings stay true for the rest of their day
+
+
 def meta() -> dict:
     return {"conds": [{"type": k, "label": c.label, "group": c.group, "fields": c.fields, "testable": c.testable,
                        "edge": c.edge, "help": c.help, "why_not": None if c.testable else WHY_NOT[c.group]}
@@ -532,7 +538,7 @@ def meta() -> dict:
 
 # ============================================================== validation ==
 def clean_cond(c: Any) -> dict:
-    if not isinstance(c, dict) or c.get("type") not in CONDS:
+    if not isinstance(c, dict) or not isinstance(c.get("type"), str) or c["type"] not in CONDS:
         raise RuleError("Unknown condition type.")
     spec, out = CONDS[c["type"]], {"type": c["type"]}
     for fd in spec.fields:
@@ -638,7 +644,11 @@ def combine(oks: list[bool | None], logic: str) -> bool | None:
 def step(rule: dict, f: Facts, st: dict, now: datetime, muted: bool = False) -> tuple[bool, bool | None, list[dict]]:
     """Evaluate `rule` on `f`, updating `st` in place. Returns (fire?, truth, details).
 
-    st = {"m": [memory per condition], "truth", "seen": iso, "fired": iso|None, "fires": n}"""
+    st = {"m": [memory per condition], "truth", "seen": iso, "fired": iso|None, "fires": n,
+          "news": which day or scan each event condition was last counted for}
+
+    A second gap the next morning, or a second upgrade in the next scan, is a new
+    event even though the rule never turned false in between."""
     mems = st.setdefault("m", [{} for _ in rule["conds"]])
     iso, details, oks = now.isoformat(), [], []
     for c, mem in zip(rule["conds"], mems):
@@ -666,6 +676,11 @@ def step(rule: dict, f: Facts, st: dict, now: datetime, muted: bool = False) -> 
         st["truth"] = prev
         return False, True, details
     st["truth"] = True
+    news = {str(n): f.day if CONDS[c["type"]].news == "day" else str(f.scan_key)
+            for n, (c, ok) in enumerate(zip(rule["conds"], oks)) if ok and CONDS[c["type"]].news}
+    known = st.get("news") or {}
+    if prev is True and any(known.get(k) != v for k, v in news.items()):
+        prev = False
     fired_at = _dt(st["fired"]) if st.get("fired") else None
     cooled = fired_at is None or (now - fired_at).total_seconds() >= rule["cooldown_h"] * 3600
     want = prev is not True and not (prev is None and rule.get("skip_first"))
@@ -673,6 +688,8 @@ def step(rule: dict, f: Facts, st: dict, now: datetime, muted: bool = False) -> 
         want = True
     if rule["repeat"] == "once" and st.get("fires"):
         want = False
+    if cooled or not want:           # an event that lands inside the cooldown can still fire once it ends
+        st["news"] = {**known, **news}
     if want and cooled:
         st["fired"], st["fires"] = iso, (st.get("fires") or 0) + 1
         return True, True, details
@@ -746,15 +763,38 @@ def update(rid: int, b: Any) -> dict:
     return get_rule(rid)
 
 
+TRASH = "rules_trash"           # the last few deleted rules with their history, for Undo
+
+
 def delete(rid: int) -> dict:
     r = get_rule(rid)
+    with db.get_conn() as conn:
+        raw = db.row_to_dict(conn.execute("SELECT * FROM alert_rules WHERE id=?", (rid,)).fetchone())
+        states = [db.row_to_dict(x) for x in conn.execute("SELECT * FROM rule_state WHERE rule_id=?", (rid,))]
+    db.kv_set(TRASH, [{"rule": raw, "states": states}, *(db.kv_get(TRASH) or [])][:5])
     with db._lock, db.get_conn() as conn:
         conn.execute("DELETE FROM alert_rules WHERE id=?", (rid,))
         conn.execute("DELETE FROM rule_state WHERE rule_id=?", (rid,))
     return r
 
 
+def restore(rid: int) -> dict:
+    """Undo a delete: same id, firing history and snooze, so a rule that already fired once stays fired."""
+    trash = db.kv_get(TRASH) or []
+    hit = next((x for x in trash if x["rule"]["id"] == rid), None)
+    if not hit:
+        raise RuleError("That rule can't be restored any more.")
+    with db._lock, db.get_conn() as conn:
+        for table, rows in (("alert_rules", [hit["rule"]]), ("rule_state", hit["states"])):
+            for x in rows:
+                conn.execute(f"INSERT OR IGNORE INTO {table} ({','.join(x)}) VALUES ({','.join('?' * len(x))})", list(x.values()))
+    db.kv_set(TRASH, [x for x in trash if x is not hit])
+    return get_rule(rid)
+
+
 def action(rid: int, do: str, hours: Any = None) -> dict:
+    if do == "restore":
+        return restore(rid)
     r = get_rule(rid)
     if do in ("enable", "disable"):
         return update(rid, {"enabled": do == "enable"})
@@ -911,7 +951,7 @@ _SAVE = """INSERT INTO rule_state (rule_id, ticker, demo, truth, state, last_eva
 
 def _save_args(rule: dict, tk: str, demo: bool, st: dict, details: list[dict], was_fired: str | None) -> tuple:
     t = st.get("truth")
-    blob = json.dumps({"m": st["m"], "v": [[d["ok"], d["text"]] for d in details]})
+    blob = json.dumps({"m": st["m"], "v": [[d["ok"], d["text"]] for d in details], "n": st.get("news") or {}})
     return (rule["id"], tk, int(demo), None if t is None else int(t), blob, st.get("seen"), st.get("fired"), st.get("fires") or 0,
             rule["id"], rule["rev"], was_fired)
 
@@ -966,7 +1006,7 @@ def _check_locked(demo: bool, now: datetime, cap: int | None) -> list[dict]:
                 blob = json.loads(s["state"] or "{}")
                 st = {"truth": None if s["truth"] is None else bool(s["truth"]), "seen": s["last_eval"], "fired": was, "fires": s["fires"]}
                 if len(blob.get("m") or []) == len(r["conds"]):
-                    st["m"] = blob["m"]
+                    st["m"], st["news"] = blob["m"], blob.get("n") or {}
             hit, _, details = step(r, f, st, now, muted=_snoozed(r, now))
             args = _save_args(r, tk, demo, st, details, was)
             if not hit:

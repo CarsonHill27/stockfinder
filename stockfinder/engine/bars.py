@@ -73,7 +73,7 @@ def put(ticker: str, rng: str, bars: list[dict]) -> None:
 
 def _fetch(ticker: str, rng: str) -> list[dict]:
     from ..sources import http
-    data = http.get_json(_CHART_URL.format(sym=ticker), params={"range": rng, "interval": "1d"}, timeout=12)
+    data = http.get_json(_CHART_URL.format(sym=http.yahoo_symbol(ticker)), params={"range": rng, "interval": "1d"}, timeout=12)
     try:
         res = ((data or {}).get("chart") or {}).get("result") or []
         return parse_chart(res[0]) if res else []

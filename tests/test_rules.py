@@ -632,3 +632,60 @@ def test_routes(world):
     assert c.post("/api/alerts/bulk", json={"action": "ack", "ids": ["1"]}).status_code == 400
     assert c.delete(f"/api/rules/{r['id']}").status_code == 200 and c.delete(f"/api/rules/{r['id']}").status_code == 400
     assert c.delete("/api/watchlist/AAA").json()["ok"] and c.get("/api/watchdesk/archive").json()["rows"][0]["ticker"] == "AAA"
+
+
+# ------------------------------------------------------ found in review -------
+def test_event_on_consecutive_days_or_scans_fires_each_time(world):
+    r = rule([{"type": "gap", "way": "up", "pct": 4}], cooldown_h=1)
+    base = [100.0] * 60
+    fired = []
+    for n, (closes, opens) in enumerate([([*base, 100.0], 100.0), ([*base, 100.0, 108.0], 108.0), ([*base, 100.0, 108.0, 117.0], 117.0)]):
+        bs = mk(closes, end=date(2026, 12, 14 + n))
+        bs[-1]["o"] = opens
+        world.bars["AAA"] = bs
+        for hour in (0, 2):          # the second look the same day adds nothing
+            fired += rules.check(False, NOW + timedelta(days=n - 2, hours=hour))
+    assert [f["rule_id"] for f in fired] == [r["id"]] * 2
+
+    rule([{"type": "rating", "way": "up"}], val="BBB", cooldown_h=0)
+    ups = []
+    for n, rating in enumerate(["Neutral", "Watch", "Buy", "Strong Buy"]):
+        scan([{"ticker": "BBB", "rating": rating, "score": 50}], at=NOW + timedelta(days=n - 3))
+        for _ in range(2):
+            ups += [f for f in rules.check(False, NOW + timedelta(days=n - 3, minutes=5)) if f["ticker"] == "BBB"]
+    assert len(ups) == 3
+
+
+def test_undoing_a_delete_keeps_the_firing_history(world):
+    r = rule([{"type": "price_level", "dir": "above", "level": 50}], repeat="once", skip_first=False)
+    world.bars["AAA"] = mk([100.0] * 60)
+    assert len(rules.check(False, NOW)) == 1
+    rules.delete(r["id"])
+    back = rules.action(r["id"], "restore")
+    assert back["id"] == r["id"] and rules.check(False, NOW + timedelta(days=3)) == []
+    with pytest.raises(rules.RuleError):
+        rules.action(r["id"], "restore")
+
+
+def test_readding_a_name_does_not_compare_with_an_old_price(world):
+    px = {"v": 50.0}
+    db.add_watch("ZZZ", 40.0)
+    alerts.evaluate_watchlist(db.list_watch(), lambda t: {"price": px["v"]}, demo=False)
+    db.delete_watch("ZZZ")
+    px["v"] = 100.0
+    db.add_watch("ZZZ", 80.0)
+    assert alerts.evaluate_watchlist(db.list_watch(), lambda t: {"price": px["v"]}, demo=False) == []
+
+
+def test_fresh_restore_keeps_newer_notes(world):
+    db.add_watch("YYY", 10.0, "old note")
+    aid = db.delete_watch("YYY")
+    db.add_watch("YYY", None, "new note")
+    watchdesk.restore({"id": aid, "fresh": True})
+    w = db.list_watch()[0]
+    assert w["note"] == "new note" and w["target_price"] == 10.0
+
+
+def test_odd_condition_type_is_a_bad_request():
+    with pytest.raises(rules.RuleError):
+        rules.clean_cond({"type": ["gap"]})

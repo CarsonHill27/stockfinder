@@ -13,7 +13,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
-from .http import TTLCache, yahoo
+from .http import TTLCache, yahoo, yahoo_symbol
 
 _QS = "https://query2.finance.yahoo.com/v10/finance/quoteSummary/{sym}"
 _OPT = "https://query2.finance.yahoo.com/v7/finance/options/{sym}"
@@ -68,7 +68,7 @@ def fundamentals(ticker: str) -> dict[str, Any]:
     hit = _fund_cache.get(key)
     if hit is not None:
         return hit
-    data = yahoo.get(_QS.format(sym=key), params={
+    data = yahoo.get(_QS.format(sym=yahoo_symbol(key)), params={
         "modules": "defaultKeyStatistics,financialData,price,summaryDetail,"
                    "calendarEvents,assetProfile"})
     return _fund_cache.put(key, parse_summary(data))

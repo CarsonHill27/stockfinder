@@ -147,7 +147,7 @@ def common_returns(a: list[float | None], b: list[float | None]) -> tuple[list[f
 def _fetch_closes(ticker: str, rng: str, interval: str) -> list[tuple[str, float]]:
     """[(iso_date, close)] oldest first from Yahoo's chart endpoint; [] on any failure."""
     from ..sources import http
-    data = http.get_json(_CHART_URL.format(sym=ticker), params={"range": rng, "interval": interval},
+    data = http.get_json(_CHART_URL.format(sym=http.yahoo_symbol(ticker)), params={"range": rng, "interval": interval},
                          timeout=12)
     try:
         res = ((data or {}).get("chart") or {}).get("result") or []

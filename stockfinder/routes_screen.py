@@ -54,9 +54,9 @@ _memo: dict[str, tuple[str, float, Any]] = {}
 _locks: dict[str, threading.Lock] = {}
 
 
-def _per_scan(name: str, stamp: str, fn) -> Any:
+def _per_scan(name: str, stamp: str, fn, ok=lambda v: True) -> Any:
     """One cached result per name, rebuilt when a new scan lands or after 30
-    minutes. The lock stops two open panels from doing the same work twice."""
+    minutes (one minute when `ok` says prices were missing from it). The lock stops two open panels from doing the same work twice."""
     stamp = f"{db.DB_PATH}|{stamp}"
     with _locks.setdefault(name, threading.Lock()):
         hit = _memo.get(name)
@@ -65,7 +65,7 @@ def _per_scan(name: str, stamp: str, fn) -> Any:
         if len(_memo) > 300:
             _memo.clear()
         val = fn()
-        _memo[name] = (stamp, time.time(), val)
+        _memo[name] = (stamp, time.time() - (0 if ok(val) else 1740), val)
         return val
 
 
@@ -155,7 +155,8 @@ async def api_similar(ticker: str):
         row = _find(rows, tk)
         if not row:
             return {"ok": False, "demo": demo, "reason": f"{tk} wasn't in the last scan, so there's no profile to compare."}
-        return _per_scan(f"similar:{demo}:{tk}", stamp, lambda: setups.similar(row, rows, demo))
+        return _per_scan(f"similar:{demo}:{tk}", stamp, lambda: setups.similar(row, rows, demo),
+                         ok=lambda v: not v["ok"] or any(h["n"] for h in v["horizons"]))
     return await asyncio.to_thread(go)
 
 
@@ -172,5 +173,6 @@ async def api_buzz():
 async def api_degen():
     def go():
         rows, demo, stamp = _state()
-        return _per_scan(f"degen:{demo}", stamp, lambda: buzzlab.degen_lab(rows, demo))
+        return _per_scan(f"degen:{demo}", stamp, lambda: buzzlab.degen_lab(rows, demo),
+                         ok=lambda v: v["names"] or not v["items"])
     return await asyncio.to_thread(go)

@@ -490,7 +490,7 @@ def analyse(ticker: str, expiry: str | None = None, demo: bool | None = None) ->
         hist = demo_flow.iv_history(tk, iv30)
     elif iv30:
         day = _trading_day()
-        if day:
+        if day and _well_quoted(exps):
             try:
                 save_iv(tk, day, iv30, rv.get("hv30"), spot)
                 hist = iv_history(tk)
@@ -532,11 +532,18 @@ def analyse(ticker: str, expiry: str | None = None, demo: bool | None = None) ->
     return out
 
 
+def _well_quoted(exps: list[dict]) -> bool:
+    """Do most contracts around the 30-day mark have a live bid and ask?"""
+    near = sorted(exps, key=lambda e: abs(e["days"] - 30))[:2]
+    return bool(near) and all(e["quoted_pct"] >= 50 for e in near)
+
+
 def _trading_day() -> str | None:
-    """Today if the market has opened today, else None: a weekend or pre-market look
-    would file Friday's volatility under the wrong date."""
+    """Today while the market is open, else None. Outside those hours bids and asks
+    are gone and Yahoo's volatility figures collapse, so a late look would replace a
+    good reading with a bad one."""
     et = datetime.now(_ET)
-    return et.date().isoformat() if mc.session(et) in ("open", "post") else None
+    return et.date().isoformat() if mc.session(et) == "open" else None
 
 
 def _earnings_day(tk: str, demo: bool) -> dict | None:
@@ -555,8 +562,9 @@ def snapshot_iv(ticker: str) -> bool:
         return False
     _, chains = load_chains(ticker, demo=False, only=(30,))
     rate = risk_free(False)
-    iv = iv_at_days([e for e in (expiry_stats(c, None, rate) for c in chains) if e])
-    if not iv:
+    exps = [e for e in (expiry_stats(c, None, rate) for c in chains) if e]
+    iv = iv_at_days(exps)
+    if not iv or not _well_quoted(exps):
         return False
     hv = realised(bars_engine.get(ticker, "1y", demo=False)).get("hv30")
     save_iv(ticker, day, iv, hv, chains[0]["spot"])

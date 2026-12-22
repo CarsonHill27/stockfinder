@@ -30,8 +30,14 @@ _SUBS_URL = "https://data.sec.gov/submissions/CIK{cik:010d}.json"
 _ARCHIVE = "https://www.sec.gov/Archives/edgar/data/{cik}/{acc}/{doc}"
 _CIK_CACHE = DATA_DIR / "sec_cik.json"
 _cache = TTLCache(6 * 3600)
+_forms = TTLCache(24 * 3600)          # a filed Form 4 never changes
 _rate_lock = threading.Lock()
 _last_call = [0.0]
+
+
+def sec_symbol(ticker: str) -> str:
+    """EDGAR lists share classes with a hyphen (BRK-B)."""
+    return ticker.upper().replace(".", "-")
 
 
 def _ua() -> dict:
@@ -161,14 +167,20 @@ def parse_form4(xml_text: str) -> list[dict[str, Any]]:
     return out
 
 
-def insider_activity(ticker: str, days: int = 45, max_filings: int = 8) -> dict[str, Any]:
+def insider_activity(ticker: str, days: int = 45, max_filings: int = 8,
+                     max_seconds: float = 60) -> dict[str, Any]:
+    """Recent Form 4 trades and filings. `incomplete` means EDGAR failed or ran out
+    of time partway; that answer isn't cached, but filings already read are."""
     tk = ticker.upper()
     # a longer look-back (the per-company insider record) is cached separately
     key = tk if (days, max_filings) == (45, 8) else f"{tk}:{days}:{max_filings}"
     hit = _cache.get(key)
     if hit is not None:
         return hit
-    cik = cik_map().get(tk)
+    ciks, stop = cik_map(), time.time() + max_seconds
+    cik = ciks.get(sec_symbol(tk))
+    if not ciks:
+        return {"ticker": tk, "trades": [], "filings": [], "incomplete": True}
     if not cik:
         return _cache.put(key, {"ticker": tk, "trades": [], "filings": []})
     subs = _get(_SUBS_URL.format(cik=cik))
@@ -192,18 +204,20 @@ def insider_activity(ticker: str, days: int = 45, max_filings: int = 8) -> dict[
             form4.append((_ARCHIVE.format(cik=cik, acc=acc.replace("-", ""),
                                           doc=doc.split("/")[-1]), fdate))
     trades: list[dict] = []
+    incomplete = not subs
     for url, fdate in form4:
-        xml = _get(url, as_json=False)
-        if xml:
-            for tr in parse_form4(xml):
-                tr["url"] = url
-                tr["disclosed"] = fdate
-                tr["ticker"] = tr["ticker"] or tk
-                trades.append(tr)
+        parsed = _forms.get(url)
+        if parsed is None:
+            xml = _get(url, as_json=False) if time.time() < stop else None
+            if not xml:
+                incomplete = True
+                continue
+            parsed = _forms.put(url, parse_form4(xml))
+        trades += [{**tr, "url": url, "disclosed": fdate, "ticker": tr["ticker"] or tk} for tr in parsed]
     res = {"ticker": tk, "trades": trades, "filings": filings[:12],
-           "dilution_risk": any(f["form"] in ("S-1", "S-3", "424B5") for f in filings)}
+           "dilution_risk": any(f["form"] in ("S-1", "S-3", "424B5") for f in filings), "incomplete": incomplete}
     # an outage shouldn't be remembered for six hours as "no insider trades"
-    return _cache.put(key, res) if subs else res
+    return res if incomplete else _cache.put(key, res)
 
 
 def parse_report_dates(subs: Any) -> list[dict[str, str]]:
@@ -239,7 +253,7 @@ def report_dates(ticker: str) -> list[dict[str, str]]:
     hit = _cache.get(key)
     if hit is not None:
         return hit
-    cik = cik_map().get(ticker.upper())
+    cik = cik_map().get(sec_symbol(ticker))
     subs = _get(_SUBS_URL.format(cik=cik)) if cik else None
     out = parse_report_dates(subs)
     return _cache.put(key, out) if subs else out

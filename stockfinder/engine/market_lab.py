@@ -559,11 +559,8 @@ def rrg(demo: bool | None = None) -> dict[str, Any]:
 
 # ================================================================ rows/map ====
 def _rows() -> list[dict]:
-    try:
-        from stockfinder import server
-        return list(server._latest_rows() or [])
-    except Exception:
-        return []
+    from . import flow
+    return list(flow._scan_rows())
 
 
 def _sectors(tickers: Iterable[str], rows: list[dict], demo: bool, lookup: bool = False) -> dict[str, str]:
@@ -617,14 +614,14 @@ def _sig(rows: list[dict]) -> str:
 _memos: dict[str, tuple[Any, float, Any]] = {}
 
 
-def _memo(key: str, sig: Any, ttl: float, fn) -> Any:
+def _memo(key: str, sig: Any, ttl: float, fn, ok=lambda v: True) -> Any:
     """One remembered answer per key, dropped as soon as `sig` (its inputs) changes.
     cache.get would hand back the old scan's answer once before refreshing."""
     hit = _memos.get(key)
     if hit and hit[0] == sig and time.time() - hit[1] < ttl:
         return hit[2]
     val = fn()
-    _memos[key] = (sig, time.time(), val)
+    _memos[key] = (sig, time.time() - (0 if ok(val) else max(0, ttl - 60)), val)      # a partial answer is kept a minute
     return val
 
 
@@ -1271,7 +1268,9 @@ def compare(tickers: str | list[str], rng: str = "1y", win: int = 63, demo: bool
             r = by.get(t) or {}
             res["stats"][t].update(name=r.get("name"), rating=r.get("rating"), score=r.get("score"))
         return {**res, "demo": demo}
-    return _memo(_k("cmp", demo), (tuple(tks), rng, win, _sig(_rows()), date.today()), 600, run)
+    # names Yahoo didn't answer for are retried within a minute
+    return _memo(_k("cmp", demo), (tuple(tks), rng, win, _sig(_rows()), date.today()), 600, run,
+                 ok=lambda r: not r.get("missing"))
 
 
 # ================================================================= crypto ======

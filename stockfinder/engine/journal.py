@@ -26,6 +26,7 @@ from __future__ import annotations
 import json
 import math
 import re
+import sqlite3
 import threading
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
@@ -223,7 +224,11 @@ def init_tables() -> None:
         have = {r["name"] for r in conn.execute("PRAGMA table_info(journal)")}
         for col in ("setup_tags", "mistake_tags"):          # added in 3.2
             if col not in have:
-                conn.execute(f"ALTER TABLE journal ADD COLUMN {col} TEXT NOT NULL DEFAULT '[]'")
+                try:
+                    conn.execute(f"ALTER TABLE journal ADD COLUMN {col} TEXT NOT NULL DEFAULT '[]'")
+                except sqlite3.OperationalError as e:       # another request got there first
+                    if "duplicate column" not in str(e):
+                        raise
         conn.execute("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT, updated_at TEXT)")
     _inited_for = key
     _purge_demo_if_live()
