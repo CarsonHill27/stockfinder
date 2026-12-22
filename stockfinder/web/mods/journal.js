@@ -390,8 +390,8 @@ SF.drawer.push(async (tk, d, body)=>{
   if(!body || body.querySelector('.jdraw')) return;
   const el=document.createElement('div'); el.className='jdraw';
   el.innerHTML=`<h4>${T('trading_journal','Trade journal')}</h4>
-    <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="sm" onclick='SFJ.plan(${JSON.stringify(tk)})'>${ic('journal',13)} Plan a trade</button>
-      <button class="sm" onclick='SFJ.askBear(${JSON.stringify(tk)},"#jdBear")'>${ic('bear',13)} Ask the bear</button></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="sm" onclick='SFJ.plan(${esc(JSON.stringify(tk))})'>${ic('journal',13)} Plan a trade</button>
+      <button class="sm" onclick='SFJ.askBear(${esc(JSON.stringify(tk))},"#jdBear")'>${ic('bear',13)} Ask the bear</button></div>
     <div id="jdBear"></div><div id="jdList"><span class="loader sm"></span></div>`;
   const slot=body.querySelector('#dmJournal'), anchor=body.querySelector('#aiBox');
   if(slot) slot.appendChild(el); else if(anchor) anchor.insertAdjacentElement('afterend', el); else body.appendChild(el);

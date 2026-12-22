@@ -159,7 +159,7 @@
         <td class="num ${cls(l.gain)}">${money(l.gain)}<br><small>${pct(l.gain_pct)}</small></td>
         <td>${l.tax_advantaged?`<span class="bdg signal" style="margin-left:0" title="Holding period doesn't matter for taxes inside a ${esc(l.account_label)}">n/a</span><br><small class="mutc">${l.term}-term</small>`
           :termBdg(l.term, l.days_to_long)+(l.term==='short'?`<br><small class="mutc" title="first long-term sale date ${esc(l.long_term_date)}">${l.days_to_long}d to long</small>`:'')}</td>
-        <td style="text-align:right;white-space:nowrap;padding-left:4px"><button class="sm" onclick='SFI.sellAsk(${JSON.stringify(l.account)},${JSON.stringify(l.ticker)},${l.id})'>Sell</button>
+        <td style="text-align:right;white-space:nowrap;padding-left:4px"><button class="sm" onclick='SFI.sellAsk(${esc(JSON.stringify(l.account))},${esc(JSON.stringify(l.ticker))},${l.id})'>Sell</button>
           <button class="sm ghost" title="Remove this lot (entered by mistake)" onclick="SFI.delAsk(${l.id})">${ic('x',12)}</button></td></tr>`).join('')}
       </tbody></table></div>
       <div class="footnote">${T('short_term_capital_gains','Short-term')} = held 1 year or less; ${T('long_term_capital_gains','long-term')} starts the day after the 1-year anniversary. Holding period only matters for taxable accounts. Trades inside a 401(k)/IRA/HSA aren't taxed when you sell.</div>`;

@@ -134,10 +134,11 @@ def test_atr_counts_gaps():
     assert risk.atr(bars) > 5
 
 
-def test_synthetic_bars_deterministic_and_atr_info():
-    a = risk._synthetic_bars("NVDA")
-    b = risk._synthetic_bars("NVDA")
-    assert a == b and len(a) >= 30
+def test_demo_bars_match_the_chart_and_atr_info():
+    from stockfinder.engine import bars
+    a = risk.daily_bars("NVDA", demo=True)
+    assert len(a) >= 30 and a[-1] == bars.demo_bars("NVDA")[-1]
+    assert risk.daily_bars("VTI", demo=True)[-1]["c"] == bars.demo_bars("VTI")[-1]["c"]
     from stockfinder.seed.sample_data import SAMPLE_QUOTES
     assert a[-1]["c"] == pytest.approx(SAMPLE_QUOTES["NVDA"]["price"], rel=1e-6)
     assert all(x["l"] <= min(x["o"], x["c"]) and x["h"] >= max(x["o"], x["c"]) for x in a)
@@ -351,9 +352,10 @@ def client(monkeypatch):
     from fastapi.testclient import TestClient
     from fastapi import FastAPI
     from stockfinder import routes_risk
+    from stockfinder.engine import bars
     app = FastAPI()
     app.include_router(routes_risk.router)
-    monkeypatch.setattr(risk, "daily_bars", lambda tk, demo=None: risk._synthetic_bars(tk))
+    monkeypatch.setattr(risk, "daily_bars", lambda tk, demo=None: bars.demo_bars(tk))
     monkeypatch.setattr(risk, "betas_for", lambda *a, **k: {})
     return TestClient(app)
 

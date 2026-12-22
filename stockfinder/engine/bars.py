@@ -116,6 +116,18 @@ def closes(bars: list[dict]) -> list[float]:
     return [b["c"] for b in bars]
 
 
+def demo_quote(ticker: str) -> dict[str, Any]:
+    """A quote read off the demo candles, for names with no sample quote."""
+    b = demo_bars(ticker)
+    c = [x["c"] for x in b]
+
+    def chg(n: int) -> float:
+        return round((c[-1] / c[-1 - n] - 1) * 100, 2)
+    vol = sum(x["v"] for x in b[-30:]) / 30
+    return {"ticker": ticker.upper(), "price": c[-1], "day_change_pct": chg(1), "chg_5d": chg(5), "chg_1mo": chg(21),
+            "chg_3mo": chg(63), "avg_vol_30d": vol, "last_vol": b[-1]["v"], "rel_volume": round(b[-1]["v"] / vol, 2)}
+
+
 def demo_bars(ticker: str, rng: str = "1y") -> list[dict]:
     """Made-up but consistent candles for demo mode. The last few months follow
     the sample quote (so the chart agrees with "+14% this month" next to it);

@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import __version__, cache, db
 from .config import CONFIG, DEPTH_PRESETS, SECRET_PATHS, masked, save_user_config
-from .engine import jobs
+from .engine import bars, jobs
 from .engine import portfolio as portfolio_engine
 from .sources import market
 
@@ -325,7 +325,7 @@ async def api_scheduler() -> dict:
 @app.get("/api/ticker/{ticker}")
 async def api_ticker(ticker: str, deep: bool = True) -> dict:
     tk = ticker.upper().strip()
-    q = _demo_quote(tk) if DEMO_MODE else await asyncio.to_thread(market.quote, tk)
+    q = (_demo_quote(tk) or bars.demo_quote(tk)) if DEMO_MODE else await asyncio.to_thread(market.quote, tk)
     row = next((r for r in _latest_rows() if r.get("ticker") == tk), None)
     out: dict[str, Any] = {"ticker": tk, "quote": q, "signal": row,
                            "history": db.ticker_history(tk), "series": db.mention_series(tk)}

@@ -477,6 +477,7 @@
     }
     let y; try{ y = await rawApi(`/api/chart/${encodeURIComponent(tk)}/layers`); }catch(e){ if(ch.alive) ch.root.querySelector('.cknote').textContent = 'Your trades and events could not load: ' + e.message; return; }
     if(ch.alive && here()) ch.setLayers(y);
+    const tile = $('#dkEarn'); if(tile && here() && y.next_earnings) tile.textContent = DAY(y.next_earnings.d).toLocaleDateString();
   });
   SF.cmds.push({label:'Widen or shrink the open ticker', icon:'widen', hint:'action', run:() => { if(STATE.drawerTk && drawer().classList.contains('open')) L.toggleWide(); else toast('Open a ticker first'); }});
 

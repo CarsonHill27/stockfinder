@@ -108,7 +108,7 @@
     const rows=(STATE.recs||[]); if(!rows.some(r=>r.quality)) return '';
     const capped=rows.filter(r=>r.rating_capped);
     return `<div class="qlegend" id="qLegend">${ic('shield',13)}<span><span class="bdg q q-a" style="margin-left:0">Q·A</span>–<span class="bdg q q-f" style="margin-left:0">F</span> = ${T('quality_score','Investor score')} from fundamentals (profit, growth, debt, valuation, cash flow).</span>
-      <span>Buy ratings on low-quality names are ${T('rating_cap','capped at Watch')}${capped.length?`. <b class="amb">${capped.length}</b> this scan: ${capped.slice(0,6).map(r=>`<span class="lk" onclick='openTicker(${JSON.stringify(r.ticker)})'>${esc(r.ticker)}</span>`).join(', ')}`:'. None this scan'}.</span>
+      <span>Buy ratings on low-quality names are ${T('rating_cap','capped at Watch')}${capped.length?`. <b class="amb">${capped.length}</b> this scan: ${capped.slice(0,6).map(r=>`<span class="lk" onclick='openTicker(${esc(JSON.stringify(r.ticker))})'>${esc(r.ticker)}</span>`).join(', ')}`:'. None this scan'}.</span>
       <span class="spacer" style="flex:1"></span><button class="sm ghost" onclick="sfQualityBoard()">${ic('shield',12)} Leaderboard</button></div>`;
   }
   let obs=null;
@@ -138,11 +138,11 @@
     const lead=sigs.filter(r=>!r.rating_capped).slice(0,5);
     const capped=d.capped||[];
     box.innerHTML = ph('shield','Quality check','',`<button class="sm" onclick="sfQualityBoard()">All</button>`)
-      + (lead.length?`<table><tbody>${lead.map(r=>`<tr class="click" onclick='openTicker(${JSON.stringify(r.ticker)})'><td><b>${esc(r.ticker)}</b><span class="bdg q ${gcls(r.grade)}" title="${esc(r.summary||'')}">Q·${r.grade}</span></td>
+      + (lead.length?`<table><tbody>${lead.map(r=>`<tr class="click" onclick='openTicker(${esc(JSON.stringify(r.ticker))})'><td><b>${esc(r.ticker)}</b><span class="bdg q ${gcls(r.grade)}" title="${esc(r.summary||'')}">Q·${r.grade}</span></td>
           <td class="mutc ell" style="font-size:11.5px">${esc(r.summary||'')}${r.flags&&r.flags[0]&&FLAG[r.flags[0]]?' · '+esc(FLAG[r.flags[0]][0].toLowerCase()):''}</td>
           <td><span class="rating ${ratingClass(r.rating)}">${esc(r.rating)}</span></td><td class="num" style="text-align:right">${r.quality_score}</td></tr>`).join('')}</tbody></table>`
         : `<div class="pad mutc">${(d.rows||[]).length?'No graded signals yet.':'Run a scan to grade the signals.'}</div>`)
-      + (capped.length?`<div class="footnote">${ic('shield',11)} ${capped.length} buzz-driven ${capped.length>1?'Buys':'Buy'} capped at Watch for weak fundamentals: ${capped.slice(0,5).map(r=>`<a href="#" onclick='openTicker(${JSON.stringify(r.ticker)});return false'>${esc(r.ticker)}</a>`).join(', ')}</div>`
+      + (capped.length?`<div class="footnote">${ic('shield',11)} ${capped.length} buzz-driven ${capped.length>1?'Buys':'Buy'} capped at Watch for weak fundamentals: ${capped.slice(0,5).map(r=>`<a href="#" onclick='openTicker(${esc(JSON.stringify(r.ticker))});return false'>${esc(r.ticker)}</a>`).join(', ')}</div>`
         : `<div class="footnote">No Buy rating needed capping. Every Buy has an Investor score ≥ ${d.config&&d.config.min_quality_for_buy||40}.</div>`);
   });
 
@@ -153,7 +153,7 @@
     const g=d.grades||{};
     $('#sfModalBody').innerHTML = ph('shield','Quality leaderboard',`${d.graded} of ${d.count} graded`,'<button class="sm" onclick="closeModal()">✕</button>')
       + `<div class="pad" style="padding-bottom:6px">${['A','B','C','D','F'].map(k=>`<span class="bdg q ${gcls(k)}" style="margin:0 4px 0 0">${k} · ${g[k]||0}</span>`).join('')}</div>`
-      + `<div class="scroll qboard" style="max-height:60vh"><table><thead><tr><th>Ticker</th><th>Q</th><th>Rating</th><th>Signal</th><th>Top flag</th></tr></thead><tbody>${(d.rows||[]).map(r=>`<tr class="click" onclick='closeModal();openTicker(${JSON.stringify(r.ticker)})'>
+      + `<div class="scroll qboard" style="max-height:60vh"><table><thead><tr><th>Ticker</th><th>Q</th><th>Rating</th><th>Signal</th><th>Top flag</th></tr></thead><tbody>${(d.rows||[]).map(r=>`<tr class="click" onclick='closeModal();openTicker(${esc(JSON.stringify(r.ticker))})'>
           <td><b>${esc(r.ticker)}</b>${r.is_degen?' <span class="chip">degen</span>':''}</td>
           <td><span class="bdg q ${gcls(r.grade)}">${r.grade||'?'}</span> <span class="num">${r.quality_score??'—'}</span></td>
           <td><span class="rating ${ratingClass(r.rating)}">${esc(r.rating||'')}</span>${r.rating_capped?` <span class="bdg qcap" title="${esc(r.rating_capped.reason)}">capped</span>`:''}</td>

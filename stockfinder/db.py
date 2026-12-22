@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import sys
 import threading
@@ -214,16 +215,22 @@ def row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
     return {k: row[k] for k in row.keys()}
 
 
+_TICKER_RE = re.compile(r"^[A-Z0-9^][A-Z0-9.\-=^]{0,11}\Z")
+
+
 # --- Holdings ---------------------------------------------------------------
 def add_holding(ticker: str, shares: float, cost_basis: float,
                 bought_at: str | None = None, **overrides) -> int:
+    ticker = str(ticker).strip().lstrip("$").upper()
+    if not _TICKER_RE.match(ticker):
+        raise ValueError(f"{ticker[:20]!r} doesn't look like a ticker")
     with _lock, get_conn() as conn:
         cur = conn.execute(
             """INSERT INTO holdings
                (ticker, shares, cost_basis, bought_at, peak_price,
                 take_profit_pct, stop_loss_pct, trailing_stop_pct, notes, created_at)
                VALUES (?,?,?,?,?,?,?,?,?,?)""",
-            (ticker.upper(), float(shares), float(cost_basis), bought_at, 0.0,
+            (ticker, float(shares), float(cost_basis), bought_at, 0.0,
              overrides.get("take_profit_pct"), overrides.get("stop_loss_pct"),
              overrides.get("trailing_stop_pct"), overrides.get("notes", ""), now_iso()),
         )

@@ -170,7 +170,7 @@ FUNDAMENTALS = {
     "AMC": {"name": "AMC Entertainment", "short_pct_float": 31.0, "rec_mean": 4.5,
             "rec_key": "sell", "analysts": 6, "target_mean": 3.1, "sector": "Communication Services"},
 }
-FLOWS = {f["ticker"]: {"call_volume": 50000, "put_volume": 20000, **f} for f in FLOW}
+FLOWS = {f["ticker"]: {"call_volume": 48000, "put_volume": round(48000 / f["call_put_ratio"]), **f} for f in FLOW}
 SEC = {"SOFI": {"trades": [INSIDERS[0]], "filings": [], "dilution_risk": False},
        "PLTR": {"trades": [INSIDERS[1]], "filings": [], "dilution_risk": False},
        "MULN": {"trades": [], "filings": [{"form": "424B5", "date": _today.isoformat(),

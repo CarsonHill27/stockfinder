@@ -420,7 +420,7 @@
   }
   function heat(){
     const L=inView().filter(r=>r.day!=null).sort((a,b)=>b.day-a.day), m=Math.max(3,...L.map(r=>Math.abs(r.day)));
-    $('#wdHeat').innerHTML = L.length?`<span class="mutc wd-hl">Today</span>`+L.map(r=>`<a href="#" onclick='openTicker(${JSON.stringify(r.ticker)});return false' class="wd-t" style="background:color-mix(in srgb,var(${r.day<0?'--loss':'--gain'}) ${Math.round(8+Math.min(1,Math.abs(r.day)/m)*50)}%,var(--s2))"><b>${esc(r.ticker)}</b> ${pct1(r.day)}</a>`).join(''):'';
+    $('#wdHeat').innerHTML = L.length?`<span class="mutc wd-hl">Today</span>`+L.map(r=>`<a href="#" onclick='openTicker(${esc(JSON.stringify(r.ticker))});return false' class="wd-t" style="background:color-mix(in srgb,var(${r.day<0?'--loss':'--gain'}) ${Math.round(8+Math.min(1,Math.abs(r.day)/m)*50)}%,var(--s2))"><b>${esc(r.ticker)}</b> ${pct1(r.day)}</a>`).join(''):'';
   }
   function table(){
     const box=$('#wdTable'); if(!box) return;
