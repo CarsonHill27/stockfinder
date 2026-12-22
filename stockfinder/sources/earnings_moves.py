@@ -23,7 +23,7 @@ from typing import Any
 
 from .. import db
 from ..engine.market_calendar import to_et
-from .http import TTLCache, get_json, yahoo_symbol
+from .http import TTLCache, get_json, nasdaq_json, yahoo_symbol
 from .yahoo_plus import option_chain
 
 _CHART = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}"
@@ -144,8 +144,7 @@ def surprises(ticker: str) -> list[dict[str, Any]]:
     hit = _surprise_cache.get(tk)
     if hit is not None:
         return hit
-    data = get_json(_NASDAQ_SURPRISE.format(sym=tk), headers={
-        "Origin": "https://www.nasdaq.com", "Referer": "https://www.nasdaq.com/"})
+    data = nasdaq_json(_NASDAQ_SURPRISE.format(sym=tk))
     rows = parse_surprises(data)
     return _surprise_cache.put(tk, rows) if data else rows
 
@@ -166,7 +165,8 @@ def past_moves(ticker: str) -> dict[str, Any]:
     res = {"ticker": tk, "history": moves,
            "avg_abs_move": round(statistics.fmean(abs_moves), 2) if abs_moves else None,
            "max_abs_move": round(max(abs_moves), 2) if abs_moves else None}
-    return _hist_cache.put(tk, res)
+    # an outage shouldn't be remembered for twelve hours as "no past reports"
+    return _hist_cache.put(tk, res) if moves else res
 
 
 # ------------------------------------------------------- snapshot + settle ---

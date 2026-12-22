@@ -244,7 +244,8 @@ def daily_bars(ticker: str, demo: bool | None = None, rng: str = "6mo") -> list[
     hit = _bars_cache.get(key)
     if hit and time.time() - hit[0] < _BARS_TTL:
         return hit[1]
-    bars = _fetch_bars(tk, rng)
+    from . import bars as shared
+    bars = shared.cached(tk, rng) or _fetch_bars(tk, rng)      # a scan has already downloaded most names
     if bars:
         _bars_cache[key] = (time.time(), bars)
     return bars

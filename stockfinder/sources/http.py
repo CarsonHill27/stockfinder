@@ -11,6 +11,7 @@ import re
 import threading
 import time
 from typing import Any
+from urllib.parse import urlsplit
 
 import requests
 
@@ -53,6 +54,70 @@ class TTLCache:
     def clear(self) -> None:
         with self._lock:
             self._d.clear()
+
+
+class HostGate:
+    """Skips a host that keeps timing out.
+
+    A site that accepts the connection and never answers costs the full timeout on
+    every call, and a page can make dozens. After `limit` timeouts in a row the host
+    is left alone for `rest` seconds, then tried again. Any answer resets the count.
+    Requests in flight together count once, so one slow moment isn't an outage."""
+
+    def __init__(self, limit: int = 2, rest: float = 600):
+        self.limit, self.rest = limit, rest
+        self._d: dict[str, tuple[int, float]] = {}
+        self._lock = threading.Lock()
+
+    def is_open(self, url: str) -> bool:
+        with self._lock:
+            n, at = self._d.get(urlsplit(url).netloc, (0, 0.0))
+        return n < self.limit or time.time() - at >= self.rest
+
+    def timed_out(self, url: str, started: float) -> None:
+        host = urlsplit(url).netloc
+        with self._lock:
+            n, at = self._d.get(host, (0, 0.0))
+            if started >= at:
+                self._d[host] = (n + 1, time.time())
+
+    def answered(self, url: str) -> None:
+        with self._lock:
+            self._d.pop(urlsplit(url).netloc, None)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._d.clear()
+
+
+# For sources a page can do without (Nasdaq, news feeds). Yahoo prices stay out of
+# it: everything needs them, so a short network blip shouldn't switch them off.
+slow_hosts = HostGate()
+OPTIONAL_TIMEOUT = 8
+
+
+def get_optional(url: str, **kw):
+    """`requests.get` for an optional source: None when it times out or is resting."""
+    if not slow_hosts.is_open(url):
+        return None
+    started = time.time()
+    try:
+        r = requests.get(url, timeout=OPTIONAL_TIMEOUT, **kw)
+    except requests.Timeout:
+        slow_hosts.timed_out(url, started)
+        return None
+    slow_hosts.answered(url)
+    return r
+
+
+def nasdaq_json(url: str, params: dict | None = None):
+    """GET from Nasdaq's public API → parsed JSON, or None on any failure."""
+    try:
+        r = get_optional(url, params=params or {}, headers={
+            **BROWSER_HEADERS, "Origin": "https://www.nasdaq.com", "Referer": "https://www.nasdaq.com/"})
+        return r.json() if r is not None and r.status_code == 200 else None
+    except Exception:
+        return None
 
 
 def get_json(url: str, params: dict | None = None, headers: dict | None = None,

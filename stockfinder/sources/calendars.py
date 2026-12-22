@@ -9,7 +9,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from ..config import CONFIG
-from .http import TTLCache, get_json
+from .http import TTLCache, get_json, nasdaq_json
 
 _NASDAQ = "https://api.nasdaq.com/api/calendar/earnings"
 _FINNHUB = "https://finnhub.io/api/v1/calendar/earnings"
@@ -46,10 +46,9 @@ def parse_nasdaq(payload: Any, day: str) -> list[dict[str, Any]]:
     return out
 
 
-def _nasdaq_day(day: str) -> list[dict]:
-    data = get_json(_NASDAQ, params={"date": day}, headers={
-        "Origin": "https://www.nasdaq.com", "Referer": "https://www.nasdaq.com/"})
-    return parse_nasdaq(data, day)
+def _nasdaq_day(day: str) -> list[dict] | None:
+    data = nasdaq_json(_NASDAQ, {"date": day})
+    return None if data is None else parse_nasdaq(data, day)
 
 
 def _finnhub_range(start: str, end: str) -> list[dict]:
@@ -74,6 +73,7 @@ def upcoming(days: int = 7) -> list[dict[str, Any]]:
     start = date.today()
     end = start + timedelta(days=days)
     rows = _finnhub_range(start.isoformat(), end.isoformat())
+    whole = True               # a week with a day missing is shown but not kept
     if not rows:
         # one request per weekday, all at once (was 10 back-to-back requests)
         wk = [(start + timedelta(days=i)).isoformat() for i in range(days + 1)
@@ -81,6 +81,7 @@ def upcoming(days: int = 7) -> list[dict[str, Any]]:
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(max_workers=6) as pool:
             for chunk in pool.map(_nasdaq_day, wk):
-                rows.extend(chunk)
+                whole = whole and chunk is not None
+                rows.extend(chunk or [])
     rows.sort(key=lambda r: (r.get("date") or "", -(r.get("market_cap") or 0)))
-    return _cache.put(f"up{days}", rows) if rows else rows
+    return _cache.put(f"up{days}", rows) if rows and whole else rows

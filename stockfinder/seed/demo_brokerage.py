@@ -1,7 +1,7 @@
 """Demo-mode linked accounts: a realistic sample Fidelity "Positions" download.
 
 Built as CSV text and fed through the real parser, so demo mode exercises the
-same import path Carson will use. Prices match the demo quotes. Every account
+same import path as a real account. Prices match the demo quotes. Every account
 is stored with demo=1 and engine.brokerage wipes them (and the Portfolio rows
 they created) the first time the app runs live.
 """

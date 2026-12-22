@@ -16,6 +16,7 @@ Two things matter for depth:
 """
 from __future__ import annotations
 
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
@@ -32,13 +33,62 @@ class RedditError(RuntimeError):
     pass
 
 
+# A scan makes 100+ requests. When Reddit says "too many" or refuses every sub, the
+# rest would only be turned down more and more slowly (two minutes of a scan) and
+# keep the limit in place, so they're skipped until it's worth asking again.
+_REFUSALS = 8                 # different subs refused in a row: a few can be private, this many is a block
+_TIMEOUT = 8                  # a working Reddit answers in under two seconds; a blocked one stalls
+_block_lock = threading.Lock()
+_SHORT_WAIT = 20              # seconds one fetch may spend waiting out brief limits
+_block: dict[str, Any] = {"until": 0.0, "refused": set()}
+
+
+def blocked() -> bool:
+    return time.time() < _block["until"]
+
+
+def clear_block() -> None:
+    with _block_lock:
+        _block.update(until=0.0, refused=set())
+
+
+def _note(resp, url: str) -> None:
+    with _block_lock:
+        if resp.status_code == 429:
+            wait = 60.0
+            for h in ("retry-after", "x-ratelimit-reset"):
+                try:
+                    wait = float(resp.headers.get(h) or "")
+                    break
+                except ValueError:
+                    continue
+            _block["until"] = max(_block["until"], time.time() + min(600.0, max(5.0, wait)))
+        elif resp.status_code == 200:
+            _block["refused"] = set()
+    if resp.status_code == 403:
+        _refused(url.split("/r/")[-1].split("/")[0])
+
+
+def _refused(*what: Any) -> None:
+    with _block_lock:
+        _block["refused"].update(what)
+        if len(_block["refused"]) >= _REFUSALS:
+            _block.update(until=max(_block["until"], time.time() + 600), refused=set())
+
+
 def _get_json(url: str, params: dict | None = None) -> dict | list | None:
+    if blocked():
+        return None
     try:
         resp = requests.get(url, headers={"User-Agent": _UA},
-                            params=params or {}, timeout=15)
+                            params=params or {}, timeout=_TIMEOUT)
+        _note(resp, url)
         if resp.status_code != 200:
             return None
         return resp.json()
+    except requests.Timeout:
+        _refused(object(), object())      # counts double: stalling hits every sub at once, so one round of it is enough
+        return None
     except Exception:
         return None
 
@@ -182,8 +232,14 @@ def fetch_posts(subs: list[str], listings: list[str] | None = None,
     posts: list[dict[str, Any]] = []
     errors = 0
 
+    give_up = time.time() + _SHORT_WAIT
+
     def run(job: tuple[int, tuple[str, str]]):
         idx, (sub, listing) = job
+        if blocked():
+            if _block["until"] > give_up:
+                return []
+            time.sleep(max(0.0, _block["until"] - time.time()))
         time.sleep(0.2 * (idx % _RATE_WORKERS))  # stagger the opening burst
         try:
             if listing == "__comments__":

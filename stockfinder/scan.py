@@ -42,6 +42,7 @@ def _blank_agg() -> dict[str, Any]:
     return {
         "mentions": 0, "degen_mentions": 0, "serious_mentions": 0,
         "comment_mentions": 0, "stocktwits_mentions": 0, "news_mentions": 0,
+        "seen_posts": set(), "source_counts": defaultdict(int),
         "sentiments": [], "explicit_bull": 0, "explicit_bear": 0,
         "subs": set(), "sources": set(), "posts": [], "headlines": [],
         "squeeze_chatter": False,
@@ -97,39 +98,47 @@ def _aggregate_social(posts: list[dict], degen_subs: set[str],
         if not tickers:
             continue
 
-        senti = sentiment.score_text(blob)
-        explicit = p.get("explicit_sentiment")
-        if explicit == "Bullish":
-            senti = max(senti, 0.55)
-        elif explicit == "Bearish":
-            senti = min(senti, -0.55)
+        symbols = {t.upper() for t in tickers}
+        tones = sentiment.ticker_tones(blob, symbols)
+        explicit = p.get("explicit_sentiment") if len(symbols) == 1 else None
+        fingerprint = " ".join(blob.casefold().split())
 
         is_degen_sub = p.get("sub") in degen_subs
         is_comment = p.get("kind") == "comment"
         has_squeeze = any(w in blob.lower() for w in squeeze_words)
 
-        for t in set(tickers):
+        for t in symbols:
             a = agg[t]
-            n = tickers.count(t)
-            a["mentions"] += n
+            # One vote per document, even for repeated tags and reposts.
+            if fingerprint in a["seen_posts"]:
+                continue
+            a["seen_posts"].add(fingerprint)
+            a["source_counts"][source_label] += 1
+            a["mentions"] += 1
             a["sources"].add(source_label)
             platform = p.get("platform")
             if platform in ("x", "tiktok", "youtube"):
-                a[f"{platform}_mentions"] += n
+                a[f"{platform}_mentions"] += 1
                 a["engagement"] += int(p.get("score") or 0)
             elif source_label == "stocktwits":
-                a["stocktwits_mentions"] += n
+                a["stocktwits_mentions"] += 1
                 if explicit == "Bullish":
                     a["explicit_bull"] += 1
                 elif explicit == "Bearish":
                     a["explicit_bear"] += 1
             elif is_degen_sub:
-                a["degen_mentions"] += n
+                a["degen_mentions"] += 1
             else:
-                a["serious_mentions"] += n
+                a["serious_mentions"] += 1
             if is_comment:
-                a["comment_mentions"] += n
-            a["sentiments"].append(senti)
+                a["comment_mentions"] += 1
+            if t in tones:
+                tone = tones[t]
+                if explicit == "Bullish":
+                    tone = max(tone, 0.55)
+                elif explicit == "Bearish":
+                    tone = min(tone, -0.55)
+                a["sentiments"].append(tone)
             if p.get("sub"):
                 a["subs"].add(p["sub"])
             if has_squeeze:
@@ -142,25 +151,44 @@ def _aggregate_social(posts: list[dict], degen_subs: set[str],
                     "url": p.get("url"), "score": p.get("score", 0)})
 
 
+def _unique_news(items: list[dict]) -> list[dict]:
+    seen_titles, seen_links = set(), set()
+    unique = []
+    for item in items:
+        title = " ".join((item.get("title") or item.get("summary") or "").casefold().split())
+        link = item.get("link")
+        if not title or title in seen_titles or (link and link in seen_links):
+            continue
+        seen_titles.add(title)
+        seen_links.add(link)
+        unique.append(item)
+    return unique
+
+
+def _news_tone(ticker: str, items: list[dict]) -> tuple[float, int]:
+    tones = []
+    for item in items:
+        text = f"{item.get('title', '')} {item.get('summary', '')}"
+        # Single-company feeds often spell out a name without a ticker.
+        symbols = set(extract_tickers(text)) | {ticker}
+        by_symbol = sentiment.ticker_tones(text, symbols)
+        if ticker in by_symbol:
+            tones.append(by_symbol[ticker])
+    return sentiment.aggregate(tones), len(tones)
+
+
 def _aggregate_news(headlines: list[dict], agg: dict[str, dict]) -> int:
     """Mine broad market headlines for ticker mentions."""
     hits = 0
-    for h in headlines:
+    for h in _unique_news(headlines):
         blob = f"{h.get('title','')} {h.get('summary','')}"
-        tickers = extract_tickers(blob)
-        if not tickers:
-            continue
-        senti = sentiment.score_text(blob)
-        for t in set(tickers):
+        for t in set(extract_tickers(blob)):
             a = agg[t]
             a["mentions"] += 1
             a["news_mentions"] += 1
             a["sources"].add("news")
-            a["sentiments"].append(senti)
-            if len(a["headlines"]) < 5:
-                a["headlines"].append({"title": h.get("title"),
-                                       "link": h.get("link"),
-                                       "source": h.get("source")})
+            a["source_counts"]["news"] += 1
+            a["headlines"].append(h)
             hits += 1
     return hits
 
@@ -187,6 +215,9 @@ def _fold_apewisdom(agg: dict[str, dict], reddit_ok: bool) -> int:
         if not is_known(t) and t not in agg:
             continue
         a = agg[t]
+        if "apewisdom" in a["sources"] or r["mentions"] <= 0:
+            continue
+        a["source_counts"]["apewisdom"] = r["mentions"]
         a["ape_mentions"] = r["mentions"]
         a["ape_mentions_24h"] = r["mentions_24h_ago"]
         a["ape_rank"] = r["rank"]
@@ -194,6 +225,15 @@ def _fold_apewisdom(agg: dict[str, dict], reddit_ok: bool) -> int:
         a["sources"].add("apewisdom")
         n += 1
     return n
+
+
+def _velocity_sample(a: dict, previous: dict) -> tuple[int, int, list[str]]:
+    """Compare like with like. Prefer the provider's own rolling 24h baseline."""
+    if a["ape_mentions"] > 0 and a["ape_mentions_24h"] > 0:
+        return a["ape_mentions"], a["ape_mentions_24h"], ["apewisdom"]
+    current = a["source_counts"]
+    matched = sorted(src for src in current if previous.get(src, 0) > 0)
+    return (sum(current[src] for src in matched), sum(previous[src] for src in matched), matched)
 
 
 def _fold_apify_social(agg: dict[str, dict], degen_subs: set[str]) -> dict[str, int]:
@@ -265,6 +305,13 @@ def run_scan(demo: bool = False, notify=None, depth: str | None = None,
     agg: dict[str, dict] = defaultdict(_blank_agg)
     stats: dict[str, Any] = {}
 
+    # Two dozen feeds, as slow as the slowest one: load them while the social sources run
+    heads_fut = None
+    if dcfg["news_scan"] and CONFIG["news"].get("scan_headlines_for_tickers") and not demo:
+        heads_pool = ThreadPoolExecutor(max_workers=1)
+        heads_fut = heads_pool.submit(news.market_headlines)
+        heads_pool.shutdown(wait=False)
+
     # --- Reddit ------------------------------------------------------------
     step("Scanning Reddit…")
     serious_posts, degen_posts, used_demo = _collect_reddit(dcfg, demo)
@@ -316,11 +363,10 @@ def run_scan(demo: bool = False, notify=None, depth: str | None = None,
 
     # --- Broad news, mined for tickers -------------------------------------
     stats["headlines"] = 0
-    if dcfg["news_scan"] and CONFIG["news"].get("scan_headlines_for_tickers") \
-            and not used_demo:
+    if heads_fut and not used_demo:
         step("Scanning market news…")
         try:
-            heads = news.market_headlines()
+            heads = heads_fut.result()
             stats["headlines"] = len(heads)
             stats["news_ticker_hits"] = _aggregate_news(heads, agg)
         except Exception:
@@ -443,6 +489,7 @@ def run_scan(demo: bool = False, notify=None, depth: str | None = None,
 
     # --- Scoring -----------------------------------------------------------
     step("Scoring…")
+    baseline_at, baseline = (None, {}) if used_demo else db.daily_source_counts(dcfg["name"])
     rows: list[dict[str, Any]] = []
     for t, a in candidates.items():
         q = quotes.get(t, {})
@@ -452,27 +499,18 @@ def run_scan(demo: bool = False, notify=None, depth: str | None = None,
         tr = trades_by_ticker.get(t) or {"insider": [], "congress": []}
         social = sentiment.aggregate(a["sentiments"])
 
-        items = news_by_ticker.get(t, [])
-        news_senti = 0.0
-        if items:
-            news_senti = sentiment.aggregate(
-                [sentiment.score_text(f"{n.get('title','')} {n.get('summary','')}")
-                 for n in items])
-        elif a["headlines"]:
-            news_senti = social * 0.5
+        items = _unique_news(news_by_ticker.get(t, []) + a["headlines"])
+        news_senti, news_count = _news_tone(t, items)
 
         mom = market.momentum_score(q)
-        prior = db.prior_mentions(t)
-        if prior <= 0 and a["ape_mentions_24h"]:
-            # first sighting: borrow ApeWisdom's day-ago count for velocity
-            factor = 0.35 if reddit_ok else 1.0
-            prior = max(1, int(round(a["ape_mentions_24h"] * factor)))
+        comparable, prior, velocity_sources = _velocity_sample(a, baseline.get(t, {}))
         smart = smart_engine.combine(
             insider=(ins.get("trades") or []) + tr["insider"], congress=tr["congress"],
             flow=flow, fundamentals=f, price=q.get("price"))
         scored = scoring.composite_score(
             mentions=a["mentions"], max_mentions=max_mentions,
-            prior_mentions=prior, social_sentiment=social,
+            prior_mentions=prior, velocity_mentions=comparable,
+            social_sentiment=social,
             news_sentiment=news_senti, momentum=mom,
             smart_money=smart["smart_money"])
 
@@ -482,12 +520,13 @@ def run_scan(demo: bool = False, notify=None, depth: str | None = None,
         unusual_calls = (flow.get("unusual_call_premium", 0) or 0) > \
             2 * (flow.get("unusual_put_premium", 0) or 0) and flow.get("unusual_count", 0) > 0
 
-        velocity_spike = prior > 0 and a["mentions"] >= prior * CONFIG["degen"]["velocity_spike"]
+        instrument = degen_engine.instrument_type(t)
+        velocity_spike = prior > 0 and comparable >= prior * CONFIG["degen"]["velocity_spike"]
         is_degen = degen_engine.is_degen_candidate(
             price=q.get("price"), mentions=a["mentions"],
             degen_mentions=a["degen_mentions"], rel_volume=q.get("rel_volume"),
             velocity_spike=velocity_spike, squeeze_chatter=a["squeeze_chatter"],
-            short_pct_float=short_pct, unusual_calls=unusual_calls)
+            short_pct_float=short_pct, unusual_calls=unusual_calls, instrument=instrument)
         risk = degen_engine.risk_score(
             price=q.get("price"), market_cap=market_cap,
             shares_float=shares_float, rel_volume=q.get("rel_volume"),
@@ -502,6 +541,13 @@ def run_scan(demo: bool = False, notify=None, depth: str | None = None,
             "rating": scoring.rating(scored["score"]),
             "mentions": a["mentions"],
             "prior_mentions": prior,
+            "velocity_mentions": comparable,
+            "velocity_sources": velocity_sources,
+            "velocity_available": prior > 0,
+            "source_counts": dict(a["source_counts"]),
+            "social_count": len(a["sentiments"]),
+            "news_count": news_count,
+            "instrument_type": instrument,
             "degen_mentions": a["degen_mentions"],
             "serious_mentions": a["serious_mentions"],
             "comment_mentions": a["comment_mentions"],
@@ -522,6 +568,7 @@ def run_scan(demo: bool = False, notify=None, depth: str | None = None,
             "social_sentiment": round(social, 3),
             "news_sentiment": round(news_senti, 3),
             "momentum": round(mom, 3),
+            "momentum_available": any(q.get(k) is not None for k in ("chg_5d", "chg_1mo", "chg_3mo")),
             "smart_money": smart["smart_money"],
             "smart_notes": smart["smart_notes"],
             "velocity_spike": velocity_spike,
@@ -551,7 +598,7 @@ def run_scan(demo: bool = False, notify=None, depth: str | None = None,
             "risk_reasons": risk["risk_reasons"],
             "position_warning": degen_engine.position_warning(risk) if is_degen else None,
             "sample_posts": a["posts"],
-            "news": (items or a["headlines"])[:5],
+            "news": items[:5],
             "spark": (q.get("spark") or [])[-30:],
         })
 
@@ -565,6 +612,8 @@ def run_scan(demo: bool = False, notify=None, depth: str | None = None,
     except Exception:
         pass
 
+    from .engine import models
+    models.annotate(rows)
     rows.sort(key=lambda r: r["score"], reverse=True)
     recommendations = [r for r in rows if not r["is_degen"]]
     degen_plays = sorted([r for r in rows if r["is_degen"]],
@@ -583,6 +632,8 @@ def run_scan(demo: bool = False, notify=None, depth: str | None = None,
         "apewisdom_tickers": stats.get("apewisdom_tickers", 0),
         "stocktwits_messages": stats.get("stocktwits_messages", 0),
         "headlines_scanned": stats.get("headlines", 0),
+        "ticker_headlines": len(_unique_news([n for group in news_by_ticker.values() for n in group])),
+        "velocity_baseline_at": baseline_at,
         "news_ticker_hits": stats.get("news_ticker_hits", 0),
         "apify_items": stats.get("apify", {}),
         "apify_mode": stats.get("apify_mode"),
@@ -600,6 +651,7 @@ def run_scan(demo: bool = False, notify=None, depth: str | None = None,
         db.save_scan("full", summary, rows)
         try:
             db.slim_old_signals()
+            db.prune_sec_forms()
         except Exception:
             pass   # housekeeping is best-effort; a scan still finishes without it
 

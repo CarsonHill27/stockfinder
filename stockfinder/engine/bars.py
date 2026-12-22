@@ -71,6 +71,13 @@ def put(ticker: str, rng: str, bars: list[dict]) -> None:
             _cache[(ticker.upper(), rng)] = (time.time(), bars)
 
 
+def cached(ticker: str, rng: str) -> list[dict]:
+    """Bars already downloaded for exactly this range, or []. Never fetches."""
+    with _lock:
+        hit = _cache.get((ticker.upper(), rng))
+    return hit[1] if hit and time.time() - hit[0] < _TTL else []
+
+
 def _fetch(ticker: str, rng: str) -> list[dict]:
     from ..sources import http
     data = http.get_json(_CHART_URL.format(sym=http.yahoo_symbol(ticker)), params={"range": rng, "interval": "1d"}, timeout=12)

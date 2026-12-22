@@ -158,6 +158,11 @@ extras:
   sec_contact: "StockFinder personal research tool you@example.com"
 
 # --- Optional keys -----------------------------------------------------------
+
+# Optional Ask the desk provider. Set an installed local model name to use
+# a loopback chat completions server instead of Claude. Restart after editing.
+desk_local_model: ""
+desk_local_port: 11434
 keys:
   finnhub: ""
   anthropic: ""

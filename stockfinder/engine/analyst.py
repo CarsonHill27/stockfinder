@@ -166,12 +166,16 @@ def _short(s: Any, n: int = 140) -> str:
     return s if len(s) <= n else s[: n - 1] + "…"
 
 
+def local_model() -> str:
+    return str(CONFIG.get("desk_local_model") or "").strip()
+
+
 def configured() -> bool:
-    return bool((CONFIG.get("keys", {}).get("anthropic") or "").strip())
+    return bool(local_model() or (CONFIG.get("keys", {}).get("anthropic") or "").strip())
 
 
 def model_name() -> str:
-    return CONFIG.get("keys", {}).get("anthropic_model") or DEFAULT_MODEL
+    return local_model() or CONFIG.get("keys", {}).get("anthropic_model") or DEFAULT_MODEL
 
 
 # ------------------------------------------------------------------- tables --
@@ -801,6 +805,30 @@ def _headers() -> dict:
             "content-type": "application/json"}
 
 
+def call_local(messages: list[dict]) -> dict:
+    """Opt-in local chat completions. Never forward context on redirects or retry with a cloud key."""
+    import requests
+    model = local_model()
+    try:
+        port = int(CONFIG.get("desk_local_port", 11434))
+        if not 1 <= port <= 65535:
+            raise ValueError
+        with requests.Session() as session:
+            session.trust_env = False
+            response = session.post(
+                f"http://127.0.0.1:{port}/v1/chat/completions",
+                json={"model": model, "messages": [{"role": "system", "content": SYSTEM_PROMPT}, *messages],
+                      "max_tokens": MAX_TOKENS, "stream": False},
+                timeout=(3, 120), allow_redirects=False)
+            if response.status_code == 200:
+                text = response.json()["choices"][0]["message"]["content"]
+                if isinstance(text, str) and text.strip():
+                    return {"ok": True, "text": text.strip(), "model": model}
+    except (requests.RequestException, ValueError, KeyError, IndexError, TypeError):
+        pass
+    return {"ok": False, "error": "Local desk unavailable. Check the model name, port and local server."}
+
+
 def call_claude(messages: list[dict]) -> dict:
     """One-shot request (same host/headers/model setting as integrations.ai_brief)."""
     import requests
@@ -940,7 +968,7 @@ def ask(question: Any, thread_id: Any = None, ctx_fn: Callable[[str], dict] | No
         msg = finish(prep, demo_answer(prep["question"], prep["context"], (rows_fn or _rows)()), "demo")
         return {"ok": True, "thread_id": tid, "user": prep["user"], "answer": msg,
                 "sources": prep["context"]["sources"], "demo": True}
-    res = (claude_fn or call_claude)(prep["messages"])
+    res = (call_local if local_model() else (claude_fn or call_claude))(prep["messages"])
     if not res.get("ok"):
         drop_message(prep["user"]["id"])
         return {"ok": False, "thread_id": tid, "error": res.get("error") or "The desk couldn't answer."}
@@ -957,5 +985,5 @@ def _rows() -> list[dict]:
 
 
 def status() -> dict:
-    return {"configured": configured(), "model": model_name(), "demo": _demo_mode(), "examples": EXAMPLES,
+    return {**({"local": True} if local_model() else {}), "configured": configured(), "model": model_name(), "demo": _demo_mode(), "examples": EXAMPLES,
             "can_ask": configured() or _demo_mode()}

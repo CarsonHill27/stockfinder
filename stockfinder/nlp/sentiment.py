@@ -6,9 +6,12 @@ VADER handles general tone; we extend its lexicon with trading slang so that
 """
 from __future__ import annotations
 
+import re
 from functools import lru_cache
 
 from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
+
+from .tickers import extract_tickers
 
 # Slang -> VADER-style valence (roughly -4..+4)
 FINANCE_LEXICON = {
@@ -44,6 +47,20 @@ def score_text(text: str) -> float:
     if not text:
         return 0.0
     return _analyzer().polarity_scores(text)["compound"]
+
+
+_CLAUSE = re.compile(r"[;\n]|[.!?,]\s+|\b(?:but|while|whereas|and|versus|vs)\b", re.I)
+
+
+def ticker_tones(text: str, symbols: set[str]) -> dict[str, float]:
+    """Score only clauses naming the symbol in multi-company messages."""
+    if len(symbols) == 1:
+        return {next(iter(symbols)): score_text(text)}
+    grouped = {symbol: [] for symbol in symbols}
+    for part in _CLAUSE.split(text):
+        for symbol in symbols.intersection(extract_tickers(part)):
+            grouped[symbol].append(part)
+    return {symbol: score_text(" ".join(parts)) for symbol, parts in grouped.items() if parts}
 
 
 def aggregate(scores: list[float]) -> float:

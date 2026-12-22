@@ -35,3 +35,17 @@ _tmp_up/
 _to_delete/
 tmp_*/
 backups/
+
+# Local exports, assistant output and private credentials
+/Claude outputs/
+/exports/
+*.sqlite
+*.sqlite3
+*.sqlite*-wal
+*.sqlite*-shm
+*.key
+*.pem
+*.pfx
+*-key.txt
+/*.csv
+!/sample_portfolio.csv

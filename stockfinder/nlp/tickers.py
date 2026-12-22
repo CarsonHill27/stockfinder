@@ -70,8 +70,7 @@ BLOCKLIST = {
     # $F) still work; we just don't auto-match the bare word to avoid noise.
 }
 
-CASHTAG_RE = re.compile(r"\$([A-Za-z]{1,5}(?:\.[A-Za-z])?)\b")
-BAREWORD_RE = re.compile(r"\b([A-Z]{1,5}(?:\.[A-Z])?)\b")
+_SYMBOL = re.compile(r"\$([A-Za-z]{1,5}(?:\.[A-Za-z])?)\b|\b([A-Z]{1,5}(?:\.[A-Z])?)\b")
 
 _universe_file = DATA_DIR / "ticker_universe.txt"
 
@@ -102,19 +101,12 @@ def extract_tickers(text: str, extra_valid: set[str] | None = None) -> list[str]
         valid = valid | {t.upper() for t in extra_valid}
     found: list[str] = []
 
-    # 1) Cashtags are unambiguous — always accept, even if not in our universe.
-    for m in CASHTAG_RE.finditer(text):
-        sym = m.group(1).upper()
-        if sym not in BLOCKLIST:
-            found.append(sym)
-
-    # 2) Bare uppercase words: accept only if a known ticker and not slang.
-    for m in BAREWORD_RE.finditer(text):
-        sym = m.group(1).upper()
-        if sym in BLOCKLIST:
-            continue
-        if sym in valid:
-            found.append(sym)
+    # Consume the whole cashtag once. Only bare words need disambiguation.
+    for tag, bare in _SYMBOL.findall(text):
+        if tag:
+            found.append(tag.upper())
+        elif bare in valid and bare not in BLOCKLIST:
+            found.append(bare)
     return found
 
 

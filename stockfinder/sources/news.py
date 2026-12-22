@@ -15,9 +15,9 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import feedparser
-import requests
 
 from ..config import CONFIG
+from .http import get_optional
 
 _UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
        "(KHTML, like Gecko) Chrome/122.0 Safari/537.36")
@@ -25,7 +25,9 @@ _UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
 
 def _parse_feed(url: str) -> list[dict[str, Any]]:
     try:
-        resp = requests.get(url, headers={"User-Agent": _UA}, timeout=15)
+        resp = get_optional(url, headers={"User-Agent": _UA})
+        if resp is None:
+            return []
         feed = feedparser.parse(resp.content)
     except Exception:
         return []

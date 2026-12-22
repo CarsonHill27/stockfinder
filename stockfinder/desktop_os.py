@@ -22,19 +22,19 @@ def is_windows() -> bool:
 
 def exe_target() -> tuple[str, str, str]:
     """(target, arguments, working_dir) that launches the app windowlessly."""
-    from .config import ROOT
+    from .config import APP_DIR
     if getattr(sys, "frozen", False):
         return sys.executable, "", str(Path(sys.executable).parent)
     pyw = Path(sys.executable).with_name("pythonw.exe")
     py = str(pyw if pyw.exists() else sys.executable)
-    return py, f'"{ROOT / "launcher.py"}"', str(ROOT)
+    return py, f'"{APP_DIR / "launcher.py"}"', str(APP_DIR)
 
 
 def icon_path() -> str:
-    from .config import ROOT
+    from .config import APP_DIR
     if getattr(sys, "frozen", False):
         return sys.executable          # the icon is embedded in the exe
-    for p in (ROOT / "stockfinder" / "web" / "icons" / "stockfinder.ico",
+    for p in (APP_DIR / "stockfinder" / "web" / "icons" / "stockfinder.ico",
               Path(getattr(sys, "_MEIPASS", ".")) / "stockfinder" / "web" / "icons" / "stockfinder.ico",
               Path(__file__).parent / "web" / "icons" / "stockfinder.ico"):
         if p.exists():

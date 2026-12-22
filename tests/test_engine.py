@@ -626,7 +626,8 @@ def test_tuner_backfills_new_components_for_old_history():
     with db.get_conn() as conn:
         conn.execute("INSERT INTO signals (scan_id, ran_at, ticker, price, detail) VALUES (1,?,?,?,?)",
                      ("2026-01-01T00:00:00+00:00", "OLD", 10.0, json.dumps(old)))
-    obs = tuning.collect_observations(lambda t: {"price": 11.0}, min_age_hours=1)
+    obs = tuning.collect_horizon_observations(
+        lambda t, called, px: {"return_pct": 10.0, "label_end": "2026-01-15T00:00:00+00:00"})
     assert obs and obs[0]["components"]["smart_money"] == 0.5
 
 

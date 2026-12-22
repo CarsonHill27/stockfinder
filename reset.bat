@@ -5,7 +5,7 @@ echo   This deletes StockFinder's Python environment at:
 echo       %LOCALAPPDATA%\StockFinder
 echo.
 echo   Your portfolio, watchlist, alerts and settings are NOT touched -
-echo   those live in this folder ^(data\ and config.yaml^).
+echo   those live separately in your user profile.
 echo.
 choice /c YN /m "   Delete the environment and start clean"
 if errorlevel 2 goto :eof

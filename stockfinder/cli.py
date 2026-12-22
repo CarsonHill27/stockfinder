@@ -17,14 +17,7 @@ from . import db
 from .config import CONFIG
 
 
-def _network_ok() -> bool:
-    try:
-        import requests
-        requests.get("https://www.reddit.com/r/stocks/hot.json?limit=1",
-                     headers={"User-Agent": "stockfinder/1.0"}, timeout=6)
-        return True
-    except Exception:
-        return False
+from .connectivity import network_ok as _network_ok
 
 
 def cmd_serve(args: argparse.Namespace) -> None:
@@ -140,23 +133,20 @@ def cmd_demo_history(args: argparse.Namespace) -> None:
 
 def cmd_tune(args: argparse.Namespace) -> None:
     """Show what the measured forward returns say the weights should be."""
-    from .engine import tuning
+    from .engine import report_card, risk, tuning
     from .sources import market
 
-    if args.demo or not _network_ok():
-        from .seed.sample_data import SAMPLE_QUOTES
-
-        def qfn(t):
-            q = SAMPLE_QUOTES.get(t.upper())
-            return {"ticker": t.upper(), **q} if q else None
-    else:
-        qfn = market.quote
-
-    res = tuning.analyse(qfn, min_age_hours=args.min_age_hours)
-    print(f"Observations with component data: {res['observations']}\n")
+    demo = args.demo or not _network_ok()
+    if demo and not args.demo:
+        print("⚠  Live sources unreachable, so only prices from stored scans are used "
+              "and nothing can be applied.\n")
+    res = report_card.tuning_analysis(
+        market.quote, lambda t: risk.daily_bars(t, demo=False, rng="1y"), demo=demo)
+    print(f"Finished {res['label_horizon_days']}-trading-day calls with component data: "
+          f"{res['observations']}\n")
 
     if res["correlations"]:
-        print("=== COMPONENT vs FORWARD RETURN (rank correlation) ===")
+        print("=== COMPONENT vs FORWARD RETURN (rank correlation, older calls) ===")
         for c in sorted(res["correlations"], key=lambda x: -x["spearman"]):
             sp = c["spearman"]
             bar = "█" * int(abs(sp) * 30)
@@ -166,33 +156,33 @@ def cmd_tune(args: argparse.Namespace) -> None:
 
     if not res["ok"]:
         print("No suggestion: " + res["reason"])
+        if args.apply:
+            raise SystemExit(1)
         return
 
     print("=== WEIGHTS ===")
-    print(f"  {'component':<18} {'current':>8} {'suggested':>10}   change")
-    for c in ["mention_volume", "mention_velocity", "social_sentiment",
-              "news_sentiment", "price_momentum"]:
+    print(f"  {'component':<18} {'current':>8} {'tested':>10}   change")
+    for c in tuning.COMPONENTS:
         cur, new = res["current"][c], res["suggested"][c]
-        d = new - cur
-        print(f"  {c:<18} {cur:>8.3f} {new:>10.3f}   {d:+.3f}")
+        print(f"  {c:<18} {cur:>8.3f} {new:>10.3f}   {new - cur:+.3f}")
 
-    ins = res.get("in_sample", {})
-    print(f"\n  in-sample score/return correlation: "
-          f"{ins.get('corr_current')} -> {ins.get('corr_suggested')}")
-    imp = res.get("improvement")
-    if imp:
-        print(f"  out-of-sample (train {imp['train_n']} / test {imp['test_n']}): "
-              f"{imp['corr_before']} -> {imp['corr_after']}  "
-              f"(delta {imp['delta']:+.4f})")
-        if imp["delta"] <= 0:
-            print("  ⚠  No out-of-sample improvement. The fit may just be noise.")
+    imp = res["improvement"]
+    print(f"\n  score/return correlation on the {imp['test_n']} newest calls "
+          f"(fitted on {imp['train_n']} older ones, {imp['embargoed']} overlapping left out):\n"
+          f"  current {imp['corr_before']:+.4f}, tested {imp['corr_after']:+.4f} "
+          f"(change {imp['delta']:+.4f})")
     print(f"  shrinkage step: {res['step']} (grows with sample size)")
 
-    if args.apply:
+    if not res["validated"]:
+        print(f"\n⚠  Not recommended: {res['reason']}")
+        if args.apply:
+            print("Nothing was applied.")
+            raise SystemExit(1)
+    elif args.apply:
         out = tuning.apply_weights(res["suggested"])
         print(f"\n✅ Applied. Weights written to {out['written_to']}")
     else:
-        print("\nRe-run with --apply to write these to config.yaml.")
+        print(f"\n{res['reason']}\nRe-run with --apply to write these to config.yaml.")
 
 
 def cmd_import(args: argparse.Namespace) -> None:
@@ -231,10 +221,8 @@ def main(argv: list[str] | None = None) -> None:
 
     tn = sub.add_parser("tune",
                         help="analyse forward returns and suggest scoring weights")
-    tn.add_argument("--apply", action="store_true", help="write suggestion to config.yaml")
+    tn.add_argument("--apply", action="store_true", help="write the suggestion to config.yaml if it passed validation")
     tn.add_argument("--demo", action="store_true")
-    tn.add_argument("--min-age-hours", type=float, default=12.0,
-                    dest="min_age_hours")
     tn.set_defaults(func=cmd_tune)
 
     ip = sub.add_parser("import-portfolio", help="import holdings from CSV")

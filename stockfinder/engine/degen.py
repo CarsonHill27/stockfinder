@@ -12,10 +12,28 @@ from typing import Any
 from ..config import CONFIG
 
 
+# Conservative symbol lists. Keep leveraged products eligible for risk flags.
+_BROAD = set("SPY IVV VOO QQQ QQQM IWM DIA VTI VT ITOT SCHB SPLG SPYM RSP".split())
+_LEVERAGED = set(("TQQQ SQQQ SOXL SOXS UVXY SPXL SPXU UPRO LABU LABD YINN FNGU "
+                  "BOIL KOLD JNUG NUGT DUST DPST TZA TNA FAS FAZ ERX ERY QLD QID SDS").split())
+_FUNDS = set(("ARKK ARKG XLF XLE XLK XLV XLU XLI XLP XLY XLB XLC XLRE GLD SLV USO UNG "
+              "TLT HYG GDX GDXJ SMH VGT VUG SCHD VYM IEF BND AGG VEA VWO EEM").split())
+
+
+def instrument_type(ticker: str) -> str:
+    if ticker in _BROAD:
+        return "broad_etf"
+    if ticker in _LEVERAGED:
+        return "leveraged_etp"
+    return "etf" if ticker in _FUNDS else "equity"
+
+
 def is_degen_candidate(*, price: float | None, mentions: int, degen_mentions: int,
                        rel_volume: float | None, velocity_spike: bool,
                        squeeze_chatter: bool, short_pct_float: float | None = None,
-                       unusual_calls: bool = False) -> bool:
+                       unusual_calls: bool = False, instrument: str = "equity") -> bool:
+    if instrument == "broad_etf":
+        return False
     cfg = CONFIG["degen"]
     if mentions < cfg["min_mentions"]:
         return False

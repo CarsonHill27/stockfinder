@@ -80,7 +80,7 @@ app.include_router(_movers_router)
 # v2.5 feature modules: each ships its own APIRouter in stockfinder/routes_<name>.py
 import importlib  # noqa: E402
 V25_MODULES = ("report", "health", "quality", "risk", "invest", "journal", "desk", "analyst", "quests", "brokerage", "pipeline", "story",
-               "chart", "screen", "book", "flow", "rules", "edge", "market")
+               "chart", "screen", "book", "flow", "rules", "edge", "market", "models")
 for _m in V25_MODULES:
     try:
         _mod = importlib.import_module(f"stockfinder.routes_{_m}")
@@ -763,33 +763,55 @@ async def api_export(what: str):
 
 
 @app.get("/api/tuning")
-async def api_tuning(min_age_hours: float = 12.0) -> dict:
+async def api_tuning() -> dict:
     return await asyncio.to_thread(_tuning_data)
 
 
-def _tuning_data(warm: bool = False):
-    from .engine import tuning
+def _tuning_fresh() -> dict:
+    from .engine import report_card
+    return report_card.tuning_analysis(report_card._app_quote_fn(), report_card._app_bars_fn())
 
-    def run():
-        _prefetch_quotes()
-        return tuning.analyse(_qfn(), 12.0)
+
+def _tuning_data(warm: bool = False):
     f = cache.warm if warm else cache.get
-    return f(_k("tuning"), 900, run, True)
+    # "_v2": results saved by older versions weren't validated the same way
+    return f(_k("tuning_v2"), 900, _tuning_fresh, True)
+
+
+def _tuning_refused(why: str) -> JSONResponse:
+    cache.invalidate(_k("tuning"))
+    return JSONResponse(status_code=409, content={"error": f"Not applied: {why}"})   # the page shows "error"
+
+
+def _tuning_apply(weights: dict):
+    """Write the suggested weights, after re-running the check on current data:
+    the panel may be showing an older result than the one that holds now."""
+    from .engine import tuning
+    try:
+        sent = {c: float(weights.get(c, 0.0)) for c in tuning.COMPONENTS}
+    except (TypeError, ValueError):
+        raise HTTPException(400, "Weights should be numbers")
+    now = _tuning_fresh()
+    if not now.get("validated"):
+        return _tuning_refused(now.get("reason") or "these weights have not been validated.")
+    if not all(abs(sent[c] - now["suggested"][c]) <= 1e-4 for c in tuning.COMPONENTS):
+        return _tuning_refused("the suggestion has changed since this page loaded. Review the new one first.")
+    try:
+        res = tuning.apply_weights(now["suggested"])
+    except Exception as e:
+        raise HTTPException(500, f"Could not write config: {e}")
+    cache.invalidate(_k("tuning"))
+    _tuning_data(warm=True)      # so the panel reloads against the new weights
+    return res
 
 
 @app.post("/api/tuning/apply")
-async def api_tuning_apply(req: Request) -> dict:
-    from .engine import tuning
+async def api_tuning_apply(req: Request):
     body = await req.json()
-    weights = body.get("weights")
+    weights = body.get("weights") if isinstance(body, dict) else None
     if not isinstance(weights, dict) or not weights:
         raise HTTPException(400, "No weights supplied")
-    try:
-        res = tuning.apply_weights(weights)
-        cache.invalidate(_k("tuning"))
-        return res
-    except Exception as e:
-        raise HTTPException(500, f"Could not write config: {e}")
+    return await asyncio.to_thread(_tuning_apply, weights)
 
 
 # --------------------------------------------------------------- settings ----

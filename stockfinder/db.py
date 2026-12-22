@@ -161,6 +161,13 @@ CREATE TABLE IF NOT EXISTS watch_archive (
     removed_spy REAL
 );
 
+CREATE TABLE IF NOT EXISTS sec_forms (  -- parsed Form 4s: a filed form never changes
+    url TEXT PRIMARY KEY,
+    version INTEGER NOT NULL,
+    trades TEXT NOT NULL,
+    saved_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_apify_job ON apify_runs(job, id);
 CREATE INDEX IF NOT EXISTS idx_signals_ticker ON signals(ticker);
 CREATE INDEX IF NOT EXISTS idx_signals_scan ON signals(scan_id);
@@ -406,6 +413,28 @@ def ticker_history(ticker: str, limit: int = 60) -> list[dict]:
         return [row_to_dict(r) for r in rows]
 
 
+def daily_source_counts(depth: str, now: datetime | None = None) -> tuple[str | None, dict]:
+    """Nearest live scan of the same depth within two hours of one day ago."""
+    target = (now or datetime.now(timezone.utc)) - timedelta(days=1)
+    gap = timedelta(hours=2)
+    with get_conn() as conn:
+        scan = conn.execute(
+            """SELECT id, ran_at FROM scans
+               WHERE kind='full' AND ran_at BETWEEN ? AND ? AND json_valid(summary)
+                 AND json_extract(summary, '$.used_demo') = 0
+                 AND json_extract(summary, '$.depth') = ?
+               ORDER BY abs(julianday(ran_at) - julianday(?)), id DESC LIMIT 1""",
+            ((target-gap).isoformat(), (target+gap).isoformat(), depth, target.isoformat())
+        ).fetchone()
+        if not scan:
+            return None, {}
+        rows = conn.execute(
+            """SELECT ticker, json_extract(detail, '$.source_counts') AS counts
+               FROM signals WHERE scan_id=? AND json_valid(detail)
+               AND json_type(detail, '$.source_counts')='object'""", (scan["id"],))
+        return scan["ran_at"], {r["ticker"]: json.loads(r["counts"]) for r in rows}
+
+
 def prior_mentions(ticker: str) -> int:
     """Mentions from the most recent prior scan (for velocity).
 
@@ -557,6 +586,32 @@ def earnings_settled(limit: int = 100) -> list[dict]:
             """SELECT * FROM earnings_snapshots WHERE actual_pct IS NOT NULL
                ORDER BY report_date DESC LIMIT ?""", (limit,)).fetchall()
     return [row_to_dict(r) for r in rows]
+
+
+# --- SEC filings already read ------------------------------------------------
+def sec_form_get(url: str, version: int) -> list[dict] | None:
+    try:
+        with get_conn() as conn:
+            r = conn.execute("SELECT trades FROM sec_forms WHERE url=? AND version=?", (url, version)).fetchone()
+        return json.loads(r["trades"]) if r else None
+    except (sqlite3.Error, ValueError):       # only a cache: fall back to EDGAR
+        return None
+
+
+def sec_form_put(url: str, version: int, trades: list[dict]) -> None:
+    try:
+        with _lock, get_conn() as conn:
+            conn.execute("INSERT OR REPLACE INTO sec_forms (url, version, trades, saved_at) VALUES (?,?,?,?)",
+                         (url, version, json.dumps(trades), now_iso()))
+    except sqlite3.Error:
+        pass
+
+
+def prune_sec_forms(days: int = 800) -> None:
+    """The longest look-back is two years; older filings are never asked for again."""
+    with _lock, get_conn() as conn:
+        conn.execute("DELETE FROM sec_forms WHERE saved_at < ?",
+                     ((datetime.now(timezone.utc) - timedelta(days=days)).isoformat(),))
 
 
 # --- tiny key/value store (cached snapshots: pulse, earnings, etc.) ---------

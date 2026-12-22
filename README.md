@@ -6,7 +6,6 @@
 
 **A self-hosted stock research desk that runs as a full-screen desktop app you can pin to your taskbar.**
 
-[![tests](https://github.com/CarsonHill27/stockfinder/actions/workflows/tests.yml/badge.svg)](https://github.com/CarsonHill27/stockfinder/actions/workflows/tests.yml)
 ![version](https://img.shields.io/badge/version-3.2.0-FFB338)
 ![python](https://img.shields.io/badge/python-3.10–3.14-3776ab)
 ![platform](https://img.shields.io/badge/platform-Windows%20·%20macOS%20·%20Linux-555)
@@ -38,7 +37,8 @@ Everything runs locally. The server only listens on `127.0.0.1`, and your API ke
 | **Edge lab** | Asks whether the signals predict anything: calibration by score band, information coefficient per component, how fast an edge fades, what waiting a day costs, which exits would have worked, and your own trades against their plans |
 | **Market regime & rotation** | A scored risk-on / risk-off model with every reading shown and what followed past regimes, a sector rotation graph, and a morning brief that splits each move into market, sector and the stock itself |
 | **Market map & Compare** | A full-screen treemap of sectors, your holdings or scanned stocks, coloured by any of several measures; multi-ticker charts with drawdowns, monthly returns, rolling correlation and price ratios |
-| **Ask the desk** | An AI analyst (uses your Anthropic key) that sees your scans, charts, portfolio risk, the market regime, watchlist and journal, always gives the bear case, and explains the terms it uses |
+| **Ask the desk** | Ask a local model or Claude about scans, charts, portfolio risk, the market regime, watchlist and journal |
+| **Scoring lab** | Compare seven rankings on the same scan, review saved picks and measure forward returns against SPY |
 | **Quests** | MMO-style achievements for good habits like sizing, journaling, diversifying and reviewing. Nothing rewards trading volume or returns |
 | **Multi-source signals** | Reddit, ApeWisdom, StockTwits and 23 news feeds, plus X, TikTok, YouTube, congress trades and Finviz insider buys through Apify |
 | **0–100 Signal Score** | Six components (volume, velocity, social and news sentiment, momentum, smart money), with weights you can tune from forward returns |
@@ -97,7 +97,15 @@ On Windows, `start.bat` runs from source with a console that shows errors; `run.
 
 ## Configuration
 
-Settings live in **`config.yaml`** next to the app. It's created on first run, you edit it from the Settings page, and it **is never committed** (see `.gitignore`). `config.example.yaml` documents every option.
+Settings and database files live in a private user folder outside the source tree. Settings use built-in defaults until saved. Use **Settings** or copy `config.example.yaml` to `config.yaml` in that folder.
+
+| Platform | Default storage folder |
+|---|---|
+| Windows | `%LOCALAPPDATA%\StockFinderData` |
+| macOS | `~/Library/Application Support/StockFinder` |
+| Linux | `$XDG_DATA_HOME/stockfinder` or `~/.local/share/stockfinder` |
+
+Set `STOCKFINDER_HOME` to an absolute directory to use a separate profile. Desktop and CLI share the same profile by default. For an older installation, close the app and back up the old `data` directory and `config.yaml`. Move both into the new profile before first launch. If the destination already contains data, use a separate profile to avoid overwriting it.
 
 | Key / service | Needed? | Unlocks |
 |---|---|---|
@@ -129,7 +137,7 @@ Every ticker gets a 0–100 **Signal Score**:
 | Component | Measures |
 |---|---|
 | Mention volume | how much chatter, across every platform (log-scaled) |
-| Mention velocity | chatter now vs the last scan (or ApeWisdom's 24h-ago count) |
+| Mention velocity | ApeWisdom’s day-over-day counts, otherwise matching sources at the same depth 22–26 hours earlier |
 | Social sentiment | VADER + a WSB slang lexicon, with StockTwits bull/bear labels |
 | News sentiment | tone of real headlines |
 | Price momentum | 5-day / 1-month / 3-month returns |
@@ -138,7 +146,19 @@ Every ticker gets a 0–100 **Signal Score**:
 Ratings: **Strong Buy** ≥ 75 · **Buy** ≥ 60 · **Watch** ≥ 45 · **Neutral** ≥ 30 · **Avoid**.
 High-risk meme names go in a separate **Degen** section with risk tiers and position-size warnings.
 
-The **Performance** tab tracks how past calls did. The tuner suggests new weights and tests them on data it didn't fit, and source backtests show which feeds have any edge.
+The **Performance** tab uses the report card’s holding period for weight tuning. It removes overlapping training outcomes before testing on newer calls. The app and CLI only apply the tested weights when validation passes on live history. Demo results are illustrative.
+
+### Scoring lab
+
+Run a new scan, then open **System → Scoring lab**. Switch between the original signal, attention, opportunity, day, swing, long term and speculation rankings. The original six-factor signal still sets ratings, subject to the company quality cap. The experimental models do not change alerts or place trades.
+
+Opportunity starts at 50. Company quality carries 30% of the weight, momentum 20%, one-month strength relative to SPY 15%, insider trades 10%, options 10%, news 10% and social sentiment 5%. Missing factors contribute zero movement. Coverage is the sum of available factor weights. A high percentage only means more inputs were observed. Open a ticker for the research brief, missing evidence and dated catalysts.
+
+The replay selector uses the next market open after each eligible live scan. The lab keeps the first scan for each of the last 60 eligible opens and evaluates each model's five highest-ranked priced symbols over 1, 5, 10 and 20 trading sessions. Results use gross open-to-open returns with matching SPY prices. Repeated names and overlapping windows make observations dependent. Check priced versus eligible counts. Old scans without saved model scores and demo scans are excluded.
+
+### Optional local chat
+
+If you already run a local chat completions server, set `desk_local_model` to its installed model name and `desk_local_port` to its port in `config.yaml`, then restart StockFinder. Ask the desk sends the question, conversation and selected app context to `http://127.0.0.1:<port>/v1/chat/completions`. Choose a trusted server configured for local inference. The app disables redirects and environment proxies for this request. A local failure never retries through Claude. Leave the model empty to use the existing Claude or demo path. Separate Claude features such as Explain this still require their own key.
 
 ## Project layout
 
@@ -162,7 +182,7 @@ tests/                   741 offline tests
 docs/screenshots/        README images
 ```
 
-Your data stays local and untracked: `config.yaml` (settings and keys), `data/stockfinder.db` (scans, portfolio, journal, long-term lots, alerts) and `data/stockfinder.log`.
+The private user folder contains `config.yaml` (settings and keys), `data/stockfinder.db` (scans, portfolio, journal, long-term lots, alerts) and `data/stockfinder.log`.
 
 ## Development
 

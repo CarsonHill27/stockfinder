@@ -25,11 +25,13 @@ def norm_volume(mentions: int, max_mentions: int) -> float:
 
 
 def norm_velocity(mentions: int, prior: int) -> float:
-    """Acceleration of chatter vs the previous scan. New tickers get a boost."""
+    """Change against a comparable sample. Missing history carries no direction."""
     if prior <= 0:
-        return 0.6 if mentions >= 3 else 0.3  # brand-new chatter = mildly positive
+        return 0.5
+    if mentions <= 0:
+        return 0.0
     ratio = mentions / prior
-    # ratio 1 => 0.5 (flat), 2x => ~0.75, 3x+ => ~1.0, 0.5x => ~0.25
+    # ratio 1 => 0.5 (flat), 2x => 0.75, 4x+ => 1.0, 0.5x => 0.25
     return _clamp01(0.5 + math.log2(ratio) / 4.0)
 
 
@@ -46,11 +48,12 @@ def norm_momentum(mom: float) -> float:
 def composite_score(*, mentions: int, max_mentions: int, prior_mentions: int,
                     social_sentiment: float, news_sentiment: float,
                     momentum: float, smart_money: float = 0.0,
-                    weights: dict | None = None) -> dict[str, Any]:
+                    weights: dict | None = None, velocity_mentions: int | None = None) -> dict[str, Any]:
     w = weights or CONFIG["weights"]
     comp = {
         "mention_volume": norm_volume(mentions, max_mentions),
-        "mention_velocity": norm_velocity(mentions, prior_mentions),
+        "mention_velocity": norm_velocity(mentions if velocity_mentions is None else velocity_mentions,
+                                          prior_mentions),
         "social_sentiment": norm_sentiment(social_sentiment),
         "news_sentiment": norm_sentiment(news_sentiment),
         "price_momentum": norm_momentum(momentum),

@@ -11,20 +11,21 @@ import yaml
 
 
 def _app_root() -> Path:
-    """Where the app's *writable* files live (config.yaml, data/).
+    """Private runtime files are independent of the checkout or executable."""
+    override = os.environ.get("STOCKFINDER_HOME")
+    if override:
+        return Path(override).expanduser().resolve()
+    if sys.platform == "win32":
+        local = os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local"
+        return Path(local) / "StockFinderData"
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "StockFinder"
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "stockfinder"
 
-    Frozen by PyInstaller, __file__ points inside the temp extraction dir, which
-    Windows deletes on exit — the database, portfolio and alert history would
-    silently vanish every time the app closed. When frozen we anchor to the
-    folder holding the executable instead, so data sits next to StockFinder.exe
-    and persists.
-    """
-    if getattr(sys, "frozen", False):
-        return Path(sys.executable).resolve().parent
-    return Path(__file__).resolve().parent.parent
 
-
+APP_DIR = Path(__file__).resolve().parent.parent
 ROOT = _app_root()
+ROOT.mkdir(mode=0o700, parents=True, exist_ok=True)
 DATA_DIR = ROOT / "data"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 

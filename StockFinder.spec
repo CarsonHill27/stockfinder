@@ -3,6 +3,7 @@
 
 Build on Windows:   build_exe.bat   (or: pyinstaller StockFinder.spec --noconfirm)
 """
+from pathlib import Path
 from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
 
 datas = [
@@ -17,7 +18,15 @@ hidden = [
     'uvicorn.protocols.websockets', 'uvicorn.protocols.websockets.auto',
     'uvicorn.lifespan', 'uvicorn.lifespan.on', 'uvicorn.lifespan.off',
     'vaderSentiment', 'feedparser', 'yaml', 'tzdata',
-] + collect_submodules('stockfinder')
+]
+
+# The console-script entry point may not have the checkout on sys.path
+# until Analysis starts. Discover dynamic routers from the spec directory.
+project = Path(SPECPATH)
+routers = {"stockfinder." + p.stem for p in (project / "stockfinder").glob("routes_*.py")}
+if not routers:
+    raise RuntimeError("No StockFinder API routers found")
+hidden.extend(sorted(routers))
 
 # Desktop shell — bundled only if installed, so the build never hard-fails on it.
 for pkg in ('webview', 'pystray', 'clr_loader', 'pythonnet', 'PIL'):
@@ -35,7 +44,7 @@ except Exception:
 
 a = Analysis(
     ['launcher.py'],
-    pathex=[],
+    pathex=[str(project)],
     binaries=binaries,
     datas=datas,
     hiddenimports=hidden + ['clr'],
@@ -46,6 +55,10 @@ a = Analysis(
               'notebook', 'IPython', 'pandas', 'numpy', 'yfinance', 'scipy'],
     noarchive=False,
 )
+missing = routers.difference(name for name, _, _ in a.pure)
+if missing:
+    raise RuntimeError("Missing API routers in desktop build: " + ", ".join(sorted(missing)))
+
 pyz = PYZ(a.pure, a.zipped_data)
 
 exe = EXE(

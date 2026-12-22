@@ -133,7 +133,7 @@ def _upside(r, c):
 
 
 def _mention_change(r, c):
-    x = _div(r.get("mentions"), r.get("prior_mentions"))
+    x = _div(r.get("velocity_mentions", r.get("mentions")), r.get("prior_mentions"))
     return None if x is None else (x - 1) * 100
 
 
@@ -204,8 +204,8 @@ _ALL = [
     F("streak", "Buy streak (days)", "num", "Score", _streak, "Scan days in a row rated Buy or better", ("streak_days", "buy_streak"), ctx=True, term="signal_streak"),
     # crowd
     F("mentions", "Mentions", "num", "Crowd", _row("mentions"), "This scan, all sources", term="mention_volume"),
-    F("prior_mentions", "Mentions last scan", "num", "Crowd", _row("prior_mentions")),
-    F("velocity", "Mention velocity (x)", "num", "Crowd", lambda r, c: _div(r.get("mentions"), r.get("prior_mentions")), "Mentions ÷ last scan's. 2 = doubled", ("mention_ratio",), term="mention_velocity"),
+    F("prior_mentions", "Comparable mentions a day ago", "num", "Crowd", _row("prior_mentions")),
+    F("velocity", "Mention velocity (x)", "num", "Crowd", lambda r, c: _div(r.get("velocity_mentions", r.get("mentions")), r.get("prior_mentions")), "Mentions ÷ matched source counts a day ago. 2 = doubled", ("mention_ratio",), term="mention_velocity"),
     F("mention_change", "Mention change %", "num", "Crowd", _mention_change, "vs the previous scan"),
     F("spike", "Mention spike", "bool", "Crowd", _flag("velocity_spike"), "Mentions at least doubled", ("velocity_spike",)),
     F("sentiment", "Social sentiment", "num", "Crowd", _row("social_sentiment"), "-1 bearish to +1 bullish", ("social", "social_sentiment"), term="sentiment"),

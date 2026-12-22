@@ -386,14 +386,16 @@ def _c_rating(p, f, mem):
 
 
 def _c_mentions(p, f, mem):
-    now, was = f.field("mentions"), f.field("prior_mentions")
+    now = f.field("velocity_mentions" if "velocity_mentions" in (f.row or {}) else "mentions")
+    was = f.field("prior_mentions")
     if now is None or not was:
         return None, "no earlier mention count"
     return now >= p["min"] and now >= p["x"] * was, f"{now:.0f} mentions vs {was:.0f} before ({now / was:.1f}x)"
 
 
 def _c_sentiment(p, f, mem):
-    x, n = f.field("social_sentiment"), f.field("mentions")
+    x = f.field("social_sentiment")
+    n = f.field("social_count" if "social_count" in (f.row or {}) else "mentions")
     if x is None or (n or 0) < 3:
         return None, "fewer than 3 posts to read"
     return _crossed(mem, x, f, p["way"] == "up", band=0.1), f"sentiment {x:+.2f} across {n:.0f} mentions"
@@ -502,8 +504,8 @@ CONDS: dict[str, Cond] = {
     "rating": Cond("Signal rating changes", "signals", [_pick("way", [("up", "upgrade"), ("down", "downgrade"), ("any", "either way")])],
                    _c_rating, lambda p: {"up": "its signal rating is upgraded", "down": "its signal rating is downgraded",
                                          "any": "its signal rating changes"}[p["way"]], testable=False, edge=True, news="scan"),
-    "mentions": Cond("Mentions spike", "signals", [_f("x", "at least", 3, 1.1, 100, "x the last scan"), _f("min", "and at least", 10, 1, 1e5, "mentions", True)],
-                     _c_mentions, lambda p: f"mentions jump to {_g(p['x'])}x the previous scan or more (at least {p['min']})", testable=False, news="scan"),
+    "mentions": Cond("Mentions spike", "signals", [_f("x", "at least", 3, 1.1, 100, "x the comparable count a day ago"), _f("min", "and at least", 10, 1, 1e5, "mentions", True)],
+                     _c_mentions, lambda p: f"mentions jump to {_g(p['x'])}x the comparable count a day ago or more (at least {p['min']})", testable=False, news="scan"),
     "sentiment": Cond("Sentiment flips", "signals", [_pick("way", [("up", "to bullish"), ("down", "to bearish")])],
                       _c_sentiment, lambda p: f"social sentiment flips to {'bullish' if p['way'] == 'up' else 'bearish'}", testable=False, edge=True,
                       help="Past ±0.1, with at least 3 posts, so one loud post can't flip it."),

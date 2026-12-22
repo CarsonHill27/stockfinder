@@ -246,7 +246,6 @@ SF.views.pipeline = {icon:'pipe', label:'Pipeline', section:'Yours', before:'por
   sub:'Every idea from first look to final review, each with one next step', render};
 SF.cmds.push({label:'Open pipeline', icon:'pipe', hint:'page', run:()=>go('pipeline')});
 SF.cmds.push({label:'Trade inbox', icon:'inbox', hint:'page', run:async()=>{ go('pipeline'); setTimeout(()=>{ const b=$('#plInbox'); if(b) b.scrollIntoView({block:'start'}); else toast('The trade inbox is empty. Nothing new from your broker.'); }, 700); }});
-SF.prefetch.push('/api/today');
 SF.learnCats.push(['flow','Your workflow','pipe']);
 SF.terms.push(
   {id:'investing_loop', term:'The investing loop (pipeline)', cat:'flow',

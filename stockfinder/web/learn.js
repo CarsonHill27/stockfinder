@@ -42,8 +42,8 @@ const TERMS = [
 {id:'mention_volume', term:'Mention volume', cat:'scoring', short:'How much a ticker is being talked about right now, across every source (log-scaled).',
  body:'Counts posts, comments, StockTwits messages, tweets, TikToks, videos and headlines. It\'s log-scaled so 500 mentions isn\'t treated as 100× better than 5.',
  why:'Attention tends to come before volatility. Little-known names suddenly getting talked about are often the interesting ones.', watch:'Mega-caps (NVDA, TSLA) are always mentioned. High volume alone means little for them.', where:['signals','Signals → Mentions'], related:['mention_velocity','signal_score']},
-{id:'mention_velocity', term:'Mention velocity', cat:'scoring', short:'Chatter now vs the previous scan (or vs 24h ago from ApeWisdom). Rising fast = attention building.',
- body:'Velocity compares this scan\'s mentions with the last one. On the first sighting it borrows ApeWisdom\'s "24 hours ago" count. A <b>mention spike</b> (flame icon) means mentions multiplied past your degen spike threshold.',
+{id:'mention_velocity', term:'Mention velocity', cat:'scoring', short:'Compares chatter from matched sources about a day apart.',
+ body:'Only sources with a usable baseline count toward velocity. ApeWisdom supplies its own day-ago count. Without a baseline, the ratio is unavailable and the signal uses a neutral reading. A <b>mention spike</b> (flame icon) means mentions multiplied past your degen spike threshold.',
  why:'The <i>change</i> in attention usually matters more than the level.', watch:'Spikes also happen on bad news, and in pump campaigns.', where:['signals','Signals → flame icon'], related:['mention_volume','pump']},
 {id:'momentum', term:'Price momentum', cat:'scoring', short:'Blend of 1-week, 1-month and 3-month returns. Positive = the stock has been rising.',
  body:'Weighted 50% on 5-day, 30% on 1-month and 20% on 3-month change. Momentum is one of the most researched effects in markets: winners tend to keep winning for a while, until they don\'t.',
@@ -211,7 +211,7 @@ const TERMS = [
 
 // ------------------------------------------------------------------ risk --
 {id:'degen', term:'Degen play', cat:'risk', short:'A speculative meme or momentum bet, sized like a lottery ticket. Expect wild swings either way.',
- body:'Flagged when 2+ signals stack: low price, heavy degen-sub chatter, volume surge, mention spike, squeeze talk, ≥20% short interest, unusual call buying. Each gets a <b>risk tier</b> (Moderate → Extreme) and a position-size warning.',
+ body:'Known broad-market ETFs are exempt. Other names with enough mentions are flagged when 2+ signals stack: low price, heavy degen-sub chatter, volume surge, mention spike, squeeze talk, ≥20% short interest, unusual call buying. Each gets a <b>risk tier</b> (Moderate → Extreme) and a position-size warning.',
  why:'Separates gambling from investing so the main Signals list stays cleaner.', watch:'Treat any money here as already gone. Never average down on a degen play.', where:['degen','Degen plays'], related:['risk_tier','position_size','pump']},
 {id:'risk_tier', term:'Risk tier / risk score', cat:'risk', short:'0–100 danger rating for degen plays: price band, market cap, float, volume, run-up, short interest, dilution.',
  body:'MODERATE <40 · ELEVATED 40–59 · HIGH 60–79 · EXTREME 80+. Reasons are listed on each card.',
