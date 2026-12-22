@@ -657,7 +657,8 @@ def _ratings(conn, tables, tk, demo, events, lines) -> None:
 
 
 def _alerts(conn, tables, tk, demo, events, lines) -> None:
-    for r in conn.execute("SELECT created_at, message, price FROM alerts_log WHERE ticker=? ORDER BY id DESC LIMIT 100", (tk,)):
+    for r in conn.execute("SELECT created_at, message, price FROM alerts_log WHERE ticker=? AND (COALESCE(demo,0)=0 OR ?) "
+                          "ORDER BY id DESC LIMIT 100", (tk, int(demo))):
         _ev(events, r["created_at"], "alerts", "alert", "Alert fired", r["message"], r["price"], "amb")
 
 

@@ -192,7 +192,7 @@ const TITLES = {dashboard:['Dashboard','The tape, your book and today\'s top sig
   buzz:['Social buzz','Reddit · StockTwits · X · TikTok · YouTube'], smart:['Smart money','Insiders · Congress · unusual options · analysts'],
   earnings:['Earnings','Upcoming reports, with your holdings first'], crypto:['Crypto','Trending coins and crypto chatter'],
   portfolio:['Portfolio','Holdings, P/L and sell rules'], watch:['Watchlist','Names you\'re stalking'],
-  alerts:['Alerts','Sell rules, watchlist targets, gaps and extended-hours moves'],
+  alerts:['Alerts','What fired, and the rules that watch for you'],
   perf:['Performance','Did the calls work? Auto-tune the weights from real returns'],
   learn:['Learning hub','What every number means. Hover any dotted label in the app for a quick definition'],
   settings:['Settings','Sources, Apify, keys, notifications, schedule & the desktop app']};
@@ -361,8 +361,9 @@ async function pollScan(){
   }
 }
 function pushNotify(alerts){
-  if(!('Notification' in window) || Notification.permission!=='granted' || STATE.cfg.desktop) return;
-  try{ new Notification('StockFinder: '+(alerts.length===1?alerts[0].ticker+' sell signal':alerts.length+' sell signals'),
+  alerts=alerts.filter(a=>a.push!==false);       // rules set to inbox only
+  if(!alerts.length || STATE.cfg.demo_mode || !('Notification' in window) || Notification.permission!=='granted' || STATE.cfg.desktop) return;
+  try{ new Notification('StockFinder: '+(alerts.length===1?alerts[0].ticker+' alert':alerts.length+' alerts'),
     {body: alerts.slice(0,4).map(a=>a.message).join('\n'), icon:'/static/icons/icon-192.png'}); }catch{}
 }
 async function loadRecs(){
@@ -769,22 +770,7 @@ function openModal(html){ $('#sfModalBody').innerHTML=html; $('#sfModal').classL
 function closeModal(){ $('#sfModal')?.classList.remove('open'); }
 
 // ============================================================ watchlist ====
-async function loadWatch(){
-  loading();
-  const [d, mv]=await Promise.all([api('/api/watchlist'), moversMap()]), list=d.watchlist||[]; STATE.watchN=list.length; STATE.watched=new Set(list.map(w=>w.ticker)); updateCounts();
-  V().innerHTML=`<div class="panel">
-    <form class="toolbar" onsubmit="return addWatch(event)" style="align-items:end">
-      <label class="f">Ticker<input id="wT" placeholder="NVDA" required style="width:90px"></label>
-      <label class="f">Target price<input id="wP" type="number" step="any" placeholder="optional" style="width:110px"></label>
-      <label class="f">Note<input id="wN" placeholder="optional" style="width:240px"></label><button class="primary" type="submit">${ic('plus',13)} Add</button></form>
-    <div style="overflow-x:auto"><table><thead><tr><th>Ticker</th><th>Price</th><th>Day</th><th>Ext. hrs${Q('extended_hours')}</th><th>30d</th><th>Target</th><th>To target</th><th>Signal</th><th>Note</th><th></th></tr></thead><tbody>
-    ${list.map(w=>`<tr><td>${tkLink(w.ticker)}</td><td class="num">${money(w.price)}</td><td class="num ${cls(w.day_change_pct)}">${pct(w.day_change_pct)}</td><td class="num">${extCell(mv[w.ticker])}</td>
-      <td>${miniSpark(w.spark)}</td><td class="num">${w.target_price?money(w.target_price):'—'}</td><td class="num ${w.to_target_pct!=null&&Math.abs(w.to_target_pct)<=3?'amb':cls(w.to_target_pct)}">${pct1(w.to_target_pct)}</td>
-      <td>${w.rating?`<span class="rating ${ratingClass(w.rating)}">${esc(w.rating)} ${w.score}</span>`:'<span class="mutc">—</span>'}</td><td>${esc(w.note||'')}</td>
-      <td><button class="sm danger" onclick='delWatch(${JSON.stringify(w.ticker)})'>✕</button></td></tr>`).join('')||`<tr><td colspan="10" class="empty">Nothing on your watchlist yet. Add a name above${watchIdeas()}</td></tr>`}
-    </tbody></table></div></div>`;
-}
-async function addWatch(e){ e.preventDefault(); await post('/api/watchlist/add',{ticker:$('#wT').value,target_price:$('#wP').value,note:$('#wN').value}); toast('Added'); await loadWatch(); return false; }
+function loadWatch(){ return SFRules.loadWatch(); }      // the desk itself lives in mods/rules.js
 async function addWatchQuick(tk){ await post('/api/watchlist/add',{ticker:tk}); STATE.watched.add(tk); STATE.watchN=STATE.watched.size; updateCounts(); toast(tk+' added to your watchlist'); window.SFS?.refresh?.(); }
 // empty-watchlist helper: one-click adds from the top non-degen signals
 function watchIdeas(){
@@ -807,19 +793,9 @@ async function delWatch(tk){
 
 // =============================================================== alerts ====
 async function refreshAlerts(){ try{ STATE.alerts=(await api('/api/alerts')).alerts||[]; updateCounts(); }catch{} }
-async function loadAlerts(){
-  await refreshAlerts();
-  const icon={take_profit:['target','pos'],stop_loss:['shield','neg'],trailing_stop:['trend','amb'],sentiment_reversal:['buzz','amb'],target_hit:['target','pos'],gap:['gap','amb'],ext_move:['moon','amb']};
-  const label={take_profit:'Take profit',stop_loss:'Stop loss',trailing_stop:'Trailing stop',sentiment_reversal:'Sentiment flip',target_hit:'Target hit',gap:'Gap at open',ext_move:'Extended-hours move'};
-  for(const [k,m] of Object.entries((window.SF&&SF.alertKinds)||{})){ icon[k]=[m.icon||'alerts',m.tone||'amb']; label[k]=m.label||k; }
-  V().innerHTML=`<div class="panel"><div class="panel-h"><h2>${ic('alerts',15)}Active alerts</h2><span class="sub">sell rules, watchlist targets, ${T('gap','gaps')} & ${T('extended_hours','extended-hours moves')} · also pushed to desktop / Discord / ntfy</span>
-    ${STATE.alerts.length>1?'<span class="spacer"></span><button class="sm" onclick="ackAll()">Dismiss all</button>':''}</div>
-    <table><tbody>${STATE.alerts.map(a=>`<tr><td class="${(icon[a.kind]||[])[1]||''}">${ic((icon[a.kind]||['alerts'])[0],15)}</td><td>${SYS_TICKERS.has(a.ticker)?`<span class="mutc">${esc(a.ticker)}</span>`:tkLink(a.ticker)}</td><td><span class="chip">${label[a.kind]?(a.kind==='gap'?T('gap',label[a.kind]):a.kind==='ext_move'?T('extended_hours',label[a.kind]):label[a.kind]):esc(a.kind)}</span></td><td class="wrap">${esc(a.message)}</td>
-      <td class="mutc">${esc(new Date(a.created_at).toLocaleString())}</td><td><button class="sm" onclick="ackAlert(${a.id})">Dismiss</button></td></tr>`).join('')
-      ||'<tr><td class="empty">No active alerts. Sell signals appear here after scans.</td></tr>'}</tbody></table></div>`;
-}
-async function ackAll(){ for(const a of STATE.alerts) await api('/api/alerts/ack/'+a.id,{method:'POST'}); await loadAlerts(); }
-async function ackAlert(id){ await api('/api/alerts/ack/'+id,{method:'POST'}); await loadAlerts(); }
+function loadAlerts(){ return SFRules.loadAlerts(); }
+function ackAll(){ return SFRules.ackAll(); }
+function ackAlert(id){ return SFRules.ackAlert(id); }
 
 // ========================================================== performance ====
 const COMP_LABEL={mention_volume:'Mention volume',mention_velocity:'Mention velocity',social_sentiment:'Social sentiment',

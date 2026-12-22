@@ -620,14 +620,14 @@ def run_scan(demo: bool = False, notify=None, depth: str | None = None,
     try:
         pf = portfolio_engine.value_portfolio(quote_fn=_pf_quote)
         signal_by_ticker = {r["ticker"]: r for r in rows}
-        fired = alert_engine.evaluate(pf["holdings"], signal_by_ticker)
+        fired = alert_engine.evaluate(pf["holdings"], signal_by_ticker, demo=used_demo)
         if fired and notify:
             notify(fired)
     except Exception:
         pass
     targets: list[dict] = []
     try:
-        targets = alert_engine.evaluate_watchlist(db.list_watch(), _pf_quote)
+        targets = alert_engine.evaluate_watchlist(db.list_watch(), _pf_quote, demo=used_demo)
     except Exception:
         pass
 

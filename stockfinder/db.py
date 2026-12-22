@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import sys
 import threading
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -101,6 +102,64 @@ CREATE TABLE IF NOT EXISTS earnings_snapshots (
     UNIQUE(ticker, report_date)
 );
 
+CREATE TABLE IF NOT EXISTS alert_rules (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    scope TEXT NOT NULL,                 -- ticker / watchlist / group / holdings / scan
+    scope_value TEXT,                    -- the ticker, or a watch_groups id
+    logic TEXT NOT NULL DEFAULT 'all',   -- all / any
+    conds TEXT NOT NULL,                 -- JSON list, see engine/rules.py CONDS
+    note TEXT DEFAULT '',
+    repeat TEXT NOT NULL DEFAULT 'rearm',-- once / rearm / while_true
+    cooldown_h REAL NOT NULL DEFAULT 24,
+    skip_first INTEGER DEFAULT 0,        -- already true on the first look: note it, don't alert
+    severity TEXT DEFAULT 'medium',
+    push INTEGER DEFAULT 1,
+    enabled INTEGER DEFAULT 1,
+    expires_on TEXT,
+    snoozed_until TEXT,
+    rev INTEGER NOT NULL DEFAULT 1,      -- bumped when the logic changes, so an in-flight check can't save stale state
+    created_at TEXT NOT NULL,
+    updated_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS rule_state (  -- what each rule last saw per ticker (edge detection survives restarts)
+    rule_id INTEGER NOT NULL,
+    ticker TEXT NOT NULL,
+    demo INTEGER NOT NULL DEFAULT 0,
+    truth INTEGER,                       -- 1 / 0 / NULL = no complete reading yet
+    state TEXT,                          -- JSON: per-condition memory and last values
+    last_eval TEXT,
+    last_fired TEXT,
+    fires INTEGER DEFAULT 0,
+    PRIMARY KEY (rule_id, ticker, demo)
+);
+
+CREATE TABLE IF NOT EXISTS watch_groups (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    color TEXT,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS watch_members (
+    group_id INTEGER NOT NULL,
+    ticker TEXT NOT NULL,
+    PRIMARY KEY (group_id, ticker)
+);
+
+CREATE TABLE IF NOT EXISTS watch_archive (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ticker TEXT NOT NULL,
+    watch TEXT NOT NULL,                 -- JSON: the watchlist row as it was
+    groups TEXT DEFAULT '[]',
+    reason TEXT,
+    detail TEXT DEFAULT '',
+    removed_at TEXT NOT NULL,
+    removed_price REAL,                  -- filled in from live prices only
+    removed_spy REAL
+);
+
 CREATE INDEX IF NOT EXISTS idx_apify_job ON apify_runs(job, id);
 CREATE INDEX IF NOT EXISTS idx_signals_ticker ON signals(ticker);
 CREATE INDEX IF NOT EXISTS idx_signals_scan ON signals(scan_id);
@@ -126,9 +185,29 @@ def get_conn() -> Iterator[sqlite3.Connection]:
         conn.close()
 
 
+# Columns added after a table first shipped: (table, column, type).
+ADDED_COLUMNS = (
+    ("alerts_log", "rule_id", "INTEGER"), ("alerts_log", "severity", "TEXT"),
+    ("alerts_log", "snoozed_until", "TEXT"), ("alerts_log", "acked_at", "TEXT"),
+    ("alerts_log", "demo", "INTEGER DEFAULT 0"),
+    ("watchlist", "added_price", "REAL"), ("watchlist", "added_spy", "REAL"),
+    ("watchlist", "note_at", "TEXT"),
+)
+
+
 def init_db() -> None:
     with _lock, get_conn() as conn:
         conn.executescript(SCHEMA)
+        have: dict[str, set[str]] = {}
+        for table, col, typ in ADDED_COLUMNS:
+            if table not in have:
+                have[table] = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
+            if col not in have[table]:
+                try:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
+                except sqlite3.OperationalError as e:      # another process got there first
+                    if "duplicate column" not in str(e):
+                        raise
 
 
 def row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
@@ -179,14 +258,20 @@ def update_peak(ticker: str, price: float) -> None:
 
 
 # --- Watchlist --------------------------------------------------------------
-def add_watch(ticker: str, target_price: float | None = None, note: str = "") -> None:
+KEEP: Any = object()          # "not given", as opposed to None / "" which clear
+
+
+def add_watch(ticker: str, target_price: float | None = KEEP, note: str = KEEP) -> None:
+    """Add a name, or update one already there. Fields that aren't given keep what
+    was saved (the one-click "add" buttons only send a ticker); None or "" clears."""
+    tk, now = ticker.upper(), now_iso()
     with _lock, get_conn() as conn:
-        conn.execute(
-            """INSERT INTO watchlist (ticker, target_price, note, created_at)
-               VALUES (?,?,?,?)
-               ON CONFLICT(ticker) DO UPDATE SET target_price=excluded.target_price,
-                                                 note=excluded.note""",
-            (ticker.upper(), target_price, note, now_iso()))
+        conn.execute("INSERT INTO watchlist (ticker, note, created_at) VALUES (?,'',?) ON CONFLICT(ticker) DO NOTHING", (tk, now))
+        if target_price is not KEEP:
+            conn.execute("UPDATE watchlist SET target_price=? WHERE ticker=?", (target_price, tk))
+        if note is not KEEP:
+            conn.execute("UPDATE watchlist SET note_at=?, note=? WHERE ticker=? AND COALESCE(note,'')<>?",
+                         (now if note else None, note or "", tk, note or ""))
 
 
 def list_watch() -> list[dict]:
@@ -195,9 +280,21 @@ def list_watch() -> list[dict]:
             "SELECT * FROM watchlist ORDER BY ticker")]
 
 
-def delete_watch(ticker: str) -> None:
+def delete_watch(ticker: str, reason: str | None = None, detail: str = "") -> int | None:
+    """Take a name off the watchlist. A copy goes to watch_archive (whoever does the
+    removing), so the page can show how dropped names did. Returns the archive id."""
+    tk = ticker.upper()
     with _lock, get_conn() as conn:
-        conn.execute("DELETE FROM watchlist WHERE ticker=?", (ticker.upper(),))
+        row = conn.execute("SELECT * FROM watchlist WHERE ticker=?", (tk,)).fetchone()
+        if not row:
+            return None
+        gids = [r["group_id"] for r in conn.execute("SELECT group_id FROM watch_members WHERE ticker=?", (tk,))]
+        cur = conn.execute(
+            "INSERT INTO watch_archive (ticker, watch, groups, reason, detail, removed_at) VALUES (?,?,?,?,?,?)",
+            (tk, json.dumps(row_to_dict(row)), json.dumps(gids), reason, detail, now_iso()))
+        conn.execute("DELETE FROM watch_members WHERE ticker=?", (tk,))
+        conn.execute("DELETE FROM watchlist WHERE ticker=?", (tk,))
+        return cur.lastrowid
 
 
 # --- Scans & signals --------------------------------------------------------
@@ -307,36 +404,62 @@ def prior_mentions(ticker: str) -> int:
 
 
 # --- Alerts -----------------------------------------------------------------
-def log_alert(ticker: str, kind: str, message: str, price: float | None) -> bool:
-    """Store an alert. Returns True if it was newly created, False if de-duped."""
+# alerts_log.demo: 1 = made from sample prices. Hidden while live and deleted by
+# purge_demo_alerts(); demo mode shows both. Rows older than the column count as 0.
+def demo_mode() -> bool:
+    """Is the server running on demo data? (False when there is no server, e.g. the CLI.)"""
+    return bool(getattr(sys.modules.get("stockfinder.server"), "DEMO_MODE", False))
+
+
+def purge_demo_alerts() -> bool:
+    """Once the app runs live, drop alerts made from sample prices."""
+    if demo_mode():
+        return False
+    with get_conn() as conn:
+        if not conn.execute("SELECT 1 FROM alerts_log WHERE demo=1 LIMIT 1").fetchone():
+            return False
     with _lock, get_conn() as conn:
-        # de-dup: skip if same unacknowledged alert already exists today
-        existing = conn.execute(
-            """SELECT 1 FROM alerts_log
-               WHERE ticker=? AND kind=? AND acknowledged=0
-               AND date(created_at)=date(?)""",
-            (ticker.upper(), kind, now_iso())).fetchone()
-        if existing:
+        conn.execute("DELETE FROM alerts_log WHERE demo=1")
+    return True
+
+
+def log_alert(ticker: str, kind: str, message: str, price: float | None, *,
+              demo: bool | None = None, rule_id: int | None = None, severity: str | None = None) -> bool:
+    """Store an alert. Returns True if it was newly created, False if de-duped.
+
+    Built-in alerts log once per ticker+kind per day while unread. Alerts from a
+    user rule (rule_id) skip that: the rule's own cooldown already decided.
+    demo defaults to the mode the app is in; a scan that fell back to sample data passes it."""
+    demo = demo_mode() if demo is None else demo
+    with _lock, get_conn() as conn:
+        if rule_id is None and conn.execute(
+                """SELECT 1 FROM alerts_log
+                   WHERE ticker=? AND kind=? AND acknowledged=0 AND COALESCE(demo,0)=?
+                   AND date(created_at)=date(?)""",
+                (ticker.upper(), kind, int(demo), now_iso())).fetchone():
             return False
         conn.execute(
-            """INSERT INTO alerts_log (created_at, ticker, kind, message, price)
-               VALUES (?,?,?,?,?)""",
-            (now_iso(), ticker.upper(), kind, message, price))
+            """INSERT INTO alerts_log (created_at, ticker, kind, message, price, demo, rule_id, severity)
+               VALUES (?,?,?,?,?,?,?,?)""",
+            (now_iso(), ticker.upper(), kind, message, price, int(demo), rule_id, severity))
         return True
 
 
-def list_alerts(include_ack: bool = False) -> list[dict]:
-    q = "SELECT * FROM alerts_log"
+def list_alerts(include_ack: bool = False, limit: int = 200) -> list[dict]:
+    """Newest first. Without include_ack: unread ones that aren't snoozed.
+    Alerts from demo data only show in demo mode."""
+    q, args = "SELECT * FROM alerts_log WHERE (COALESCE(demo,0)=0 OR ?)", [int(demo_mode())]
     if not include_ack:
-        q += " WHERE acknowledged=0"
-    q += " ORDER BY created_at DESC LIMIT 200"
+        q += " AND acknowledged=0 AND (snoozed_until IS NULL OR snoozed_until<=?)"
+        args.append(now_iso())
+    q += " ORDER BY created_at DESC, id DESC LIMIT ?"
     with get_conn() as conn:
-        return [row_to_dict(r) for r in conn.execute(q)]
+        return [row_to_dict(r) for r in conn.execute(q, (*args, limit))]
 
 
 def ack_alert(alert_id: int) -> None:
     with _lock, get_conn() as conn:
-        conn.execute("UPDATE alerts_log SET acknowledged=1 WHERE id=?", (alert_id,))
+        conn.execute("UPDATE alerts_log SET acknowledged=1, acked_at=? WHERE id=?", (now_iso(), alert_id))
 
 
 # --- Apify job cache --------------------------------------------------------
