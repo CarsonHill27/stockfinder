@@ -182,8 +182,8 @@ def snapshot(bars: list[dict], spy: list[dict] | None = None) -> dict[str, Any] 
             return c[i] if i >= 0 else None
         for name, n in (("rs_1m", 21), ("rs_3m", 63)):
             mkt = change(sc, n)
-            a, b = (at(spy[-1 - n]["t"]), at(spy[-1]["t"])) if len(spy) > n else (None, None)
-            mine = (b / a - 1) * 100 if a and b else None
+            then, now = (at(spy[-1 - n]["t"]), at(spy[-1]["t"])) if len(spy) > n else (None, None)
+            mine = (now / then - 1) * 100 if then and now else None
             rel[name] = _r(mine - mkt, 1) if mine is not None and mkt is not None else None
     span = hi[-1] - lo[-1] if hi[-1] is not None and lo[-1] is not None else 0
     return {

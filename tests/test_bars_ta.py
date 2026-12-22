@@ -134,3 +134,6 @@ def test_relative_strength_uses_the_same_dates_for_coins():
     weekdays = [b for b in daily if date.fromisoformat(b["t"]).weekday() < 5]
     s = ta.snapshot(daily, weekdays)
     assert abs(s["rs_1m"]) < 0.1 and abs(s["rs_3m"]) < 0.1
+    # comparing with SPY leaves the other readings alone
+    alone = ta.snapshot(daily)
+    assert all(s[k] == v for k, v in alone.items() if not k.startswith("rs_") and k in s)

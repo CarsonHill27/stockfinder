@@ -84,7 +84,7 @@ tr.fl-on td{background:var(--s3)!important}
 .fl-svg .gl{stroke:var(--line)}.fl-svg .rf{stroke:var(--dim);stroke-dasharray:3 4}
 .fl-spark{display:inline-flex;align-items:center;gap:1px;height:22px}.fl-spark i{width:4px;border-radius:1px}
 .fl-dr{margin-top:12px;border:1px solid var(--line);border-radius:10px;background:var(--s2)}.fl-dr>h4{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:9px 12px;font-weight:600;font-size:13px;border-bottom:1px solid var(--line)}
-.fl-dr>.bd{padding:10px 12px}.fl-dr .mbox{background:var(--s1)}
+.drawer .fl-dr>h4{margin:0}.fl-dr>.bd{padding:10px 12px}.fl-dr .mbox{background:var(--s1)}
 `);
 
   // ============================================================ smart money ===

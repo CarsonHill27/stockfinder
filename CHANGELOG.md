@@ -45,6 +45,11 @@ No new tabs. Every page that was already here does more.
 - A saved implied move could be overwritten after the report came out.
 - An SEC outage was remembered for six hours as "no insider trades".
 - Adding a ticker already on the watchlist erased its target and note.
+- Leaving Portfolio, Social buzz or Crypto before it finished loading could draw it over the page you moved to.
+- A holding's ticker, typed or from a CSV, could carry script into the page. Tickers are now checked on the way in and escaped on the way out.
+- Removing a watchlist name and adding it back could set off a false "hit your target" alert.
+- Share classes such as BRK.B found no Yahoo or SEC data.
+- Two dashboard panels kept loading forever when their request failed.
 
 **Under the hood**
 - One shared price-history cache (`engine/bars.py`) and indicator module (`engine/ta.py`), and one chart kit (`viz.js`).

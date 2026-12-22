@@ -158,7 +158,7 @@ stockfinder/
   web/                   dashboard (index.html, app.js, learn.js glossary, icons)
   web/mods/              feature modules that plug into the UI via sf-registry.js
   seed/                  deterministic demo data (used offline and in tests)
-tests/                   721 offline tests
+tests/                   741 offline tests
 docs/screenshots/        README images
 ```
 
@@ -167,7 +167,7 @@ Your data stays local and untracked: `config.yaml` (settings and keys), `data/st
 ## Development
 
 ```bash
-python -m pytest -q tests     # 721 tests, fully offline (demo data, no network)
+python -m pytest -q tests     # 741 tests, fully offline (demo data, no network)
 ```
 
 GitHub Actions runs the test suite and a JavaScript syntax check on every push. When nothing live is reachable, the app starts in **demo mode** with deterministic sample data. Accounts or alerts created in demo mode never carry over into live tracking.
