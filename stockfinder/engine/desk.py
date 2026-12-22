@@ -273,7 +273,8 @@ def demo_closes(ticker: str, end: date | None = None, n: int = 1300) -> list[tup
     correlations look like the real thing: SPY/QQQ move together, KO barely
     follows NVDA. The series ends at the sample quote price where there is one."""
     tk = ticker.upper()
-    end = end or date.today()
+    from . import market_calendar
+    end = end or market_calendar.to_et(datetime.now(timezone.utc)).date()      # the market's date, so an evening scan isn't "tomorrow"
     key = f"{tk}:{end.isoformat()}:{n}"
     if key in _demo_cache:
         return _demo_cache[key]

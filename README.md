@@ -51,8 +51,8 @@ Everything runs locally. The server only listens on `127.0.0.1`, and your API ke
 | **Data health** | What each source delivered in every scan, a scan trust score, and specific fixes when a feed is blocked or capped |
 | **23/5 market hours** | Overnight, pre-market and after-hours sessions, NYSE holidays, and gap-at-open alerts |
 | **Performance tracking** | How past calls did, per-source backtests ("does TikTok predict anything?") and weight tuning |
-| **Alerts** | Take-profit, stop-loss, trailing stop, sentiment flips, watchlist targets, sector rotation and gaps, sent to Windows, Discord or your phone (ntfy) |
-| **Learning hub** | 140+ plain-language terms, guides and flashcards. Hover any dotted label in the app to see what it means |
+| **Alerts** | Built-in stops, targets, sentiment flips, sector rotation and gaps, plus your own rules from 26 conditions that you can backtest before saving. Sent to Windows, Discord or your phone (ntfy) |
+| **Learning hub** | 200+ plain-language terms, guides and flashcards. Hover any dotted label in the app to see what it means |
 | **Speed** | Stale-while-revalidate caching, prefetching and gzip, so switching tabs takes about 30 ms |
 
 ## Screenshots
@@ -158,7 +158,7 @@ stockfinder/
   web/                   dashboard (index.html, app.js, learn.js glossary, icons)
   web/mods/              feature modules that plug into the UI via sf-registry.js
   seed/                  deterministic demo data (used offline and in tests)
-tests/                   385 offline tests
+tests/                   721 offline tests
 docs/screenshots/        README images
 ```
 
@@ -167,7 +167,7 @@ Your data stays local and untracked: `config.yaml` (settings and keys), `data/st
 ## Development
 
 ```bash
-python -m pytest -q tests     # 385 tests, fully offline (demo data, no network)
+python -m pytest -q tests     # 721 tests, fully offline (demo data, no network)
 ```
 
 GitHub Actions runs the test suite and a JavaScript syntax check on every push. When nothing live is reachable, the app starts in **demo mode** with deterministic sample data. Accounts or alerts created in demo mode never carry over into live tracking.
