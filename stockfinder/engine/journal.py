@@ -26,6 +26,7 @@ from __future__ import annotations
 import json
 import math
 import re
+import sqlite3
 import threading
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
@@ -87,6 +88,15 @@ CREATE TABLE IF NOT EXISTS journal (
     outcome_json TEXT,
     lesson TEXT,
     demo INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS journal_weeks (
+    week TEXT NOT NULL,                        -- Monday of the week, ISO date
+    demo INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    summary_json TEXT NOT NULL DEFAULT '{}',   -- the numbers as they stood when saved
+    answers_json TEXT NOT NULL DEFAULT '{}',
+    PRIMARY KEY (week, demo)
 );
 CREATE INDEX IF NOT EXISTS idx_journal_ticker ON journal(ticker, id);
 CREATE INDEX IF NOT EXISTS idx_journal_status ON journal(status, review_at);
@@ -211,6 +221,14 @@ def init_tables() -> None:
         return
     with db.get_conn() as conn:
         conn.executescript(_SCHEMA)
+        have = {r["name"] for r in conn.execute("PRAGMA table_info(journal)")}
+        for col in ("setup_tags", "mistake_tags"):          # added in 3.2
+            if col not in have:
+                try:
+                    conn.execute(f"ALTER TABLE journal ADD COLUMN {col} TEXT NOT NULL DEFAULT '[]'")
+                except sqlite3.OperationalError as e:       # another request got there first
+                    if "duplicate column" not in str(e):
+                        raise
         conn.execute("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT, updated_at TEXT)")
     _inited_for = key
     _purge_demo_if_live()
@@ -226,6 +244,7 @@ def _purge_demo_if_live() -> None:
             n = conn.execute("SELECT COUNT(*) FROM journal WHERE demo=1").fetchone()[0]
             if n:
                 conn.execute("DELETE FROM journal WHERE demo=1")
+            conn.execute("DELETE FROM journal_weeks WHERE demo=1")
         meta = db.kv_get(META_KEY)
         if isinstance(meta, dict) and meta.get("demo_seeded"):
             db.kv_set(META_KEY, {})
@@ -444,6 +463,8 @@ def _row_out(r: Any) -> dict:
     d["signal_snapshot"] = _loads(d.pop("signal_snapshot_json", None), {})
     d["outcome"] = _loads(d.pop("outcome_json", None), {}) or None
     d["demo"] = bool(d.get("demo"))
+    for k in ("setup_tags", "mistake_tags"):
+        d[k] = _loads(d.get(k), [])
     d["reward_risk"] = reward_risk(d.get("entry"), d.get("target"), d.get("stop"))
     d["risk"] = risk_check(d.get("entry"), d.get("stop"), d.get("size_usd"))
     d["checklist_score"] = checklist_score(d["checklist"])
@@ -514,6 +535,13 @@ def _clean(data: dict, partial: bool = False) -> dict:
             if f is None or f != int(f) or not 1 <= f <= 5:
                 raise JournalError("confidence must be 1–5.")
             out["confidence"] = int(f)
+    for k in ("setup_tags", "mistake_tags"):
+        if k in data:
+            from . import trade_lab
+            try:
+                out[k] = json.dumps(trade_lab.clean_tags(k.split("_")[0], data.get(k)))
+            except trade_lab.LabError as e:
+                raise JournalError(str(e)) from None
     if "checklist" in data:
         out["checklist_json"] = json.dumps(_clean_checklist(data.get("checklist")))
     return out
@@ -1195,11 +1223,39 @@ _DEMO = [
 ]
 
 
+# Older closed trades, so the trade analytics have enough to work with. Same
+# fields as above, plus setup and mistake tags. Reviewed with no lesson text.
+_DEMO_OLDER = [
+    ("NVDA", "real", "buy", "calm", 4, 9, 188, 131.0, 152.0, 124.0, 1300.0, 151.2, 604.0, 612.0, ["pullback"], []),
+    ("COIN", "real", "buy", "fomo", 4, 3, 181, 262.0, 330.0, 244.0, 1400.0, 243.0, 606.0, 604.0, ["social_buzz"], ["chased"]),
+    ("MSFT", "real", "buy", "calm", 3, 8, 174, 446.0, 480.0, 432.0, 1500.0, 471.5, 609.0, 616.0, ["pullback"], []),
+    ("RKLB", "real", "buy", "greed", 5, 4, 167, 28.0, 38.0, 25.5, 1500.0, 25.4, 611.0, 613.0, ["breakout"], []),
+    ("KO", "real", "buy", "calm", 3, 8, 160, 68.5, 73.0, 67.0, 1000.0, 67.0, 613.0, 615.0, ["pullback"], []),
+    ("AMD", "real", "buy", "confident", 4, 7, 152, 141.0, 165.0, 133.0, 1200.0, 154.0, 616.0, 622.0, ["momentum"], ["cut_winner"]),
+    ("PLTR", "real", "buy", "fomo", 5, 2, 145, 49.0, 62.0, 45.5, 1800.0, 43.6, 618.0, 617.0, ["social_buzz"], ["chased", "held_past_stop"]),
+    ("GOOGL", "real", "buy", "calm", 4, 9, 137, 171.0, 190.0, 164.0, 1400.0, 189.0, 621.0, 630.0, ["breakout"], []),
+    ("DKNG", "real", "buy", "bored", 2, 4, 130, 39.0, 46.0, 36.8, 900.0, 36.8, 624.0, 627.0, ["social_buzz"], []),
+    ("PEP", "real", "buy", "calm", 3, 8, 122, 137.0, 147.0, 133.0, 1100.0, 141.8, 627.0, 634.0, ["pullback"], []),
+    ("HOOD", "real", "buy", "confident", 5, 6, 114, 61.0, 78.0, 56.0, 1300.0, 74.5, 630.0, 637.0, ["breakout"], ["cut_winner"]),
+    ("TSLA", "real", "buy", "revenge", 3, 2, 107, 338.0, 400.0, 318.0, 2400.0, 305.0, 634.0, 636.0, ["social_buzz"], ["held_past_stop", "oversized"]),
+    ("AAPL", "real", "buy", "calm", 4, 9, 99, 208.0, 224.0, 201.5, 1500.0, 201.3, 638.0, 641.0, ["pullback"], []),
+    ("SHOP", "real", "buy", "calm", 4, 8, 92, 112.0, 130.0, 105.0, 1200.0, 127.4, 641.0, 650.0, ["breakout"], []),
+    ("AMC", "real", "buy", "fomo", 3, 1, 85, 4.1, 6.0, 3.6, 500.0, 3.6, 645.0, 648.0, ["social_buzz"], ["chased", "no_plan"]),
+    ("CRWD", "real", "buy", "confident", 3, 7, 77, 412.0, 460.0, 392.0, 1500.0, 437.0, 650.0, 658.0, ["breakout"], []),
+    ("UBER", "real", "buy", "calm", 4, 8, 69, 84.0, 94.0, 80.0, 1300.0, 80.1, 655.0, 660.0, ["momentum"], []),
+]
+
+
 def seed_demo_if_empty(quote_fn: QuoteFn | None = None, force: bool = False) -> bool:
     """Seed ~10 believable journal entries (demo mode, empty journal, once)."""
     if not force and not _demo_mode():
         return False
     init_tables()
+    with _lock:   # two pages loading at once must not both find the journal empty
+        return _seed_demo(quote_fn)
+
+
+def _seed_demo(quote_fn: QuoteFn | None) -> bool:
     meta = db.kv_get(META_KEY)
     if isinstance(meta, dict) and meta.get("demo_seeded"):
         return False
@@ -1210,8 +1266,11 @@ def seed_demo_if_empty(quote_fn: QuoteFn | None = None, force: bool = False) -> 
     ids = {c["id"] for c in checklist_def()}
     order = [c["id"] for c in checklist_def()]
     with _lock:
+        older = [(*d[:14], "reviewed", "stop" if d[11] <= d[9] * 1.002 else "neither",
+                  "" if d[5] < 5 else "Setup, level and catalyst written down before the open.",
+                  "" if d[5] < 5 else "A close back under the level it broke out of", "", *d[14:]) for d in _DEMO_OLDER]
         for (tk, acct, action, emo, conf, checks, ago, entry, target, stop, size, exit_px,
-             spy0, spy1, status, hf, thesis, inval, lesson) in _DEMO:
+             spy0, spy1, status, hf, thesis, inval, lesson, *tags) in [*older, *_DEMO]:
             created = now - timedelta(days=ago, hours=3)
             ck = {i: (n < checks) for n, i in enumerate(order) if i in ids}
             snap = {"taken_at": _iso(created), "in_scan": True, "price": entry, "spy": spy0,
@@ -1223,7 +1282,7 @@ def seed_demo_if_empty(quote_fn: QuoteFn | None = None, force: bool = False) -> 
             outcome = None
             closed_at = None
             if exit_px is not None:
-                closed_at = created + timedelta(days=max(3, ago // 2))
+                closed_at = created + timedelta(days=max(3, ago // 2) if not tags else 4 + ago % 19)
                 e["closed_at"] = _iso(closed_at)
             if status == "reviewed":
                 p_end = exit_px if exit_px is not None else _price(quote_fn, tk) or entry
@@ -1234,7 +1293,7 @@ def seed_demo_if_empty(quote_fn: QuoteFn | None = None, force: bool = False) -> 
                                        "neither": "Neither level was reached on a daily close."}.get(hf, "No stop/target to check.")
                 if hf == "stop" and exit_px is not None and stop and exit_px < stop * 0.97:
                     outcome["plan_followed"], outcome["plan_note"] = False, "exited well past the stop"
-                outcome["graded_at"] = _iso(created + timedelta(days=ago - 1))
+                outcome["graded_at"] = _iso(closed_at + timedelta(days=1) if tags else created + timedelta(days=ago - 1))
             elif status == "closed":
                 closed_at = created + timedelta(days=ago - 2)
                 exit_px = 229.5
@@ -1249,7 +1308,9 @@ def seed_demo_if_empty(quote_fn: QuoteFn | None = None, force: bool = False) -> 
                    "signal_snapshot_json": json.dumps(snap), "ai_bear_case": None, "status": status,
                    "review_at": _iso(review_at), "closed_at": _iso(closed_at) if closed_at else None,
                    "exit_price": exit_px, "outcome_json": json.dumps(outcome) if outcome else None,
-                   "lesson": lesson, "demo": 1}
+                   "lesson": lesson, "demo": 1,
+                   "setup_tags": json.dumps(tags[0] if tags else []),
+                   "mistake_tags": json.dumps(tags[1] if tags else [])}
             keys = list(row)
             with db.get_conn() as conn:
                 conn.execute(f"INSERT INTO journal ({','.join(keys)}) VALUES ({','.join('?' * len(keys))})",

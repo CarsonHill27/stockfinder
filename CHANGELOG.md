@@ -1,5 +1,59 @@
 # Changelog
 
+## 3.2.0 — 2026-12-22 · Same pages, much deeper
+
+No new tabs. Every page that was already here does more.
+
+**Ticker drawer**
+- A real chart: candles or line, 1 month to 5 years, moving averages, Bollinger bands, RSI, MACD, volume, versus SPY, log scale, anchored VWAP and a measuring tool. Support and resistance zones, plus your own trades, plans, rating changes, insider buys, earnings and alerts marked on it.
+- Technical read, volatility cone, seasonality, biggest gaps, past drawdowns, sector peers, options lab, earnings record and insider history. Sections fold, a jump bar moves between them, and the drawer can go wide.
+
+**Signals, Degen, Social buzz**
+- A typed screener (`score > 60 and rsi < 50 and trend = up`), saved screens and ten presets with live counts.
+- "Why this score" splits a score into points earned and points missed, shows what changed since the last scan and what the next rating would take. Similar past setups show how they turned out.
+- Degen cards itemize the risk score and add float rotation and what followed past spikes. Buzz plots chatter against price.
+
+**Portfolio and Long-term**
+- Portfolio lab: performance against SPY, volatility, beta, value at risk, risk share per holding, correlation clusters, stress tests, what-if trades and diversifier ideas.
+- Sell-rule ladders per holding, bulk stops with a preview, tax-loss candidates, long-range projections and fee drag.
+
+**Performance and Journal**
+- Edge lab: calibration, information coefficient per component, edge decay, the cost of waiting, exit rules and an explorer, with multiple-testing corrections and sample-size warnings.
+- Trade analytics, tags, weekly reviews, replay and plan odds in the Journal.
+
+**Dashboard, Map, Compare, Crypto**
+- A scored market regime with every reading shown and what followed past regimes. A morning brief that splits moves into market, sector and the stock itself. A sector rotation graph.
+- More map modes and measures. Compare adds drawdowns, monthly returns, rolling correlation and price ratios. Crypto gets momentum and a link to stocks.
+
+**Smart money and Earnings**
+- Names where several kinds of smart money agree, insider and Congress track records, and an options lab with implied moves, skew, open interest, max pain and payoff diagrams.
+- An earnings week view, a report-by-report history, and implied versus actual moves.
+
+**Alerts and Watchlist**
+- Your own alert rules: 26 conditions joined with all/any, with cooldowns, snooze and expiry. "Is it true right now?" and a backtest run before you save. 16 starting points.
+- An inbox with grouping, bulk actions and a track record per alert kind.
+- Watchlist groups, column sets, target distance, moves since you added a name, and how dropped names did.
+
+**Ask the desk** now sees the chart read, score points, market regime and portfolio risk.
+
+**Fixed**
+- Accounts could fail with an error until restart on a brand-new database.
+- "Today" profit and loss was calculated from today's value instead of yesterday's, which overstated moves.
+- Demo scans and demo alerts could count in live tracking (report card, backtests, weight tuning, mention velocity, streaks, story, alerts).
+- Demo journal and inbox entries could be created twice by two requests at once.
+- A slow response for one ticker could replace the drawer you had opened since.
+- A saved implied move could be overwritten after the report came out.
+- An SEC outage was remembered for six hours as "no insider trades".
+- Adding a ticker already on the watchlist erased its target and note.
+- Leaving Portfolio, Social buzz or Crypto before it finished loading could draw it over the page you moved to.
+- A holding's ticker, typed or from a CSV, could carry script into the page. Tickers are now checked on the way in and escaped on the way out.
+- Removing a watchlist name and adding it back could set off a false "hit your target" alert.
+- Share classes such as BRK.B found no Yahoo or SEC data.
+- Two dashboard panels kept loading forever when their request failed.
+
+**Under the hood**
+- One shared price-history cache (`engine/bars.py`) and indicator module (`engine/ta.py`), and one chart kit (`viz.js`).
+
 ## 3.1.2 — 2026-12-21 · Copy pass
 
 - Rewrote the app's text so it reads like a person wrote it: page subtitles, tooltips, Learn entries, empty states, toasts, alerts, Data health fixes, quest descriptions and the README. Mostly this meant swapping long dash-joined sentences for plain ones and dropping slogan-style lines. No behaviour changes.

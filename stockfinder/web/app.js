@@ -92,7 +92,7 @@ const ago = ts => { if(!ts) return '—'; const s=(Date.now()-new Date(ts).getTi
   if(s<86400) return Math.round(s/3600)+'h ago'; return Math.round(s/86400)+'d ago'; };
 const store = { get(k,d){ try{ const v=localStorage.getItem('sf_'+k); return v==null?d:JSON.parse(v);}catch{return d;} },
                 set(k,v){ try{ localStorage.setItem('sf_'+k, JSON.stringify(v)); }catch{} } };
-const tkLink = t => `<a href="#" onclick='openTicker(${JSON.stringify(t)});return false' class="tk">${esc(t)}</a>`;
+const tkLink = t => `<a href="#" onclick='openTicker(${esc(JSON.stringify(t))});return false' class="tk">${esc(t)}</a>`;
 const PLAT = {reddit:'Reddit', stocktwits:'ST', news:'News', x:'X', tiktok:'TikTok', youtube:'YT', apewisdom:'Ape'};
 const srcPills = list => (list||[]).map(s=>`<span class="src ${esc(s)}">${esc(PLAT[s]||s)}</span>`).join('') || '<span class="mutc">—</span>';
 
@@ -192,7 +192,7 @@ const TITLES = {dashboard:['Dashboard','The tape, your book and today\'s top sig
   buzz:['Social buzz','Reddit · StockTwits · X · TikTok · YouTube'], smart:['Smart money','Insiders · Congress · unusual options · analysts'],
   earnings:['Earnings','Upcoming reports, with your holdings first'], crypto:['Crypto','Trending coins and crypto chatter'],
   portfolio:['Portfolio','Holdings, P/L and sell rules'], watch:['Watchlist','Names you\'re stalking'],
-  alerts:['Alerts','Sell rules, watchlist targets, gaps and extended-hours moves'],
+  alerts:['Alerts','What fired, and the rules that watch for you'],
   perf:['Performance','Did the calls work? Auto-tune the weights from real returns'],
   learn:['Learning hub','What every number means. Hover any dotted label in the app for a quick definition'],
   settings:['Settings','Sources, Apify, keys, notifications, schedule & the desktop app']};
@@ -319,7 +319,7 @@ async function doSearch(){
   let tickers=[];
   if(/^\$?[A-Za-z.]{1,6}$/.test(q)){ try{ tickers=(await api('/api/search?q='+encodeURIComponent(q))).results||[]; }catch{} }
   else { try{ tickers=(await api('/api/search?q='+encodeURIComponent(q))).results||[]; }catch{} }
-  box.innerHTML = tickers.slice(0,6).map(r=>`<div class="sres" data-t="${esc(r.ticker)}" onmousedown='openTicker(${JSON.stringify(r.ticker)})'>
+  box.innerHTML = tickers.slice(0,6).map(r=>`<div class="sres" data-t="${esc(r.ticker)}" onmousedown='openTicker(${esc(JSON.stringify(r.ticker))})'>
       <span class="tk" style="width:56px">${esc(r.ticker)}</span><span class="mutc" style="flex:1;overflow:hidden;text-overflow:ellipsis">${esc(r.name||'')}</span>
       ${r.rating?`<span class="rating ${ratingClass(r.rating)}">${esc(r.rating)}</span>`:''}<span class="num">${money(r.price)}</span></div>`).join('')
     + (cmds.length?`<div class="sgroup">Pages, actions & glossary</div>`:'')
@@ -361,8 +361,9 @@ async function pollScan(){
   }
 }
 function pushNotify(alerts){
-  if(!('Notification' in window) || Notification.permission!=='granted' || STATE.cfg.desktop) return;
-  try{ new Notification('StockFinder: '+(alerts.length===1?alerts[0].ticker+' sell signal':alerts.length+' sell signals'),
+  alerts=alerts.filter(a=>a.push!==false);       // rules set to inbox only
+  if(!alerts.length || STATE.cfg.demo_mode || !('Notification' in window) || Notification.permission!=='granted' || STATE.cfg.desktop) return;
+  try{ new Notification('StockFinder: '+(alerts.length===1?alerts[0].ticker+' alert':alerts.length+' alerts'),
     {body: alerts.slice(0,4).map(a=>a.message).join('\n'), icon:'/static/icons/icon-192.png'}); }catch{}
 }
 async function loadRecs(){
@@ -382,7 +383,10 @@ async function renderDashboard(){
   STATE.ctx=[...top,...dg].map(r=>r.ticker);
   const buys=STATE.recs.filter(r=>/Buy/.test(r.rating)).length;
   V().innerHTML = `
-    <div class="panel intel" style="margin-bottom:16px" id="pulseBox"><div class="note"><span class="loader"></span> reading the tape…</div></div>
+    <div class="mk-top">
+      <section class="panel intel" id="dashBrief">${ph('brief','Morning brief')}<div class="pad mutc"><span class="loader"></span> Checking what changed…</div></section>
+      <section class="panel gold td" id="sfToday">${ph('clock','Today')}<div class="pad mutc" data-wait><span class="loader"></span></div></section></div>
+    <div class="panel intel" style="margin-bottom:16px" id="pulseBox">${ph('trend','Market pulse')}<div class="note"><span class="loader"></span> reading the tape…</div></div>
     <div class="stats six">
       ${stat('Portfolio', money(p.market_value), '', `${p.positions??0} positions`)}
       ${stat('Today', money(p.day_change_val), cls(p.day_change_val), pct(p.day_change_pct))}
@@ -401,7 +405,7 @@ async function renderDashboard(){
       </div>
       <div class="grid" style="align-content:start">
         <div class="panel yours">${ph('alerts','Alerts','',`<button class="sm" onclick="go('alerts')">Open</button>`)}
-          <div>${STATE.alerts.slice(0,5).map(a=>`<div class="post chg" onclick='openTicker(${JSON.stringify(a.ticker)})'>${esc(a.message)}</div>`).join('')||'<div class="pad mutc">No active sell signals.</div>'}</div></div>
+          <div>${STATE.alerts.slice(0,5).map(a=>`<div class="post chg" onclick='openTicker(${esc(JSON.stringify(a.ticker))})'>${esc(a.message)}</div>`).join('')||'<div class="pad mutc">No active sell signals.</div>'}</div></div>
         <div class="panel intel" id="dashMovers">${ph('moon','Overnight & gap movers')}<div class="pad mutc"><span class="loader"></span></div></div>
         <div class="panel intel" id="dashChanges">${ph('diff','Since last scan')}<div class="pad mutc"><span class="loader"></span></div></div>
         <div class="panel intel" id="dashRot">${ph('rotate','Sector rotation')}<div class="pad mutc"><span class="loader"></span></div></div>
@@ -410,7 +414,12 @@ async function renderDashboard(){
         <div class="panel sys" id="dashClock">${ph('clock','Market clock')}<div class="pad mutc"><span class="loader"></span></div></div>
       </div>
     </div>
+    <div class="mk-cznote" style="text-align:center;margin-top:14px"><button class="sm ghost" id="mkCzN" onclick="SF.market.customise()">Customise this page</button></div>
     ${disclaimer()}`;
+  SF.market.arrange();
+  SF.market.loadBrief();
+  // Today is filled by the pipeline module; if its request fails, don't leave a spinner behind
+  setTimeout(()=>{ const w=$('#sfToday [data-wait]'); if(w) w.textContent='Couldn\'t load your to-do list. It will try again when you reopen this page.'; }, 12000);
   loadPulseInto('#pulseBox').then(()=>renderRotationPanel());
   api('/api/movers').then(d=>{ STATE.moversData=d; renderMovers(d); })
     .catch(e=>{ const b=$('#dashMovers'); if(b) b.innerHTML=ph('moon','Overnight & gap movers')+`<div class="pad mutc">Unavailable right now (${esc(e.message)}).</div>`; });
@@ -418,26 +427,27 @@ async function renderDashboard(){
   api('/api/earnings?days=7').then(d=>{
     const rows=(d.mine.length?d.mine:d.earnings).slice(0,7);
     $('#dashEarn').innerHTML=`${ph('earnings','Earnings this week',d.mine.length?'yours & scored':'largest',`<button class="sm" onclick="go('earnings')">All</button>`)}
-      <table><tbody>${rows.map(r=>`<tr class="click" onclick='openTicker(${JSON.stringify(r.ticker)})'><td><b>${esc(r.ticker)}</b> ${r.held?'<span class="chip">held</span>':''}${r.watched?'<span class="chip">watching</span>':''}</td>
+      <table><tbody>${rows.map(r=>`<tr class="click" onclick='openTicker(${esc(JSON.stringify(r.ticker))})'><td><b>${esc(r.ticker)}</b> ${r.held?'<span class="chip">held</span>':''}${r.watched?'<span class="chip">watching</span>':''}</td>
         <td class="mutc">${esc(fmtDay(r.date))} ${esc(r.when||'')}</td><td>${r.rating?`<span class="rating ${ratingClass(r.rating)}">${esc(r.rating)}</span>`:''}</td></tr>`).join('')||'<tr><td class="mutc">None found.</td></tr>'}</tbody></table>`;
   }).catch(()=>{ $('#dashEarn .pad').textContent='Earnings calendar unavailable.'; });
   api('/api/changes').then(d=>{
     const box=$('#dashChanges'); if(!box) return;
     if(!d.ready){ box.innerHTML=ph('diff','Since last scan')+`<div class="pad mutc">${esc(d.note||'')}</div>`; return; }
-    const line=(label,list,fmt)=>list.length?`<div class="subhead">${label}</div>${list.slice(0,4).map(x=>`<div class="chg" onclick='openTicker(${JSON.stringify(x.ticker)})'><b>${esc(x.ticker)}</b>${fmt(x)}</div>`).join('')}`:'';
+    const line=(label,list,fmt)=>list.length?`<div class="subhead">${label}</div>${list.slice(0,4).map(x=>`<div class="chg" onclick='openTicker(${esc(JSON.stringify(x.ticker))})'><b>${esc(x.ticker)}</b>${fmt(x)}</div>`).join('')}`:'';
     const body = line('New on the board', d.new, x=>` <span class="rating ${ratingClass(x.rating)}">${esc(x.rating)}</span><span class="spacer"></span><span class="num mutc">${x.score}</span>`)
       + line('Upgraded', d.upgrades, x=>` <span class="mutc">${esc(x.from)} →</span> <span class="rating ${ratingClass(x.rating)}">${esc(x.rating)}</span><span class="spacer"></span><span class="num pos">${sgn(x.delta,1)}</span>`)
       + line('Mention surges', d.surges, x=>`<span class="spacer"></span><span class="num">${x.prev_mentions} → <b class="amb">${x.mentions}</b></span>`)
       + line('Downgraded', d.downgrades, x=>` <span class="mutc">${esc(x.from)} →</span> <span class="rating ${ratingClass(x.rating)}">${esc(x.rating)}</span><span class="spacer"></span><span class="num neg">${sgn(x.delta,1)}</span>`)
       + line('Dropped off', d.dropped, x=>` <span class="mutc">was ${esc(x.rating)}</span>`);
     box.innerHTML = ph('diff','Since last scan', d.since?ago(d.since):'') + (body || '<div class="pad mutc">Nothing big has moved.</div>');
-  }).catch(()=>{});
+  }).catch(()=>dashDown('#dashChanges','diff','Since last scan'));
   api('/api/smartmoney').then(d=>{
     $('#dashSmart').innerHTML=`${ph('smart','Smart-money leaders','',`<button class="sm" onclick="go('smart')">Open</button>`)}
-      ${(d.leaders||[]).filter(l=>l.smart_money>0).slice(0,6).map(l=>`<div class="post" style="padding:8px 16px;cursor:pointer" onclick='openTicker(${JSON.stringify(l.ticker)})'>
+      ${(d.leaders||[]).filter(l=>l.smart_money>0).slice(0,6).map(l=>`<div class="post" style="padding:8px 16px;cursor:pointer" onclick='openTicker(${esc(JSON.stringify(l.ticker))})'>
         <b>${esc(l.ticker)}</b> <span class="${cls(l.smart_money)}">${sgn(l.smart_money)}</span><div class="mutc" style="font-size:11.5px">${esc((l.notes||[]).join(' · '))}</div></div>`).join('')||'<div class="pad mutc">Run a scan to compute smart-money scores.</div>'}`;
-  }).catch(()=>{});
+  }).catch(()=>dashDown('#dashSmart','smart','Smart-money leaders'));
 }
+const dashDown=(sel,icon,title)=>{ const b=$(sel); if(b) b.innerHTML=ph(icon,title)+'<div class="pad mutc">Unavailable right now.</div>'; };
 const stat=(k,v,c,s)=>`<div class="stat"><div class="k">${k}</div><div class="v ${c} num">${v}</div>${s?`<div class="s">${s}</div>`:''}</div>`;
 const fmtDay = d => { try{ return new Date(d+'T12:00:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});}catch{return d;} };
 const emptyScan = () => `<div class="note">No signals yet. Hit <b>Scan</b> (or press <kbd>S</kbd>).<br>
@@ -451,7 +461,7 @@ function sigCard(r){
   if(plat.length) why.push('on '+plat.map(p=>PLAT[p]).join('/'));
   if(r.ape_mentions) why.push(`${r.ape_mentions} Reddit mentions/24h`);
   if(!why.length) why.push(`${r.mentions} mentions · social ${sgn(r.social_sentiment)}`);
-  return `<div class="card" onclick='openTicker(${JSON.stringify(r.ticker)})'>
+  return `<div class="card" onclick='openTicker(${esc(JSON.stringify(r.ticker))})'>
     <div class="top"><div><span class="tk">${esc(r.ticker)}</span> <span class="px">${money(r.price)}</span> <span class="${cls(r.day_change_pct)} px">${pct(r.day_change_pct)}</span></div>
       ${r.is_degen?`<span class="risk risk-${esc(r.risk_tier)}">${esc(r.risk_tier)}</span>`:`<span class="rating ${ratingClass(r.rating)}">${esc(r.rating)}</span>`}</div>
     <div style="display:flex;align-items:center;gap:8px;margin-top:6px"><span class="scorebar" style="flex:1"><i style="width:${r.score}%"></i></span><b class="num">${r.score}</b></div>
@@ -494,7 +504,7 @@ function moverRow(r, thr){
   const sub = g ? (r.move_pct!=null?`now ${pct1(r.move_pct)}`:'') : (r.gap_pct!=null && Math.abs(r.gap_pct)>=thr ? `gap ${pct1(r.gap_pct)}` : '');
   const lbl = MOVE_LBL[r.move_session]||r.move_session||'';
   const tip = [r.name, r.note, r.last_time&&!g?'last print '+etTime(r.last_time):''].filter(Boolean).join(' · ');
-  return `<div class="chg mover" onclick='openTicker(${JSON.stringify(r.ticker)})' title="${esc(tip)}">
+  return `<div class="chg mover" onclick='openTicker(${esc(JSON.stringify(r.ticker))})' title="${esc(tip)}">
     <span class="fl">${r.flag?FLAG(`Moved ${thr}% or more, past your alert threshold`):''}</span><b class="tk">${esc(r.ticker)}</b><span class="bdg ${esc(r.group)}">${esc(r.group)}</span>
     <span class="chip ${g?'':'amb'}">${esc(lbl)}</span><span class="spacer"></span>
     <div class="msp">${(r.spark||[]).length>1?sparkline(r.spark,64,20,false):''}</div>
@@ -541,9 +551,9 @@ function renderRotationPanel(){
   const box=$('#dashRot'), r=STATE.rotation; if(!box) return;
   if(!r){ box.innerHTML=ph('rotate','Sector rotation')+'<div class="pad mutc">Unavailable right now.</div>'; return; }
   const live=(r.sectors||[]).filter(x=>x.state!=='neutral').sort((a,b)=>Math.abs(b.rs_1w)-Math.abs(a.rs_1w));
-  const row=x=>{ const [l,c,a]=ROT_LABEL[x.state]||[x.state,'mutc','']; return `<div class="chg"><b>${esc(x.label)}</b> <span class="mutc" style="font-size:11px">${esc(x.symbol)}</span>
+  const row=x=>{ const [l,c,a]=ROT_LABEL[x.state]||[x.state,'mutc','']; return `<div class="chg" data-etf="${esc(x.symbol)}"><b>${esc(x.label)}</b> <span class="mutc" style="font-size:11px">${esc(x.symbol)}</span>
     <span class="spacer"></span><span class="chip ${c}">${a} ${l}</span><span class="num ${cls(x.rs_1w)}" style="width:62px;text-align:right">${sgn(x.rs_1w,1)} pts</span></div>`; };
-  box.innerHTML = ph('rotate', `${T('rotation','Sector rotation')}`, `1-week vs S&P · ±${r.threshold} pts`)
+  box.innerHTML = ph('rotate', `${T('rotation','Sector rotation')}`, `1-week vs S&P · ±${r.threshold} pts`, `<button class="sm" onclick="go('map','rrg')">Graph</button>`)
     + (live.length ? live.slice(0,6).map(row).join('') : '<div class="pad mutc">No sector is moving more than ±'+r.threshold+' pts vs the S&P this week.</div>')
     + ((r.log||[]).length ? `<div class="subhead">Recent shifts</div>${r.log.slice(0,4).map(e=>{ const [l,c,a]=ROT_LABEL[e.state]||[e.state,'mutc',''];
         return `<div class="chg" style="cursor:default"><span class="${c}">${a}</span> <b>${esc(e.label)}</b> <span class="mutc">${l.toLowerCase()}</span><span class="spacer"></span><span class="mutc" style="font-size:11px">${ago(e.at)}</span></div>`; }).join('')}` : '');
@@ -556,22 +566,19 @@ async function loadPulseInto(sel){
     const box=$(sel); if(!box) return;
     STATE.pulse=d; STATE.rotation=rot; STATE.pulseAt=Date.now();
     const fg=d.fear_greed, rg=d.regime||{};
-    const rgCol = rg.label==='Risk-on'?'var(--green)':rg.label==='Risk-off'?'var(--red)':'var(--amber)';
-    box.innerHTML=`<div class="regime">
+    box.innerHTML=`${ph('trend','Market pulse',`<span id="pulseAge">updated just now</span>${fg?` · Fear &amp; Greed a week ago ${esc(fg.week_ago??'—')}, a month ago ${esc(fg.month_ago??'—')}`:''}`)}<div class="regime">
       ${fg?gauge(fg):''}
-      <div style="min-width:160px"><div class="mutc" style="font-size:12.5px">${T('regime','Market regime')}</div>
-        <div class="bigstat" style="color:${rgCol}">${esc(rg.label||'—')}</div>
-        <div class="mutc" style="font-size:12px">${esc((rg.notes||[]).join(' · '))}</div>
-        ${fg?`<div class="mutc" style="font-size:11.5px;margin-top:4px">F&G week ago ${fg.week_ago??'—'} · month ago ${fg.month_ago??'—'}</div>`:''}
-        <div class="mutc" style="font-size:10.5px;margin-top:6px" id="pulseAge">updated just now</div></div>
+      ${SF.market.regimeQuick(rg)}
       <div class="tiles idx">${(d.indexes||[]).map(t=>`<div class="tile"><div class="l"><span>${t.symbol==='^VIX'?T('vix','VIX'):t.symbol==='^TNX'?T('yield10','10Y yield'):esc(t.label)}</span><span class="${cls(t.day)}">${pct(t.day)}</span></div>
         <div class="p num">${t.symbol==='^TNX'?(t.price??'—')+'%':t.price==null?'—':Number(t.price).toLocaleString(undefined,{maximumFractionDigits:2})}</div>
         <div style="height:20px">${(t.spark||[]).length>1?sparkline(t.spark,140,20,false):''}</div></div>`).join('')}</div></div>
-      <div style="padding:0 16px 14px"><div class="heat-h"><span class="mutc" style="font-size:12.5px">${T('sector_etf','Sectors')}</span>
+      <div id="mkRegBody"></div>
+      <div style="padding:12px 16px 14px"><div class="heat-h"><span class="mutc" style="font-size:12.5px">${T('sector_etf','Sectors')}</span>
         <span class="spacer"></span><div class="segs sm">${[['day','1D'],['w1','1W'],['m1','1M'],['rs','vs S&P']].map(([k,l])=>`<button class="seg ${heatMode()===k?'on':''}" onclick="store.set('heat','${k}');loadPulseInto('${sel}')">${l}</button>`).join('')}</div>
-        ${Q('relative_strength')}</div>
+        ${Q('relative_strength')}<button class="sm ghost" onclick="go('map','rrg')" title="Where each sector sits against the S&amp;P 500 and which way it's heading">Rotation graph</button></div>
       <div class="heat">${(d.sectors||[]).map(t=>heatCell(t, rot)).join('')}</div></div>`;
-  }catch(e){ const b=$(sel); if(b) b.innerHTML=`<div class="note">Market pulse unavailable: ${esc(e.message)}</div>`; }
+    SF.market.loadRegime();
+  }catch(e){ const b=$(sel); if(b) b.innerHTML=ph('trend','Market pulse')+`<div class="note">Market pulse unavailable: ${esc(e.message)}</div>`; }
 }
 const heatMode = () => store.get('heat','m1');
 function heatCell(t, rot){
@@ -583,7 +590,7 @@ function heatCell(t, rot){
   const bg = `color-mix(in srgb, ${(v??0)>=0?'var(--gain)':'var(--loss)'} ${Math.round(10+a*30)}%, var(--s1))`;
   const st = r.state && r.state!=='neutral' ? `<span class="rot ${r.state}" title="${esc(r.state.replace('_',' '))}">${r.state==='inflow'||r.state==='reversal_up'?'▲':'▼'}</span>` : '';
   const sub = mode==='rs' ? `<small class="mutc">1M ${sgn(r.rs_1m,1)}</small>` : `<small class="mutc">${pct1(t.day)} today</small>`;
-  return `<div class="hcell" style="background:${bg}" title="${esc(t.symbol)}"><b>${esc(t.label)} ${st}</b><span class="num">${mode==='rs'?sgn(v,1)+' pts':pct1(v)} ${mode==='day'?'':sub}</span></div>`;
+  return `<div class="hcell" style="background:${bg}" title="${esc(t.symbol)}: see what's inside" data-etf="${esc(t.symbol)}" tabindex="0" role="button"><b>${esc(t.label)} ${st}</b><span class="num">${mode==='rs'?sgn(v,1)+' pts':pct1(v)} ${mode==='day'?'':sub}</span></div>`;
 }
 function gauge(fg){
   return gaugeSvg(fg).replace('Fear & Greed ·', `${T('fear_greed','Fear & Greed')} ·`);
@@ -602,106 +609,29 @@ function gaugeSvg(fg){
 }
 
 // ============================================================== signals ====
-function sortRows(rows){
-  const {col,dir}=STATE.sort;
-  return [...rows].sort((a,b)=>{ let x=a[col],y=b[col];
-    if(Array.isArray(x)) { x=x.length; y=(y||[]).length; }
-    if(typeof x==='string') return dir*(''+x).localeCompare(''+y);
-    return dir*(((x??-1e9))-((y??-1e9))); });
-}
-function applyFilters(list){
-  const q=STATE.filter.trim().toUpperCase(), chips=STATE.chips||{};
-  return list.filter(r => (!q || r.ticker.includes(q) || (r.name||'').toUpperCase().includes(q) || (r.subs||[]).some(s=>s.toUpperCase().includes(q)))
-    && (r.score >= STATE.minScore) && (!STATE.ratingFilter || r.rating === STATE.ratingFilter)
-    && (!STATE.srcFilter || (r.sources||[]).includes(STATE.srcFilter))
-    && (!chips.spike || r.velocity_spike) && (!chips.smart || (r.smart_money||0) > 0.1)
-    && (!chips.flow || (r.options?.unusual_count||0) > 0) && (!chips.mine || STATE.held.has(r.ticker) || STATE.watched.has(r.ticker))
-    && (!chips.fresh || STATE.newSet.has(r.ticker)) && (!chips.earn || earningsSoon(r)));
-}
+// The table, screener, map and row details live in mods/screen.js.
+const sortRows = rows => SFScreen.sortRows(rows), applyFilters = list => SFScreen.applyFilters(list);
 const earningsSoon = r => r.earnings_date && (r.earnings_date*1000 - Date.now()) < 8*864e5 && (r.earnings_date*1000 - Date.now()) > -864e5;
 const QUICK_CHIPS = [['spike','flame','Mention spike'],['smart','smart','Smart money +'],['flow','zap','Unusual options'],
   ['earn','earnings','Earnings ≤7d'],['fresh','plus','New this scan'],['mine','portfolio','Held / watching']];
 const badges = r => sfBadges(r)+`${STATE.held.has(r.ticker)?'<span class="bdg held" title="In your portfolio">held</span>':''}${STATE.watched.has(r.ticker)?'<span class="bdg watch" title="On your watchlist">watch</span>':''}${STATE.newSet.has(r.ticker)?'<span class="bdg new" title="New since the previous scan">new</span>':''}${earningsSoon(r)?'<span class="bdg earn" title="Reports earnings within a week">earn</span>':''}`;
 function persistFilters(){ store.set('sig', {sort:STATE.sort, minScore:STATE.minScore, rating:STATE.ratingFilter, src:STATE.srcFilter, chips:STATE.chips}); }
-function renderSignals(){
-  const all=sortRows(STATE.recs), rows=applyFilters(all);
-  STATE.ctx = rows.map(r=>r.ticker);
-  const head=[['rating','Rating','rating'],['ticker','Ticker',''],['score','Signal','signal_score'],['price','Price',''],['day_change_pct','Day',''],
-    ['spark','30d',''],['mentions','Mentions','mention_volume'],['sources','Sources','apewisdom'],['social_sentiment','Social','sentiment'],['news_sentiment','News','sentiment'],
-    ['momentum','Momo','momentum'],['smart_money','Smart $','smart_money'],['short_pct_float','Short %','short_interest'],['chg_1mo','1M','']];
-  const th=head.map(([c,l,t])=>`<th onclick="setSort('${c}')">${l}${t?Q(t):''}${STATE.sort.col===c?(STATE.sort.dir<0?' ▾':' ▴'):''}</th>`).join('');
-  const body = rows.length ? rows.map(r=>`<tr class="click" onclick='openTicker(${JSON.stringify(r.ticker)})'>
-      <td><span class="rating ${ratingClass(r.rating)}">${esc(r.rating)}</span></td>
-      <td><span class="tk">${esc(r.ticker)}</span>${badges(r)}${r.name?`<span class="nm">${esc(r.name)}</span>`:''}</td>
-      <td><span class="scorebar"><i style="width:${r.score}%"></i></span> <b class="num">${r.score}</b></td>
-      <td class="num">${money(r.price)}</td><td class="num ${cls(r.day_change_pct)}">${pct(r.day_change_pct)}</td>
-      <td>${miniSpark(r.spark)}</td>
-      <td class="num">${r.mentions}${r.velocity_spike?' '+FLAME():''}${r.is_trending_stocktwits?' '+TREND():''}</td>
-      <td><span class="srcs left">${srcPills(r.sources)}</span></td>
-      <td class="num ${cls(r.social_sentiment)}">${sgn(r.social_sentiment)}</td>
-      <td class="num ${cls(r.news_sentiment)}">${sgn(r.news_sentiment)}</td>
-      <td class="num ${cls(r.momentum)}">${sgn(r.momentum)}</td>
-      <td class="num ${cls(r.smart_money)}" title="${esc((r.smart_notes||[]).join(' · '))}">${r.smart_money?sgn(r.smart_money):'<span class="mutc">·</span>'}</td>
-      <td class="num ${r.short_pct_float>=20?'amb':''}">${r.short_pct_float!=null?r.short_pct_float.toFixed(1)+'%':'—'}</td>
-      <td class="num ${cls(r.chg_1mo)}">${pct(r.chg_1mo)}</td></tr>`).join('')
-    : `<tr><td colspan="14">${all.length?`<div class="empty">Nothing matches those filters. <button class="sm" onclick="clearFilters()">Clear filters</button></div>`:emptyScan()}</td></tr>`;
-  const srcOpts=['reddit','apewisdom','stocktwits','news','x','tiktok','youtube'];
-  const chips=STATE.chips||{};
-  const active = STATE.filter||STATE.minScore||STATE.ratingFilter||STATE.srcFilter||Object.values(chips).some(Boolean);
-  V().innerHTML = `<div class="panel">
-      ${srcLine()}
-      <div class="toolbar">
-        <input type="search" id="fQ" placeholder="Filter ticker, name or sub…" value="${esc(STATE.filter)}" style="min-width:200px">
-        <label class="chk" style="font-size:12px">Min score <input type="range" id="fS" min="0" max="100" step="5" value="${STATE.minScore}" style="width:110px"> <span class="mutc num" id="fSv" style="width:18px">${STATE.minScore}</span></label>
-        <select id="fR"><option value="">All ratings</option>${['Strong Buy','Buy','Watch','Neutral','Avoid'].map(r=>`<option ${STATE.ratingFilter===r?'selected':''}>${r}</option>`).join('')}</select>
-        <select id="fSrc"><option value="">Any source</option>${srcOpts.map(s=>`<option value="${s}" ${STATE.srcFilter===s?'selected':''}>Seen on ${PLAT[s]||s}</option>`).join('')}</select>
-        <span class="mutc">${rows.length} of ${all.length}</span>${active?'<button class="sm ghost" onclick="clearFilters()">Clear</button>':''}<span class="spacer"></span>
-        <button class="sm" onclick="location.href='/api/export/recommendations'">${ic('download',13)} CSV</button></div>
-      <div class="chipbar">${QUICK_CHIPS.map(([k,i,l])=>`<button class="qchip ${chips[k]?'on':''}" onclick="toggleChip('${k}')">${ic(i,12)} ${l}</button>`).join('')}</div>
-      <div class="scroll" style="max-height:calc(100vh - 270px)"><table><thead><tr>${th}</tr></thead><tbody>${body}</tbody></table></div></div>`;
-  const q=$('#fQ'); q.oninput=e=>{ STATE.filter=e.target.value; renderSignals(); const n=$('#fQ'); n.focus(); n.setSelectionRange(n.value.length,n.value.length); };
-  $('#fS').oninput=e=>{ STATE.minScore=+e.target.value; $('#fSv').textContent=STATE.minScore; };
-  $('#fS').onchange=e=>{ STATE.minScore=+e.target.value; persistFilters(); renderSignals(); };
-  $('#fR').onchange=e=>{ STATE.ratingFilter=e.target.value; persistFilters(); renderSignals(); };
-  $('#fSrc').onchange=e=>{ STATE.srcFilter=e.target.value; persistFilters(); renderSignals(); };
-}
+function renderSignals(){ return SFScreen.renderSignals(); }
 function toggleChip(k){ STATE.chips=STATE.chips||{}; STATE.chips[k]=!STATE.chips[k]; persistFilters(); renderSignals(); }
 function clearFilters(){ STATE.filter=''; STATE.minScore=0; STATE.ratingFilter=''; STATE.srcFilter=''; STATE.chips={}; persistFilters(); renderSignals(); }
 function setSort(col){ const s=STATE.sort; s.dir = s.col===col ? -s.dir : -1; s.col=col; persistFilters(); renderSignals(); }
 // ================================================================ degen ====
-function renderDegen(){
-  STATE.ctx = STATE.degen.map(r=>r.ticker);
-  const flame=FLAME();
-  const cards = STATE.degen.length ? STATE.degen.map(r=>`<div class="dcard">
-      <div class="top"><div class="ttl">${tkLink(r.ticker)} <span class="mutc num">${money(r.price)}</span> <span class="${cls(r.day_change_pct)} num" style="font-size:12px">${pct(r.day_change_pct)}</span></div>
-        <span class="risk risk-${esc(r.risk_tier)}" data-term="risk_tier">${esc(r.risk_tier)} · ${r.risk_score}</span></div>
-      <div class="warn">${esc((r.position_warning||'').replace(/^\u26a0\s*/,''))}</div>
-      <div class="body">
-        <div class="cardspark">${(r.spark||[]).length>1?sparkline(r.spark,260,30,false):''}</div>
-        <div class="metrics">
-          <div class="metric"><span class="l">${T('mention_volume','Mentions')}</span><span class="n">${r.mentions}${r.velocity_spike?' '+flame:''}</span></div>
-          <div class="metric"><span class="l">${T('rel_volume','Rel vol')}</span><span class="n">${r.rel_volume?r.rel_volume+'x':'—'}</span></div>
-          <div class="metric"><span class="l">${T('short_interest','Short')}</span><span class="n ${r.short_pct_float>=20?'amb':''}">${r.short_pct_float!=null?r.short_pct_float.toFixed(0)+'%':'—'}</span></div>
-          <div class="metric"><span class="l">1M</span><span class="n ${cls(r.chg_1mo)}">${pct1(r.chg_1mo)}</span></div>
-          <div class="metric"><span class="l">${T('sentiment','Social')}</span><span class="n ${cls(r.social_sentiment)}">${sgn(r.social_sentiment)}</span></div>
-        </div>
-        ${r.options?.unusual_count?`<div class="flowchip">${ic('zap',12)} ${r.options.unusual_count} unusual option prints · C/P ${r.options.call_put_ratio??'—'}</div>`:''}
-        <ul class="reasons">${(r.risk_reasons||[]).map(x=>`<li>${esc(x)}</li>`).join('')||'<li>Momentum / meme-driven</li>'}</ul>
-      </div>
-      <div class="foot"><button class="sm" onclick='openTicker(${JSON.stringify(r.ticker)})'>Details</button>
-        <button class="sm" onclick='addWatchQuick(${JSON.stringify(r.ticker)})'>${ic('plus',12)} Watch</button>
-        <span class="spacer"></span><span class="srcs">${srcPills(r.sources)}</span></div></div>`).join('') : emptyScan();
-  V().innerHTML = `<div class="cards degen">${cards}</div>${disclaimer()}`;
-}
+function renderDegen(){ return SFScreen.renderDegen(); }
 
 // ================================================================= buzz ====
 async function loadBuzz(){
   loading('pulling social buzz…');
   try{
     const d=await api('/api/buzz');
+    if(STATE.view!=='buzz') return;          // you've moved on; don't draw over the new page
     const bp=d.by_platform||{};
     const platCard=(k,label)=>`<div class="panel"><div class="panel-h"><h2><span class="src ${k}" style="margin-right:6px">${PLAT[k]||k}</span>${label}</h2><span class="sub">by mentions</span></div>
-      <table class="tight"><tbody>${(bp[k]||[]).slice(0,10).map(r=>`<tr class="click" onclick='openTicker(${JSON.stringify(r.ticker)})'><td class="tk">${esc(r.ticker)}</td><td class="num">${r.mentions}</td>
+      <table class="tight"><tbody>${(bp[k]||[]).slice(0,10).map(r=>`<tr class="click" onclick='openTicker(${esc(JSON.stringify(r.ticker))})'><td class="tk">${esc(r.ticker)}</td><td class="num">${r.mentions}</td>
         <td class="num ${cls(r.sentiment)}">${sgn(r.sentiment)}</td><td class="num ${cls(r.day)}">${pct(r.day)}</td></tr>`).join('')
         ||`<tr><td class="mutc wrap">${k==='stocktwits'?'Nothing yet. Run a scan.':(d.apify_configured?'No mentions cached yet. Run a Deep scan, or press "Run now" in Settings → Apify.':'Needs Apify. Add your token in Settings.')}</td></tr>`}</tbody></table></div>`;
     V().innerHTML=`
@@ -709,12 +639,12 @@ async function loadBuzz(){
       <div class="grid g-dash">
         <div class="panel"><div class="panel-h"><h2>${ic('buzz',15)}Reddit + 4chan leaderboard</h2><span class="sub">ApeWisdom · last 24h vs the 24h before</span></div>
           <div class="scroll"><table><thead><tr><th>#</th><th>Ticker</th><th>Mentions</th><th>24h ago</th><th>Change</th><th>Upvotes</th><th>Rank Δ</th></tr></thead><tbody>
-          ${(d.apewisdom||[]).map(r=>`<tr class="click" onclick='openTicker(${JSON.stringify(r.ticker)})'><td class="mutc">${r.rank}</td><td><span class="tk">${esc(r.ticker)}</span><span class="nm">${esc(r.name)}</span></td>
+          ${(d.apewisdom||[]).map(r=>`<tr class="click" onclick='openTicker(${esc(JSON.stringify(r.ticker))})'><td class="mutc">${r.rank}</td><td><span class="tk">${esc(r.ticker)}</span><span class="nm">${esc(r.name)}</span></td>
             <td class="num">${r.mentions}</td><td class="num mutc">${r.mentions_24h_ago??'—'}</td><td class="num ${cls(r.mention_change_pct)}">${pct1(r.mention_change_pct)}</td>
             <td class="num mutc">${big(r.upvotes)}</td><td class="num ${cls(r.rank_change)}">${r.rank_change==null?'—':sgn(r.rank_change,0)}</td></tr>`).join('')||'<tr><td colspan="7" class="empty">ApeWisdom unreachable right now.</td></tr>'}
           </tbody></table></div></div>
         <div class="panel"><div class="panel-h"><h2>${ic('rocket',15)}Biggest attention gainers</h2><span class="sub">mentions vs 24h ago</span></div>
-          <table><tbody>${(d.ape_movers||[]).map(r=>`<tr class="click" onclick='openTicker(${JSON.stringify(r.ticker)})'><td class="tk">${esc(r.ticker)}</td>
+          <table><tbody>${(d.ape_movers||[]).map(r=>`<tr class="click" onclick='openTicker(${esc(JSON.stringify(r.ticker))})'><td class="tk">${esc(r.ticker)}</td>
             <td class="num">${r.mentions_24h_ago} → ${r.mentions}</td><td class="num pos">${pct1(r.mention_change_pct)}</td></tr>`).join('')||'<tr><td class="mutc pad">—</td></tr>'}</tbody></table></div>
       </div>
       <div class="grid gauto" style="margin-top:14px">${platCard('x','X / Twitter')}${platCard('tiktok','TikTok')}${platCard('youtube','YouTube')}${platCard('stocktwits','StockTwits')}</div>
@@ -727,126 +657,38 @@ async function loadBuzz(){
         <div class="meta">${p.author?'@'+esc(p.author)+' · ':''}${ic('flame',11)} ${big(p.score)}${p.views?` · ${ic('watch',11)} ${big(p.views)}`:''} · <a href="${safeUrl(p.url)}" target="_blank" rel="noopener">open ${ic('ext',11)}</a></div></div></div>`).join('')
         || '<div class="empty">No Apify social items cached yet.</div>'; };
     renderFeed(''); $('#feedF').onchange=e=>renderFeed(e.target.value);
-  }catch(e){ V().innerHTML=`<div class="panel"><div class="note">Couldn't load buzz: ${esc(e.message)}</div></div>`; }
+  }catch(e){ if(STATE.view==='buzz') V().innerHTML=`<div class="panel"><div class="note">Couldn't load buzz: ${esc(e.message)}</div></div>`; }
 }
 
 // =========================================================== smart money ===
-async function loadSmart(){
-  loading('following the money…');
-  try{
-    const d=await api('/api/smartmoney');
-    STATE.ctx=[...new Set([...(d.leaders||[]).map(l=>l.ticker),...(d.flow||[]).map(f=>f.ticker)])];
-    const trades=(list,cong)=>`<table><thead><tr><th>Date</th><th>Ticker</th><th>Side</th><th>${cong?'Member':'Insider'}</th><th>${cong?'Chamber':'Role'}</th><th>Amount</th><th>Now</th><th>Src</th></tr></thead><tbody>
-      ${list.map(t=>`<tr class="click" onclick='openTicker(${JSON.stringify(t.ticker)})'><td class="mutc">${esc((t.date||'').slice(0,10))}</td><td class="tk">${esc(t.ticker)}</td>
-        <td class="${t.side==='buy'?'pos':t.side==='sell'?'neg':'mutc'}"><b>${esc((t.side||'').toUpperCase())}</b></td><td>${esc(t.who||'')}</td><td class="mutc">${esc(t.role||'')}</td>
-        <td class="num">${t.amount_usd?'$'+big(t.amount_usd):esc(t.amount||'—')}${t.shares?` <span class="mutc">(${big(t.shares)} sh @ ${money(t.price)})</span>`:''}</td>
-        <td class="num">${money(t.price_now)}</td><td><span class="chip">${esc(t.source||'')}</span></td></tr>`).join('')||'<tr><td colspan="8" class="empty">None in the current window.</td></tr>'}</tbody></table>`;
-    V().innerHTML=`
-      <div class="grid g2">
-        <div class="panel"><div class="panel-h"><h2>${ic('trend',15)}Leaders</h2><span class="sub">insiders, congress, options & analysts leaning bullish ${Q('smart_money')}</span></div>
-          ${(d.leaders||[]).filter(l=>l.smart_money>0).map(l=>`<div class="post" style="padding:8px 16px;cursor:pointer" onclick='openTicker(${JSON.stringify(l.ticker)})'>
-            <b>${esc(l.ticker)}</b> <span class="${cls(l.smart_money)} num">${sgn(l.smart_money)}</span> ${l.rating?`<span class="rating ${ratingClass(l.rating)}">${esc(l.rating)}</span>`:''}
-            <div class="mutc" style="font-size:11.5px">${esc((l.notes||[]).join(' · '))}</div></div>`).join('')||'<div class="pad mutc">No bullish smart-money reads in the last scan.</div>'}
-          ${(d.laggards||[]).length?`<div class="subhead neg">Leaning bearish</div>${d.laggards.map(l=>`<div class="post" style="padding:8px 16px;cursor:pointer" onclick='openTicker(${JSON.stringify(l.ticker)})'>
-            <b>${esc(l.ticker)}</b> <span class="neg num">${sgn(l.smart_money)}</span><div class="mutc" style="font-size:11.5px">${esc((l.notes||[]).join(' · '))}</div></div>`).join('')}`:''}</div>
-        <div class="panel"><div class="panel-h"><h2>${ic('zap',15)}Unusual options flow</h2><span class="sub">volume ≫ ${T('open_interest','open interest')} on near expiries ${Q('unusual_options')}</span></div>
-          <div class="scroll"><table><thead><tr><th>Ticker</th><th>Price</th><th>${T('cp_ratio','C/P vol')}</th><th>Unusual</th><th>${T('premium','Call prem')}</th><th>${T('premium','Put prem')}</th><th>${T('flow_skew','Skew')}</th></tr></thead><tbody>
-          ${(d.flow||[]).map(f=>`<tr class="click" onclick='openTicker(${JSON.stringify(f.ticker)})'><td class="tk">${esc(f.ticker)}</td><td class="num">${money(f.price)}</td><td class="num">${f.call_put_ratio??'—'}</td>
-            <td class="num">${f.unusual_count}</td><td class="num pos">$${big(f.unusual_call_premium)}</td><td class="num neg">$${big(f.unusual_put_premium)}</td>
-            <td class="num ${cls(f.flow_skew)}">${sgn(f.flow_skew)}</td></tr>`).join('')||'<tr><td colspan="7" class="empty">No unusual prints in the scanned names.</td></tr>'}</tbody></table></div></div>
-      </div>
-      <div class="panel" style="margin-top:14px"><div class="panel-h"><h2>${ic('user',15)}Insider trades</h2><span class="sub">open-market buys/sells · ${T('form4','SEC Form 4')} + Finviz (Apify)</span></div><div class="scroll">${trades(d.insider||[])}</div></div>
-      <div class="panel" style="margin-top:14px"><div class="panel-h"><h2>${ic('smart',15)}Congress trades</h2><span class="sub">${T('congress','STOCK Act disclosures')} (Apify), filed up to 45 days after the trade</span></div><div class="scroll">${trades(d.congress||[],true)}</div></div>
-      ${disclaimer()}`;
-  }catch(e){ V().innerHTML=`<div class="panel"><div class="note">Couldn't load smart money: ${esc(e.message)}</div></div>`; }
-}
+// Both pages live in mods/flow.js.
+const loadSmart = () => SFFlow.smart();
 
 // ============================================================= earnings ====
-async function loadEarnings(){
-  loading('loading the earnings calendar…');
-  try{
-    const [d, res] = await Promise.all([api('/api/earnings?days=14'), api('/api/earnings/results').catch(()=>({results:[]}))]);
-    const rows=[...d.earnings].sort((a,b)=>(a.date||'').localeCompare(b.date||'') || (b.held+b.watched)-(a.held+a.watched) || (b.market_cap||0)-(a.market_cap||0));
-    STATE.earnRows=rows; STATE.moves=STATE.moves||{};
-    const mineOnly = store.get('earnMine', true);
-    V().innerHTML=`
-      <div class="grid g-dash">
-        <div class="panel">${ph('earnings','Upcoming reports','next 14 days')}
-          <div class="toolbar"><input id="eQ" type="search" placeholder="Filter…">
-            <label class="chk"><input type="checkbox" id="eMine" ${mineOnly?'checked':''}> Only mine / scored</label><span class="mutc" id="eCt"></span>
-            <span class="spacer"></span><span class="mutc" style="font-size:11.5px" id="eMovesNote"></span></div>
-          <div class="scroll" style="max-height:calc(100vh - 230px)"><table><thead><tr><th>Date</th><th>${T('bmo_amc','When')}</th><th>Ticker</th><th>Company</th>
-            <th>${T('eps','EPS est.')}</th><th>${T('implied_move','Implied')}</th><th>${T('typical_move','Typical')}</th><th>${T('typical_move','Impl vs typ')}</th><th>Signal</th></tr></thead><tbody id="eBody"></tbody></table></div></div>
-        <div class="grid col">
-          <div class="panel">${ph('target','Implied vs actual', res.count?`${res.count} reports tracked`:'builds up automatically')}
-            ${res.count?`<div class="pad" style="padding-bottom:4px"><div class="bigstat">${res.moved_more_pct}%</div>
-              <div class="mutc" style="font-size:12px">of tracked reports moved <b>more</b> than options priced in. Around 30–35% is normal; much higher means options here keep underpricing earnings.</div></div>
-              <table class="tight"><thead><tr><th>Ticker</th><th>Date</th><th>Implied</th><th>Actual</th><th></th></tr></thead><tbody>
-              ${res.results.slice(0,12).map(r=>`<tr class="click" onclick='openTicker(${JSON.stringify(r.ticker)})'><td class="tk">${esc(r.ticker)}</td><td class="mutc">${esc(fmtDay(r.report_date))}</td>
-                <td class="num">±${(r.implied_pct??0).toFixed(1)}%</td><td class="num ${cls(r.actual_pct)}">${pct1(r.actual_pct)}</td>
-                <td>${r.beat_implied?'<span class="chip amb">bigger</span>':'<span class="chip">within</span>'}</td></tr>`).join('')}</tbody></table>`
-            : `<div class="pad mutc">Every implied move StockFinder computes is saved, then checked against the real move after the report. This fills in as reports pass. ${T('iv_crush','Why it matters')}</div>`}</div>
-          <div class="panel">${ph('book','How to read this')}<div class="pad" style="font-size:12.5px;line-height:1.6">
-            <b>Implied</b> is the move options are pricing (ATM straddle ÷ price). <b>Typical</b> is the average size of the last few earnings moves.
-            <b>Impl vs typ</b> above 1 means options look <span class="amb">rich</span>; below 0.8 means <span class="pos">cheap</span> versus history.<br>
-            <a href="#" onclick="go('learn');STATE.learnTab='guides';return false">Earnings season playbook →</a></div></div>
-        </div></div>`;
-    const draw=()=>{ const q=($('#eQ').value||'').toUpperCase(), mine=$('#eMine').checked;
-      const list=rows.filter(r=>(!q||r.ticker.includes(q)||(r.name||'').toUpperCase().includes(q))&&(!mine||r.held||r.watched||r.signal_score!=null));
-      STATE.ctx=list.map(r=>r.ticker);
-      $('#eCt').textContent=list.length+' reports';
-      $('#eBody').innerHTML=list.slice(0,400).map(r=>{ const m=STATE.moves[r.ticker+'|'+r.date];
-        return `<tr class="click" onclick='openTicker(${JSON.stringify(r.ticker)})'><td>${esc(fmtDay(r.date))}</td><td class="mutc">${esc(r.when||'')}</td>
-        <td><span class="tk">${esc(r.ticker)}</span>${r.held?'<span class="bdg held">held</span>':''}${r.watched?'<span class="bdg watch">watch</span>':''}</td>
-        <td class="mutc" style="max-width:220px;overflow:hidden;text-overflow:ellipsis">${esc(r.name||'')}</td><td class="num">${r.eps_est!=null?r.eps_est:'—'}</td>
-        ${moveCells(m)}
-        <td>${r.rating?`<span class="rating ${ratingClass(r.rating)}">${esc(r.rating)} ${r.signal_score}</span>`:''}</td></tr>`; }).join('')||'<tr><td colspan="9" class="empty">No reports found. Untick “Only mine / scored” to see everything.</td></tr>';
-      return list; };
-    STATE.earnDraw=draw;
-    $('#eQ').oninput=draw; $('#eMine').onchange=()=>{ store.set('earnMine',$('#eMine').checked); fetchMoves(draw()); };
-    fetchMoves(draw());
-  }catch(e){ V().innerHTML=`<div class="panel"><div class="note">Couldn't load earnings: ${esc(e.message)}</div></div>`; }
-}
-function moveCells(m){
-  if(m===undefined) return '<td class="mutc"><span class="loader sm"></span></td><td></td><td></td>';
-  if(!m || m.implied_move_pct==null && m.avg_abs_move==null) return '<td class="mutc">—</td><td class="mutc">—</td><td></td>';
-  const r=m.ratio, tag = r==null?'':r>=1.2?`<span class="chip amb">${r}× rich</span>`:r<=0.8?`<span class="chip pos">${r}× cheap</span>`:`<span class="chip">${r}×</span>`;
-  const hist=(m.history||[]).map(h=>`${fmtDay(h.date)}: ${pct1(h.move_pct)}`).join('\n');
-  return `<td class="num">${m.implied_move_pct!=null?'±'+m.implied_move_pct.toFixed(1)+'%':'—'}</td>
-    <td class="num" title="${esc(hist)}">${m.avg_abs_move!=null?'±'+m.avg_abs_move.toFixed(1)+'%':'—'}</td><td>${tag}</td>`;
-}
-async function fetchMoves(list){
-  const want=list.filter(r=>STATE.moves[r.ticker+'|'+r.date]===undefined).slice(0,30);
-  if(!want.length) return;
-  const note=$('#eMovesNote'); if(note) note.innerHTML='<span class="loader sm"></span> pricing options for '+want.length+' reports…';
-  try{
-    const d=await post('/api/earnings/moves',{rows:want.map(r=>({ticker:r.ticker,date:r.date,when:r.when}))});
-    for(const m of d.moves||[]) STATE.moves[m.ticker+'|'+m.date]=m;
-    for(const r of want) if(STATE.moves[r.ticker+'|'+r.date]===undefined) STATE.moves[r.ticker+'|'+r.date]=null;
-  }catch{ for(const r of want) STATE.moves[r.ticker+'|'+r.date]=null; }
-  if(note) note.textContent='';
-  if(STATE.view==='earnings' && $('#eBody') && STATE.earnDraw){ const l=STATE.earnDraw(); fetchMoves(l); }
-}
+const loadEarnings = () => SFFlow.earnings();
 // =============================================================== crypto ====
 async function loadCrypto(){
   loading('checking the coins…');
   try{
     const d=await api('/api/crypto');
-    const majors=(d.majors||[]).filter(c=>c.market_cap>0);
+    if(STATE.view!=='crypto') return;
+    const majors=(d.majors||[]).filter(c=>c.market_cap>0), hasAth=majors.some(c=>c.ath_change_pct!=null);
     const mapPanel = (window.SF&&SF.treemap&&majors.length>1) ? `<div class="panel" style="margin-bottom:16px"><div class="panel-h"><h2>${ic('tmap',15)}Crypto map</h2>
       <span class="sub">area ∝ √ market cap, so smaller coins stay visible</span><span class="spacer"></span>
       <div class="segs sm" id="cxPer"><button class="seg on" data-p="24h">24h</button><button class="seg" data-p="7d">7d</button></div></div>
-      <div id="cxMap" style="height:min(360px,38vh);margin:0 12px 12px"></div></div>` : '';
-    V().innerHTML=mapPanel+`<div class="grid g3">
-      <div class="panel" style="grid-column:span 2"><div class="panel-h"><h2>${ic('crypto',15)}Majors</h2><span class="sub">CoinGecko</span></div><div class="scroll"><table><thead><tr><th>Coin</th><th>Price</th><th>24h</th><th>7d</th><th>Mkt cap</th></tr></thead><tbody>
+      <div style="padding:0 12px 12px"><div id="cxMap" style="height:min(300px,34vh)"></div></div></div>` : '';
+    V().innerHTML=`<div class="panel" style="margin-bottom:16px"><div class="mk-kv" id="cxKv"><div class="mutc"><span class="loader"></span></div></div></div>`+mapPanel+`<div class="grid g3">
+      <div class="panel" style="grid-column:span 2"><div class="panel-h"><h2>${ic('crypto',15)}Majors</h2><span class="sub">CoinGecko</span></div><div class="scroll"><table><thead><tr><th>Coin</th><th>Price</th><th>24h</th><th>7d</th><th>Mkt cap</th>${hasAth?`<th>${T('ath_drawdown','From all-time high')}</th>`:''}</tr></thead><tbody>
         ${(d.majors||[]).map(c=>`<tr><td><b>${esc(c.symbol)}</b> <span class="mutc">${esc(c.name)}</span></td><td class="num">${money(c.price)}</td>
-          <td class="num ${cls(c.change_24h)}">${pct(c.change_24h)}</td><td class="num ${cls(c.change_7d)}">${pct(c.change_7d)}</td><td class="num">${capM(c.market_cap)}</td></tr>`).join('')||'<tr><td class="empty">CoinGecko unreachable.</td></tr>'}</tbody></table></div></div>
+          <td class="num ${cls(c.change_24h)}">${pct(c.change_24h)}</td><td class="num ${cls(c.change_7d)}">${pct(c.change_7d)}</td><td class="num">${capM(c.market_cap)}</td>
+          ${hasAth?`<td class="num ${cls(c.ath_change_pct)}" title="${c.ath?esc(money(c.ath)+' on '+String(c.ath_date||'').slice(0,10)):''}">${pct1(c.ath_change_pct)}</td>`:''}</tr>`).join('')||'<tr><td class="empty">CoinGecko unreachable.</td></tr>'}</tbody></table></div></div>
       <div class="grid" style="align-content:start">
         <div class="panel"><div class="panel-h"><h2>${ic('flame',15)}Trending searches</h2></div><table><tbody>
           ${(d.trending||[]).map(c=>`<tr><td><b>${esc(c.symbol)}</b> <span class="mutc">${esc(c.name)}</span></td><td class="mutc">#${c.rank??'—'}</td><td class="num ${cls(c.change_24h)}">${pct1(c.change_24h)}</td></tr>`).join('')||'<tr><td class="mutc">—</td></tr>'}</tbody></table></div>
         <div class="panel"><div class="panel-h"><h2>${ic('buzz',15)}Reddit crypto buzz</h2></div><table><tbody>
           ${(d.reddit_buzz||[]).slice(0,12).map(c=>`<tr><td><b>${esc(c.ticker)}</b></td><td class="num">${c.mentions}</td><td class="num ${cls(c.mention_change_pct)}">${pct1(c.mention_change_pct)}</td></tr>`).join('')||'<tr><td class="mutc">—</td></tr>'}</tbody></table></div>
-      </div></div>`;
+      </div></div><div id="cxLab"><div class="panel" style="margin-top:16px"><div class="pad mutc"><span class="loader"></span> Measuring trends and correlations…</div></div></div>`;
+    SF.market.cryptoLab($('#cxLab')).then(()=>{ const k=$('#cxKv .loader'); if(k) k.closest('.panel').remove(); });
     if(mapPanel){
       const items=per=>majors.map(c=>({id:c.symbol,label:c.symbol,value:Math.sqrt(c.market_cap),
         change:per==='7d'?c.change_7d:c.change_24h,sub:money(c.price),
@@ -855,46 +697,20 @@ async function loadCrypto(){
       $$('#cxPer button').forEach(b=>b.onclick=()=>{ $$('#cxPer button').forEach(x=>x.classList.toggle('on',x===b));
         tm.update(items(b.dataset.p), {clamp:b.dataset.p==='7d'?15:6}); });
     }
-  }catch(e){ V().innerHTML=`<div class="panel"><div class="note">Couldn't load crypto: ${esc(e.message)}</div></div>`; }
+  }catch(e){ if(STATE.view==='crypto') V().innerHTML=`<div class="panel"><div class="note">Couldn't load crypto: ${esc(e.message)}</div></div>`; }
 }
 
 // ============================================================ portfolio ====
 async function refreshPortfolio(){ try{ STATE.portfolio = await api('/api/portfolio'); STATE.held=new Set((STATE.portfolio.holdings||[]).map(h=>h.ticker)); }catch{} }
-async function loadPortfolio(){ await Promise.all([refreshPortfolio(), moversMap().then(m=>{ STATE.mvMap=m; })]); renderPortfolio(); }
-function renderPortfolio(){
-  const p=STATE.portfolio||{holdings:[],totals:{}}, t=p.totals||{};
-  const sig=Object.fromEntries([...STATE.recs,...STATE.degen].map(r=>[r.ticker,r]));
-  const rows = p.holdings.length ? p.holdings.map(h=>{ const s=sig[h.ticker]; return `<tr>
-      <td>${tkLink(h.ticker)}</td><td class="num">${h.shares}</td><td class="num">${money(h.cost_basis)}</td><td class="num">${money(h.price)}</td>
-      <td class="num">${money(h.market_value)}</td><td class="num ${cls(h.unrealized)}">${money(h.unrealized)}<br><small>${pct(h.unrealized_pct)}</small></td>
-      <td class="num"><span class="${cls(h.day_change_pct)}">${pct(h.day_change_pct)}</span>${extSub((STATE.mvMap||{})[h.ticker])}</td><td class="num">${h.weight_pct}%</td>
-      <td>${s&&s.rating?`<span class="rating ${ratingClass(s.rating)}">${esc(s.rating)} ${s.score??''}</span>`:'<span class="mutc">—</span>'}</td>
-      <td><button class="sm" onclick='editRules(${h.id},${JSON.stringify(h.ticker)},${h.take_profit_pct??'null'},${h.stop_loss_pct??'null'},${h.trailing_stop_pct??'null'})'>Rules</button>
-          <button class="sm danger" onclick="delHolding(${h.id})">✕</button></td></tr>`; }).join('')
-    : `<tr><td colspan="10" class="empty">No holdings yet. Add one below, import a CSV, or link a brokerage on the Accounts page.</td></tr>`;
-  V().innerHTML = `
-    <div class="stats">${stat('Value',money(t.market_value),'',`${t.positions??0} positions`)}${stat('Cost',money(t.cost),'','')}
-      ${stat('Unrealized',money(t.unrealized),cls(t.unrealized),pct(t.unrealized_pct))}${stat('Today',money(t.day_change_val),cls(t.day_change_val),pct(t.day_change_pct))}</div>
-    <div class="panel"><div class="panel-h"><h2>${ic('portfolio',15)}Holdings</h2><span class="spacer"></span>
-        <button class="sm" onclick="syncAlpaca()">${ic('sync',13)} Sync from Alpaca</button>
-        <button class="sm" onclick="location.href='/api/export/portfolio'">${ic('download',13)} CSV</button></div>
-      <form class="toolbar" onsubmit="return addHolding(event)" style="align-items:end">
-        <label class="f">Ticker<input id="hT" placeholder="AAPL" required style="width:90px"></label>
-        <label class="f">Shares<input id="hS" type="number" step="any" placeholder="10" required style="width:90px"></label>
-        <label class="f">Avg cost<input id="hC" type="number" step="any" placeholder="185.50" style="width:100px"></label>
-        <label class="f">Bought<input id="hD" type="date" style="width:140px"></label>
-        <button class="primary" type="submit">${ic('plus',13)} Add</button><span class="spacer"></span>
-        <input id="hCSV" type="file" accept=".csv" hidden onchange="importCSV()"><button type="button" onclick="$('#hCSV').click()">${ic('upload',13)} Import CSV</button></form>
-      <div style="overflow-x:auto"><table><thead><tr><th>Ticker</th><th>Shares</th><th>Cost</th><th>Price</th><th>Value</th><th>Unrealized</th><th>Day · ext.${Q('extended_hours')}</th><th>Weight</th><th>Signal</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
-      <div class="pad mutc" style="font-size:11.5px">CSV columns: ticker/symbol, shares/qty, cost_basis/avg_cost/price, date. Optional per-holding sell rules: take_profit_pct, stop_loss_pct, trailing_stop_pct.</div></div>`;
-}
+async function loadPortfolio(){ await Promise.all([refreshPortfolio(), moversMap().then(m=>{ STATE.mvMap=m; })]); if(STATE.view==='portfolio') renderPortfolio(); }
+// the page itself lives in mods/book.js; it updates in place when called again
+function renderPortfolio(){ SFBook.page(STATE.portfolio||{holdings:[],totals:{}}); }
 async function addHolding(e){ e.preventDefault();
   try{ await post('/api/portfolio/add',{ticker:$('#hT').value,shares:$('#hS').value,cost_basis:$('#hC').value,bought_at:$('#hD').value});
     toast('Added'); await loadPortfolio(); }catch(err){ toast(err.message); } return false; }
 async function delHolding(id){ if(!confirm('Remove this holding?')) return; await api('/api/portfolio/'+id,{method:'DELETE'}); await loadPortfolio(); toast('Removed'); }
 async function importCSV(){ const f=$('#hCSV').files[0]; if(!f){toast('Choose a CSV first');return;}
   const res=await post('/api/portfolio/import',{csv:await f.text()}); toast(`Imported ${res.added} (${res.skipped} skipped)`); await loadPortfolio(); }
-async function syncAlpaca(){ const r=await post('/api/alpaca/sync'); toast(r.ok?`Alpaca: ${r.added} added, ${r.updated} updated`:r.error); if(r.ok) loadPortfolio(); }
 function editRules(id,tk,tp,sl,ts){
   openDrawerRaw(tk+' · Sell rules', `<p class="mutc">Leave blank to use the global defaults (Settings → Alerts). Values are percentages.</p>
     <div class="grid" style="max-width:320px"><label class="f">Take-profit % (alert when up this much)<input id="rTP" type="number" step="any" value="${tp??''}"></label>
@@ -957,29 +773,14 @@ function openModal(html){ $('#sfModalBody').innerHTML=html; $('#sfModal').classL
 function closeModal(){ $('#sfModal')?.classList.remove('open'); }
 
 // ============================================================ watchlist ====
-async function loadWatch(){
-  loading();
-  const [d, mv]=await Promise.all([api('/api/watchlist'), moversMap()]), list=d.watchlist||[]; STATE.watchN=list.length; STATE.watched=new Set(list.map(w=>w.ticker)); updateCounts();
-  V().innerHTML=`<div class="panel">
-    <form class="toolbar" onsubmit="return addWatch(event)" style="align-items:end">
-      <label class="f">Ticker<input id="wT" placeholder="NVDA" required style="width:90px"></label>
-      <label class="f">Target price<input id="wP" type="number" step="any" placeholder="optional" style="width:110px"></label>
-      <label class="f">Note<input id="wN" placeholder="optional" style="width:240px"></label><button class="primary" type="submit">${ic('plus',13)} Add</button></form>
-    <div style="overflow-x:auto"><table><thead><tr><th>Ticker</th><th>Price</th><th>Day</th><th>Ext. hrs${Q('extended_hours')}</th><th>30d</th><th>Target</th><th>To target</th><th>Signal</th><th>Note</th><th></th></tr></thead><tbody>
-    ${list.map(w=>`<tr><td>${tkLink(w.ticker)}</td><td class="num">${money(w.price)}</td><td class="num ${cls(w.day_change_pct)}">${pct(w.day_change_pct)}</td><td class="num">${extCell(mv[w.ticker])}</td>
-      <td>${miniSpark(w.spark)}</td><td class="num">${w.target_price?money(w.target_price):'—'}</td><td class="num ${w.to_target_pct!=null&&Math.abs(w.to_target_pct)<=3?'amb':cls(w.to_target_pct)}">${pct1(w.to_target_pct)}</td>
-      <td>${w.rating?`<span class="rating ${ratingClass(w.rating)}">${esc(w.rating)} ${w.score}</span>`:'<span class="mutc">—</span>'}</td><td>${esc(w.note||'')}</td>
-      <td><button class="sm danger" onclick='delWatch(${JSON.stringify(w.ticker)})'>✕</button></td></tr>`).join('')||`<tr><td colspan="10" class="empty">Nothing on your watchlist yet. Add a name above${watchIdeas()}</td></tr>`}
-    </tbody></table></div></div>`;
-}
-async function addWatch(e){ e.preventDefault(); await post('/api/watchlist/add',{ticker:$('#wT').value,target_price:$('#wP').value,note:$('#wN').value}); toast('Added'); await loadWatch(); return false; }
+function loadWatch(){ return SFRules.loadWatch(); }      // the desk itself lives in mods/rules.js
 async function addWatchQuick(tk){ await post('/api/watchlist/add',{ticker:tk}); STATE.watched.add(tk); STATE.watchN=STATE.watched.size; updateCounts(); toast(tk+' added to your watchlist'); window.SFS?.refresh?.(); }
 // empty-watchlist helper: one-click adds from the top non-degen signals
 function watchIdeas(){
   const ideas=(STATE.recs||[]).filter(r=>!r.degen && /buy/i.test(r.rating||'')).slice(0,6);
   if(!ideas.length) return '.';
   return ', or start with today\'s top signals:<div class="row" style="justify-content:center;gap:8px;margin-top:10px;flex-wrap:wrap">'
-    + ideas.map(r=>`<button class="sm" onclick='addWatchQuick(${JSON.stringify(r.ticker)}).then(loadWatch)'>${ic('plus',13)} ${esc(r.ticker)}</button>`).join('')+'</div>';
+    + ideas.map(r=>`<button class="sm" onclick='addWatchQuick(${esc(JSON.stringify(r.ticker))}).then(loadWatch)'>${ic('plus',13)} ${esc(r.ticker)}</button>`).join('')+'</div>';
 }
 async function delWatch(tk){
   let w=null; try{ w=((await api('/api/watchlist')).watchlist||[]).find(x=>x.ticker===tk)||null; }catch{}
@@ -995,30 +796,38 @@ async function delWatch(tk){
 
 // =============================================================== alerts ====
 async function refreshAlerts(){ try{ STATE.alerts=(await api('/api/alerts')).alerts||[]; updateCounts(); }catch{} }
-async function loadAlerts(){
-  await refreshAlerts();
-  const icon={take_profit:['target','pos'],stop_loss:['shield','neg'],trailing_stop:['trend','amb'],sentiment_reversal:['buzz','amb'],target_hit:['target','pos'],gap:['gap','amb'],ext_move:['moon','amb']};
-  const label={take_profit:'Take profit',stop_loss:'Stop loss',trailing_stop:'Trailing stop',sentiment_reversal:'Sentiment flip',target_hit:'Target hit',gap:'Gap at open',ext_move:'Extended-hours move'};
-  for(const [k,m] of Object.entries((window.SF&&SF.alertKinds)||{})){ icon[k]=[m.icon||'alerts',m.tone||'amb']; label[k]=m.label||k; }
-  V().innerHTML=`<div class="panel"><div class="panel-h"><h2>${ic('alerts',15)}Active alerts</h2><span class="sub">sell rules, watchlist targets, ${T('gap','gaps')} & ${T('extended_hours','extended-hours moves')} · also pushed to desktop / Discord / ntfy</span>
-    ${STATE.alerts.length>1?'<span class="spacer"></span><button class="sm" onclick="ackAll()">Dismiss all</button>':''}</div>
-    <table><tbody>${STATE.alerts.map(a=>`<tr><td class="${(icon[a.kind]||[])[1]||''}">${ic((icon[a.kind]||['alerts'])[0],15)}</td><td>${SYS_TICKERS.has(a.ticker)?`<span class="mutc">${esc(a.ticker)}</span>`:tkLink(a.ticker)}</td><td><span class="chip">${label[a.kind]?(a.kind==='gap'?T('gap',label[a.kind]):a.kind==='ext_move'?T('extended_hours',label[a.kind]):label[a.kind]):esc(a.kind)}</span></td><td class="wrap">${esc(a.message)}</td>
-      <td class="mutc">${esc(new Date(a.created_at).toLocaleString())}</td><td><button class="sm" onclick="ackAlert(${a.id})">Dismiss</button></td></tr>`).join('')
-      ||'<tr><td class="empty">No active alerts. Sell signals appear here after scans.</td></tr>'}</tbody></table></div>`;
-}
-async function ackAll(){ for(const a of STATE.alerts) await api('/api/alerts/ack/'+a.id,{method:'POST'}); await loadAlerts(); }
-async function ackAlert(id){ await api('/api/alerts/ack/'+id,{method:'POST'}); await loadAlerts(); }
+function loadAlerts(){ return SFRules.loadAlerts(); }
+function ackAll(){ return SFRules.ackAll(); }
+function ackAlert(id){ return SFRules.ackAlert(id); }
 
 // ========================================================== performance ====
 const COMP_LABEL={mention_volume:'Mention volume',mention_velocity:'Mention velocity',social_sentiment:'Social sentiment',
   news_sentiment:'News sentiment',price_momentum:'Price momentum',smart_money:'Smart money'};
+// Four panes on one page; each loads the first time it's opened.
+const PERF_TABS=[['report','Report card','shield'],['edge','Edge lab','perf'],['sources','Sources and weights','layers'],['ledger','Call ledger','signals']];
 async function loadPerf(){
-  loading('crunching past calls…');
+  V().innerHTML=`<div class="segs" id="perfTabs" style="margin-bottom:14px;flex-wrap:wrap">${PERF_TABS.map(([id,l,i])=>`<button class="seg" data-tab="${id}">${ic(i,13)} ${l}</button>`).join('')}</div>
+    <div id="pfReport" hidden></div><div id="pfEdge" hidden></div>
+    <div id="pfSources" hidden><div class="panel" id="srcBox" style="margin-bottom:14px"></div><div class="panel" id="tuneBox"></div></div><div id="pfLedger" hidden></div>`;
+  $$('#perfTabs .seg').forEach(b=>b.onclick=()=>perfTab(b.dataset.tab));
+  perfTab(store.get('perfTab','report'));
+}
+function perfTab(id){
+  if(!PERF_TABS.some(t=>t[0]===id)) id='report';
+  store.set('perfTab',id);
+  $$('#perfTabs .seg').forEach(b=>b.classList.toggle('on',b.dataset.tab===id));
+  for(const [t] of PERF_TABS){ const el=$('#pf'+t[0].toUpperCase()+t.slice(1)); if(el) el.hidden=t!==id; }
+  const el=$('#pf'+id[0].toUpperCase()+id.slice(1)); if(!el || el.dataset.on) return;
+  el.dataset.on='1';
+  if(id==='report') rcMount(el); else if(id==='edge') SFEdge.mount(el); else if(id==='sources'){ loadSources(); loadTuning(); } else loadLedger(el);
+}
+async function loadLedger(el){
+  el.innerHTML='<div class="panel"><div class="note"><span class="loader"></span> crunching past calls…</div></div>';
   try{
     const d=await api('/api/performance');
-    if(d.note){ V().innerHTML=`<div class="panel"><div class="note">${esc(d.note)}</div></div><div class="panel" id="srcBox" style="margin-top:14px"></div><div class="panel" id="tuneBox" style="margin-top:14px"></div>`; loadSources(); loadTuning(); return; }
+    if(d.note){ el.innerHTML=`<div class="panel"><div class="note">${esc(d.note)}</div></div>`; return; }
     const o=d.overall||{};
-    V().innerHTML=`<div class="stats">${stat('Calls tracked',o.total_calls,'','')}${stat(T('win_rate','Win rate'),(o.win_rate??0)+'%',o.win_rate>=50?'pos':'neg','')}
+    el.innerHTML=`<div class="stats">${stat('Calls tracked',o.total_calls,'','')}${stat(T('win_rate','Win rate'),(o.win_rate??0)+'%',o.win_rate>=50?'pos':'neg','')}
       ${stat('Avg return',pct(o.avg_return),cls(o.avg_return),'')}${stat('Buy-side calls',o.buy_calls??0,'','')}
       ${stat('Buy win rate',o.buy_win_rate==null?'—':o.buy_win_rate+'%',o.buy_win_rate>=50?'pos':'neg','')}${stat('Buy avg return',o.buy_avg_return==null?'—':pct(o.buy_avg_return),cls(o.buy_avg_return),'')}</div>
       <div class="panel" style="margin-bottom:14px"><div class="panel-h"><h2>${ic('perf',15)}Performance by rating</h2><span class="sub">does a “Strong Buy” beat a “Watch”? ${Q('rating')}</span></div>
@@ -1026,14 +835,11 @@ async function loadPerf(){
         ${(d.buckets||[]).map(b=>`<tr><td><span class="rating ${ratingClass(b.rating)}">${esc(b.rating)}</span></td><td>${b.calls}</td>
           <td><b class="${b.win_rate>=50?'pos':'neg'}">${b.win_rate}%</b></td><td class="${cls(b.avg_return)}">${pct(b.avg_return)}</td>
           <td class="${cls(b.median_return)}">${pct(b.median_return)}</td><td class="pos">${pct(b.best)}</td><td class="neg">${pct(b.worst)}</td></tr>`).join('')}</tbody></table></div>
-      <div class="panel" id="srcBox" style="margin-bottom:14px"></div>
-      <div class="panel" id="tuneBox" style="margin-bottom:14px"></div>
-      <div class="panel"><div class="panel-h"><h2>${ic('signals',15)}Call ledger</h2><span class="sub">first time each ticker earned each rating</span></div><div class="scroll"><table><thead><tr>
+      <div class="panel"><div class="panel-h"><h2>${ic('signals',15)}Call ledger</h2><span class="sub">first time each ticker earned each rating, up to today's price</span></div><div class="scroll"><table><thead><tr>
         <th>Ticker</th><th>Rating</th><th>Score</th><th>Price then</th><th>Price now</th><th>Return</th><th>Age</th></tr></thead><tbody>
         ${(d.calls||[]).map(c=>`<tr><td>${tkLink(c.ticker)}</td><td><span class="rating ${ratingClass(c.rating)}">${esc(c.rating)}</span></td><td>${c.score}</td>
           <td class="num">${money(c.price_then)}</td><td class="num">${money(c.price_now)}</td><td class="num ${cls(c.return_pct)}"><b>${pct(c.return_pct)}</b></td><td class="mutc">${c.age_days}d</td></tr>`).join('')}</tbody></table></div></div>`;
-    loadSources(); loadTuning();
-  }catch(e){ V().innerHTML=`<div class="panel"><div class="note">Couldn't load performance: ${esc(e.message)}</div></div>`; }
+  }catch(e){ el.innerHTML=`<div class="panel"><div class="note">Couldn't load performance: ${esc(e.message)}</div></div>`; }
 }
 const VERDICT={predictive:['Predictive','pos','Seen-on-source tickers clearly beat the rest (|t| ≥ 2).'],
   promising:['Promising','pos','Leaning positive; needs more data to be sure.'],
@@ -1091,65 +897,62 @@ async function applyWeights(){ const d=STATE.tuning; if(!d?.ok) return; await po
 async function openTicker(tk){
   tk=String(tk).toUpperCase();
   STATE.drawerTk=tk;
+  const seq=STATE.drawerSeq=(STATE.drawerSeq||0)+1, stale=()=>STATE.drawerTk!==tk||STATE.drawerSeq!==seq;   // A, B, A again: only the last A draws
   openDrawerRaw(tk, '<span class="loader"></span> loading…');
-  setDrawerNav();
+  setDrawerNav(); $('#drawer').scrollTop=0;
   try{
     const d=await tkFetch(tk);
-    if(STATE.drawerTk!==tk) return;   // user already moved on to another ticker
-    const s=d.signal||{}, q=d.quote||{}, f=d.fundamentals||{}, o=d.options||{}, sec=d.sec||{};
+    if(stale()) return;   // user already moved on to another ticker
+    const s=d.signal||{}, q=d.quote||{}, f=d.fundamentals||{}, sec=d.sec||{};
     const price=q.price??s.price;
     $('#drawerTitle').innerHTML=`${esc(tk)} <span class="mutc" style="font-size:13px;font-weight:400">${esc(f.name||s.name||'')}</span>`;
     const comp=s.components||{};
     const mix=[['Reddit',(s.serious_mentions||0)+(s.degen_mentions||0)],['ApeWisdom 24h',s.ape_mentions],['StockTwits',s.stocktwits_mentions],
       ['X',s.x_mentions],['TikTok',s.tiktok_mentions],['YouTube',s.youtube_mentions],['News',s.news_mentions]].filter(x=>x[1]);
     const trades=[...(sec.trades||[]),...(s.insider_trades||[]).filter(t=>t.source!=='sec'),...(s.congress_trades||[])];
-    const series=(q.spark||s.spark||[]);
     const ms=(d.series||[]).map(x=>x.mentions||0);
     $('#drawerBody').innerHTML=`
-      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+      <div class="dhead"><div class="dprice">
         <span style="font-size:26px;font-weight:700" class="num">${money(price)}</span>
         <span class="${cls(q.day_change_pct??s.day_change_pct)}">${pct(q.day_change_pct??s.day_change_pct)} today</span>
         ${s.rating?`<span class="rating ${ratingClass(s.rating)}">${esc(s.rating)}</span> <b>${s.score}</b><span class="mutc">signal</span>`:'<span class="mutc">not in the last scan</span>'}
         ${s.is_degen?`<span class="risk risk-${esc(s.risk_tier)}">${esc(s.risk_tier)} RISK</span>`:''}</div>
       <div id="extBox"></div>
-      <div style="margin:10px 0 4px">${sparkline(series)}</div>
-      <div class="mgrid" style="margin-top:10px">
-        ${mb('1 week',pct1(q.chg_5d),cls(q.chg_5d))}${mb('1 month',pct1(q.chg_1mo),cls(q.chg_1mo))}${mb('3 months',pct1(q.chg_3mo),cls(q.chg_3mo))}${mb(T('rel_volume','Rel volume'),q.rel_volume?q.rel_volume+'x':'—')}
-        ${mb(T('market_cap','Mkt cap'),capM(f.market_cap??s.market_cap))}${mb(T('float','Float'),big(f.shares_float??s.shares_float))}${mb(T('short_interest','Short % float'),f.short_pct_float!=null?f.short_pct_float+'%':'—',f.short_pct_float>=20?'amb':'')}${mb(T('days_to_cover','Days to cover'),f.short_ratio??'—')}
-        ${mb(T('pe','P/E'),f.pe?Number(f.pe).toFixed(1):'—')}${mb(T('analyst','Analyst target'),f.target_mean?money(f.target_mean):'—')}${mb(T('analyst','Consensus'),esc((f.rec_key||'—').replace('_',' '))+(f.analysts?` (${f.analysts})`:''))}${mb(T('eps','Earnings'),f.earnings_date?new Date(f.earnings_date*1000).toLocaleDateString():'—')}
-      </div>
       ${mine(tk, price)}
       ${s.is_degen&&s.position_warning?`<div class="warnbox" style="margin-top:12px">${esc(s.position_warning)}</div>`:''}
       ${sec.dilution_risk?'<div class="warnbox" style="margin-top:8px">Recent S-1/S-3/424B filing: the company may be issuing new shares (dilution).</div>':''}
       <div style="display:flex;gap:6px;margin-top:12px;flex-wrap:wrap">
-        <button class="sm" onclick='addWatchQuick(${JSON.stringify(tk)})'>${ic('watch',13)} Watchlist</button>
-        <button class="sm" onclick='quickHold(${JSON.stringify(tk)},${price??0})'>${ic('plus',13)} Holding</button>
-        <button class="sm primary" onclick='aiBrief(${JSON.stringify(tk)})'>${ic('sparkles',13)} Explain this</button>
+        <button class="sm" onclick='addWatchQuick(${esc(JSON.stringify(tk))})'>${ic('watch',13)} Watchlist</button>
+        <button class="sm" onclick='quickHold(${esc(JSON.stringify(tk))},${price??0})'>${ic('plus',13)} Holding</button>
+        <button class="sm primary" onclick='aiBrief(${esc(JSON.stringify(tk))});$("#aiBox").scrollIntoView({block:"center"})'>${ic('sparkles',13)} Explain this</button>
         <a class="btnlink" href="https://finance.yahoo.com/quote/${encodeURIComponent(tk)}" target="_blank" rel="noopener">Yahoo ${ic('ext',11)}</a>
         <a class="btnlink" href="https://finviz.com/quote.ashx?t=${encodeURIComponent(tk)}" target="_blank" rel="noopener">Finviz ${ic('ext',11)}</a>
-        <a class="btnlink" href="https://www.tradingview.com/symbols/${encodeURIComponent(tk)}/" target="_blank" rel="noopener">TradingView ${ic('ext',11)}</a></div>
+        <a class="btnlink" href="https://www.tradingview.com/symbols/${encodeURIComponent(tk)}/" target="_blank" rel="noopener">TradingView ${ic('ext',11)}</a></div></div>
+      <div id="dmChart"></div>
+      <div class="mgrid dkeys">
+        ${mb('1 week',pct1(q.chg_5d),cls(q.chg_5d))}${mb('1 month',pct1(q.chg_1mo),cls(q.chg_1mo))}${mb('3 months',pct1(q.chg_3mo),cls(q.chg_3mo))}${mb(T('rel_volume','Rel volume'),q.rel_volume?q.rel_volume+'x':'—')}
+        ${mb(T('market_cap','Mkt cap'),capM(f.market_cap??s.market_cap))}${mb(T('float','Float'),big(f.shares_float??s.shares_float))}${mb(T('short_interest','Short % float'),f.short_pct_float!=null?f.short_pct_float+'%':'—',f.short_pct_float>=20?'amb':'')}${mb(T('days_to_cover','Days to cover'),f.short_ratio??'—')}
+        ${mb(T('pe','P/E'),f.pe?Number(f.pe).toFixed(1):'—')}${mb(T('analyst','Analyst target'),f.target_mean?money(f.target_mean):'—')}${mb(T('analyst','Consensus'),esc((f.rec_key||'—').replace('_',' '))+(f.analysts?` (${f.analysts})`:''))}${mb(T('eps','Earnings'),f.earnings_date?new Date(f.earnings_date*1000).toLocaleDateString():'<span id="dkEarn">—</span>')}
+      </div>
       <div id="aiBox"></div>
-      ${Object.keys(comp).length?`<h4>${T('signal_score','Signal breakdown')}</h4>${Object.entries(comp).map(([k,v])=>`<div style="display:flex;align-items:center;gap:8px;margin:3px 0"><span class="mutc" style="width:140px">${COMP_LABEL[k]||k}</span><span class="scorebar" style="flex:1"><i style="width:${v*100}%"></i></span><span class="num" style="width:28px;text-align:right">${(v*100).toFixed(0)}</span></div>`).join('')}`:''}
-      <div id="dmQuality"></div><div id="dmJournal"></div><div id="dmRisk"></div>
-      ${mix.length?`<h4>Where it's being talked about</h4><div class="chips">${mix.map(([k,v])=>`<span class="chip" style="font-size:11px">${k} <b style="color:var(--txt)">${v}</b></span>`).join('')}
+      <div id="dmExplain"></div>
+      ${Object.keys(comp).length?`<section class="dsec" data-title="Signal"><h4>${T('signal_score','Signal breakdown')}</h4>${Object.entries(comp).map(([k,v])=>`<div style="display:flex;align-items:center;gap:8px;margin:3px 0"><span class="mutc" style="width:140px">${COMP_LABEL[k]||k}</span><span class="scorebar" style="flex:1"><i style="width:${v*100}%"></i></span><span class="num" style="width:28px;text-align:right">${(v*100).toFixed(0)}</span></div>`).join('')}</section>`:''}
+      <div id="dmQuality"></div><div id="dmJournal"></div><div id="dmRisk"></div><div id="dmHistory"></div>
+      ${mix.length?`<section class="dsec" data-title="Buzz"><h4>Where it's being talked about</h4><div class="chips">${mix.map(([k,v])=>`<span class="chip" style="font-size:11px">${k} <b style="color:var(--txt)">${v}</b></span>`).join('')}
         ${s.explicit_bull||s.explicit_bear?`<span class="chip" style="font-size:11px">ST bulls <b class="pos">${s.explicit_bull||0}</b> / bears <b class="neg">${s.explicit_bear||0}</b></span>`:''}</div>
-        <div class="chips" style="margin-top:6px">${(s.subs||[]).slice(0,14).map(x=>`<span class="chip">r/${esc(x)}</span>`).join('')}</div>`:''}
-      ${ms.length>1 && new Set(ms).size>1?`<h4>Mentions over past scans <span class="mutc" style="text-transform:none;letter-spacing:0">${ms[0]} → ${ms[ms.length-1]} across ${ms.length} scans</span></h4><div style="height:40px">${sparkline(ms,520,40,false)}</div>`:''}
-      ${(s.smart_notes||[]).length||trades.length?`<h4>${T('smart_money','Smart money')}</h4>${(s.smart_notes||[]).length?`<div class="chips" style="margin-bottom:6px">${s.smart_notes.map(n=>`<span class="chip" style="font-size:11px">${esc(n)}</span>`).join('')}</div>`:''}
-        <table><tbody>${trades.slice(0,10).map(t=>`<tr><td class="mutc">${esc((t.date||'').slice(0,10))}</td><td class="${t.side==='buy'?'pos':'neg'}"><b>${esc((t.side||'').toUpperCase())}</b></td><td>${esc(t.who||'')}</td><td class="mutc">${esc(t.role||'')}</td><td class="num">${t.amount_usd?'$'+big(t.amount_usd):esc(t.amount||'')}</td><td><span class="chip">${esc(t.source||'')}</span></td></tr>`).join('')}</tbody></table>`:''}
-      ${o&&(o.call_volume||o.put_volume)?`<h4>${T('unusual_options','Options flow')} (nearest expiry)</h4>
-        <div><span class="metric"><span class="l">Call vol</span><span class="n pos">${big(o.call_volume)}</span></span><span class="metric"><span class="l">Put vol</span><span class="n neg">${big(o.put_volume)}</span></span>
-        <span class="metric"><span class="l">${T('cp_ratio','C/P')}</span><span class="n">${o.call_put_ratio??'—'}</span></span><span class="metric"><span class="l">${T('flow_skew','Skew')}</span><span class="n ${cls(o.flow_skew)}">${sgn(o.flow_skew)}</span></span></div>
-        ${(o.unusual||[]).length?`<table style="margin-top:6px"><thead><tr><th>Side</th><th>Strike</th><th>Vol</th><th>OI</th><th>Vol/OI</th><th>IV</th><th>Premium</th></tr></thead><tbody>${o.unusual.map(u=>`<tr><td class="${u.side==='call'?'pos':'neg'}">${u.side}</td><td class="num">${money(u.strike)}</td><td class="num">${big(u.volume)}</td><td class="num">${big(u.open_interest)}</td><td class="num">${u.vol_oi}x</td><td class="num">${u.iv}%</td><td class="num">$${big(u.premium)}</td></tr>`).join('')}</tbody></table>`:''}`:''}
-      ${(d.social||[]).length?`<h4>On X / TikTok / YouTube</h4>${d.social.map(p=>`<div class="post"><span class="src ${esc(p.platform)}">${esc(PLAT[p.platform]||p.platform)}</span> ${esc((p.title?p.title+' — ':'')+(p.text||'')).slice(0,240)}
-        <div class="mutc" style="font-size:11px">${ic('flame',11)} ${big(p.score)}${p.views?' · '+ic('watch',11)+' '+big(p.views):''} · <a href="${safeUrl(p.url)}" target="_blank" rel="noopener">open ${ic('ext',11)}</a></div></div>`).join('')}`:''}
-      ${(s.sample_posts||[]).length?`<h4>Sample posts</h4>${s.sample_posts.map(p=>`<div class="post"><a href="${safeUrl(p.url)}" target="_blank" rel="noopener">${esc(p.title)}</a><br><span class="mutc">${p.platform&&p.platform!=='reddit'?esc(PLAT[p.platform]||p.platform):'r/'+esc(p.sub)} · ${p.score} pts${p.kind==='comment'?' · comment':''}</span></div>`).join('')}`:''}
-      ${(s.news||[]).length?`<h4>News</h4>${s.news.map(n=>`<div class="post"><a href="${safeUrl(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a>${n.source?` <span class="mutc">· ${esc(n.source)}</span>`:''}</div>`).join('')}`:''}
-      ${(sec.filings||[]).length?`<h4>${T('sec_edgar','Recent SEC filings')}</h4>${sec.filings.map(x=>`<div class="post"><span class="chip">${esc(x.form)}</span> <a href="${safeUrl(x.url)}" target="_blank" rel="noopener">${esc(x.desc||x.form)}</a> <span class="mutc">${esc(x.date)}</span></div>`).join('')}`:''}
-      ${(s.risk_reasons||[]).length?`<h4>${T('risk_tier','Risk flags')}</h4><ul class="reasons">${s.risk_reasons.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}`;
+        <div class="chips" style="margin-top:6px">${(s.subs||[]).slice(0,14).map(x=>`<span class="chip">r/${esc(x)}</span>`).join('')}</div></section>`:''}
+      ${ms.length>1 && new Set(ms).size>1?`<section class="dsec" data-title="Mentions"><h4>Mentions over past scans <span class="mutc" style="text-transform:none;letter-spacing:0">${ms[0]} → ${ms[ms.length-1]} across ${ms.length} scans</span></h4><div style="height:40px">${sparkline(ms,520,40,false)}</div></section>`:''}
+      ${(s.smart_notes||[]).length||trades.length?`<section class="dsec" data-title="Smart money"><h4>${T('smart_money','Smart money')}</h4>${(s.smart_notes||[]).length?`<div class="chips" style="margin-bottom:6px">${s.smart_notes.map(n=>`<span class="chip" style="font-size:11px">${esc(n)}</span>`).join('')}</div>`:''}
+        <table><tbody>${trades.slice(0,10).map(t=>`<tr><td class="mutc">${esc((t.date||'').slice(0,10))}</td><td class="${t.side==='buy'?'pos':'neg'}"><b>${esc((t.side||'').toUpperCase())}</b></td><td>${esc(t.who||'')}</td><td class="mutc">${esc(t.role||'')}</td><td class="num">${t.amount_usd?'$'+big(t.amount_usd):esc(t.amount||'')}</td><td><span class="chip">${esc(t.source||'')}</span></td></tr>`).join('')}</tbody></table></section>`:''}
+      ${(d.social||[]).length?`<section class="dsec" data-title="Posts"><h4>On X / TikTok / YouTube</h4>${d.social.map(p=>`<div class="post"><span class="src ${esc(p.platform)}">${esc(PLAT[p.platform]||p.platform)}</span> ${esc((p.title?p.title+' — ':'')+(p.text||'')).slice(0,240)}
+        <div class="mutc" style="font-size:11px">${ic('flame',11)} ${big(p.score)}${p.views?' · '+ic('watch',11)+' '+big(p.views):''} · <a href="${safeUrl(p.url)}" target="_blank" rel="noopener">open ${ic('ext',11)}</a></div></div>`).join('')}</section>`:''}
+      ${(s.sample_posts||[]).length?`<section class="dsec" data-title="Sample posts"><h4>Sample posts</h4>${s.sample_posts.map(p=>`<div class="post"><a href="${safeUrl(p.url)}" target="_blank" rel="noopener">${esc(p.title)}</a><br><span class="mutc">${p.platform&&p.platform!=='reddit'?esc(PLAT[p.platform]||p.platform):'r/'+esc(p.sub)} · ${p.score} pts${p.kind==='comment'?' · comment':''}</span></div>`).join('')}</section>`:''}
+      ${(s.news||[]).length?`<section class="dsec" data-title="News"><h4>News</h4>${s.news.map(n=>`<div class="post"><a href="${safeUrl(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a>${n.source?` <span class="mutc">· ${esc(n.source)}</span>`:''}</div>`).join('')}</section>`:''}
+      ${(sec.filings||[]).length?`<section class="dsec" data-title="Filings"><h4>${T('sec_edgar','Recent SEC filings')}</h4>${sec.filings.map(x=>`<div class="post"><span class="chip">${esc(x.form)}</span> <a href="${safeUrl(x.url)}" target="_blank" rel="noopener">${esc(x.desc||x.form)}</a> <span class="mutc">${esc(x.date)}</span></div>`).join('')}</section>`:''}
+      ${(s.risk_reasons||[]).length?`<section class="dsec" data-title="Risk flags"><h4>${T('risk_tier','Risk flags')}</h4><ul class="reasons">${s.risk_reasons.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></section>`:''}`;
     loadExtMove(tk);
     sfDrawer(tk, d);
-  }catch(e){ $('#drawerBody').innerHTML='Error: '+esc(e.message); }
+  }catch(e){ if(!stale()) $('#drawerBody').innerHTML='Error: '+esc(e.message); }
 }
 // extended-hours / gap line in the drawer; quietly absent when the API has nothing
 async function loadExtMove(tk){
@@ -1417,7 +1220,7 @@ const GOTO={d:'dashboard',s:'signals',p:'portfolio',a:'accounts',m:'map',c:'comp
 const KEYS=[['Ctrl K','Search tickers, pages, actions & glossary'],['/','Focus search'],['S','Run a scan'],['1 – 9','Jump to the first nine pages'],
   ['G then D · S · P · A','Dashboard · Signals · Portfolio · Accounts'],['G then M · C · K','Market map · Compare · Ask the desk'],
   ['G then J · W · L · Q','Journal · Watchlist · Learn · Quests'],['G then R · H · T','Report card · Data health · Settings'],
-  ['Ctrl B','Collapse / expand the sidebar'],['F11','Full screen'],['← / →','Previous / next ticker in the open list'],['Esc','Close the top layer: menu, dialog, then drawer'],['Shift F10','Ticker actions menu (or right-click a ticker)'],['?','This shortcut list'],
+  ['Ctrl B','Collapse / expand the sidebar'],['F11','Full screen'],['← / →','Previous / next ticker in the open list'],['E','Widen the open ticker to a full workstation'],['Esc','Close the top layer: menu, dialog, then drawer'],['Shift F10','Ticker actions menu (or right-click a ticker)'],['?','This shortcut list'],
   ['Space · J · K','Flashcards: flip · again · got it']];
 function showKeys(){
   $('#keysBody').innerHTML=ph('keyboard','Keyboard shortcuts','','<button class="sm" onclick="$(\'#keysModal\').classList.remove(\'open\')">✕</button>')
@@ -1471,7 +1274,7 @@ document.addEventListener('keydown', e=>{
   const [h, sub]=location.hash.replace('#','').split('/');
   if(h==='scan'){ go('dashboard'); runScan(); } else if(TITLES[h]) go(h, sub); else go(store.get('view','dashboard'));
   prefetchViews();
-  if(!store.get('seenTour30',false)){ store.set('seenTour30',true); store.set('seenTour24',true); store.set('seenTour',true); setTimeout(()=>toast('StockFinder 3.0: new look, Accounts, Market map, Compare, Ask the desk and Quests. Ctrl+B collapses the sidebar, ? shows shortcuts.', 8000), 1200); }
+  if(!store.get('seenTour32',false)){ store.set('seenTour32',true); setTimeout(()=>toast('StockFinder 3.2: same pages, much deeper. Open any ticker for the full chart, type a screen on Signals, and try the Portfolio lab. ? shows shortcuts.', 8000), 1200); }
   setInterval(()=>{ const a=$('#pulseAge'); if(a&&STATE.pulseAt) a.textContent='updated '+ago(new Date(STATE.pulseAt).toISOString()); }, 20000);
   try{ const st0=await api('/api/scan/status'); STATE.lastFinished=(st0.finished||0)*1000; if(st0.running) pollScan(); }catch{}
   refreshSched(); setInterval(refreshSched, 30000);

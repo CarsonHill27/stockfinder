@@ -893,3 +893,17 @@ def test_slim_rows_drop_heavy_fields_keep_list_fields():
     assert s["subs"] == ["wsb"] and s["spark"] == [1.23, 2.0] and s["score"] == 70
     assert server._slim_degen(row)["risk_reasons"] == ["r"]
     assert row["news"] == [2]                           # original untouched
+
+
+def test_holdings_need_a_real_ticker(monkeypatch, tmp_path):
+    import pytest
+    from stockfinder import db
+    from stockfinder.engine import portfolio
+    monkeypatch.setattr(db, "DB_PATH", str(tmp_path / "t.db"))
+    db.init_db()
+    for bad in ("X'><img src=x>", "", "A B", "WAYTOOLONGTICKER"):
+        with pytest.raises(ValueError):
+            db.add_holding(bad, 1, 1)
+    res = portfolio.import_csv("ticker,shares,cost\nBRK.B,1,400\n$btc-usd,1,60000\n\"X'><b>\",1,1\n")
+    assert res == {"added": 2, "skipped": 1}
+    assert {h["ticker"] for h in db.list_holdings()} == {"BRK.B", "BTC-USD"}

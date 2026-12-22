@@ -7,7 +7,7 @@
 **A self-hosted stock research desk that runs as a full-screen desktop app you can pin to your taskbar.**
 
 [![tests](https://github.com/CarsonHill27/stockfinder/actions/workflows/tests.yml/badge.svg)](https://github.com/CarsonHill27/stockfinder/actions/workflows/tests.yml)
-![version](https://img.shields.io/badge/version-3.1.2-FFB338)
+![version](https://img.shields.io/badge/version-3.2.0-FFB338)
 ![python](https://img.shields.io/badge/python-3.10–3.14-3776ab)
 ![platform](https://img.shields.io/badge/platform-Windows%20·%20macOS%20·%20Linux-555)
 ![status](https://img.shields.io/badge/status-work%20in%20progress-orange)
@@ -32,8 +32,13 @@ Everything runs locally. The server only listens on `127.0.0.1`, and your API ke
 |---|---|
 | **Pipeline & Today** | Every idea sits on one board, from Spotted to Reviewed, with one next step each. A trade inbox links broker-synced buys and sells back to your plans, and the Today list shows what needs you |
 | **Linked accounts** | Read-only Fidelity (and other broker) sync through SnapTrade Personal, or drop in Fidelity's positions CSV. Accounts, positions and cost basis flow into Portfolio, risk and alerts. It never places orders |
-| **Market map & Compare** | A full-screen treemap of sectors, your holdings or top signals; normalized multi-ticker charts with volatility, drawdown and a correlation grid; Buy-list streaks |
-| **Ask the desk** | An AI analyst (uses your Anthropic key) that sees your scans, holdings, watchlist and journal, always gives the bear case, and explains the terms it uses |
+| **Ticker drawer** | Candles or line up to 5 years with averages, Bollinger bands, RSI, MACD, support and resistance, and your own buys, plans and alerts marked on the chart. Plus a technical read, volatility cone, seasonality, past drawdowns, peers, options lab, earnings record and insider history |
+| **Screener & score X-ray** | Type `score > 60 and rsi < 50 and trend = up and not degen` on Signals and save it. Every score opens into the points it earned, what held it back, what changed since the last scan and what the next rating would take. Past setups that looked similar show how they turned out |
+| **Portfolio lab** | Performance against SPY, volatility, beta, value at risk, a risk share per holding, correlation clusters, stress tests against past sell-offs, what-if trades, bulk stops, tax-loss candidates and long-range projections |
+| **Edge lab** | Asks whether the signals predict anything: calibration by score band, information coefficient per component, how fast an edge fades, what waiting a day costs, which exits would have worked, and your own trades against their plans |
+| **Market regime & rotation** | A scored risk-on / risk-off model with every reading shown and what followed past regimes, a sector rotation graph, and a morning brief that splits each move into market, sector and the stock itself |
+| **Market map & Compare** | A full-screen treemap of sectors, your holdings or scanned stocks, coloured by any of several measures; multi-ticker charts with drawdowns, monthly returns, rolling correlation and price ratios |
+| **Ask the desk** | An AI analyst (uses your Anthropic key) that sees your scans, charts, portfolio risk, the market regime, watchlist and journal, always gives the bear case, and explains the terms it uses |
 | **Quests** | MMO-style achievements for good habits like sizing, journaling, diversifying and reviewing. Nothing rewards trading volume or returns |
 | **Multi-source signals** | Reddit, ApeWisdom, StockTwits and 23 news feeds, plus X, TikTok, YouTube, congress trades and Finviz insider buys through Apify |
 | **0–100 Signal Score** | Six components (volume, velocity, social and news sentiment, momentum, smart money), with weights you can tune from forward returns |
@@ -46,8 +51,8 @@ Everything runs locally. The server only listens on `127.0.0.1`, and your API ke
 | **Data health** | What each source delivered in every scan, a scan trust score, and specific fixes when a feed is blocked or capped |
 | **23/5 market hours** | Overnight, pre-market and after-hours sessions, NYSE holidays, and gap-at-open alerts |
 | **Performance tracking** | How past calls did, per-source backtests ("does TikTok predict anything?") and weight tuning |
-| **Alerts** | Take-profit, stop-loss, trailing stop, sentiment flips, watchlist targets, sector rotation and gaps, sent to Windows, Discord or your phone (ntfy) |
-| **Learning hub** | 140+ plain-language terms, guides and flashcards. Hover any dotted label in the app to see what it means |
+| **Alerts** | Built-in stops, targets, sentiment flips, sector rotation and gaps, plus your own rules from 26 conditions that you can backtest before saving. Sent to Windows, Discord or your phone (ntfy) |
+| **Learning hub** | 200+ plain-language terms, guides and flashcards. Hover any dotted label in the app to see what it means |
 | **Speed** | Stale-while-revalidate caching, prefetching and gzip, so switching tabs takes about 30 ms |
 
 ## Screenshots
@@ -153,7 +158,7 @@ stockfinder/
   web/                   dashboard (index.html, app.js, learn.js glossary, icons)
   web/mods/              feature modules that plug into the UI via sf-registry.js
   seed/                  deterministic demo data (used offline and in tests)
-tests/                   385 offline tests
+tests/                   741 offline tests
 docs/screenshots/        README images
 ```
 
@@ -162,7 +167,7 @@ Your data stays local and untracked: `config.yaml` (settings and keys), `data/st
 ## Development
 
 ```bash
-python -m pytest -q tests     # 385 tests, fully offline (demo data, no network)
+python -m pytest -q tests     # 741 tests, fully offline (demo data, no network)
 ```
 
 GitHub Actions runs the test suite and a JavaScript syntax check on every push. When nothing live is reachable, the app starts in **demo mode** with deterministic sample data. Accounts or alerts created in demo mode never carry over into live tracking.

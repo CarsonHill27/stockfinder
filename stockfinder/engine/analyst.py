@@ -2,9 +2,9 @@
 
 Every question is answered from a compact context block built from what the app
 already holds: the latest scan's top signals, the market pulse/regime, your
-Portfolio (with P/L and weights), watchlist, recent alerts, open journal plans,
+Portfolio (with P/L, weights and the risk report), watchlist, recent alerts, open journal plans,
 and — when a ticker is mentioned (``$NVDA`` or a known held/signal symbol) — that
-ticker's drawer data (signal breakdown, quality, insiders, fundamentals…).
+ticker's drawer data (score points, chart read, quality, insiders, fundamentals…).
 
 The model is told who it's talking to (a beginner investor), to teach the terms
 it uses, to keep facts-from-the-data apart from opinion, to always give the
@@ -20,6 +20,8 @@ from __future__ import annotations
 import json
 import re
 import threading
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import wait as futures_wait
 from datetime import datetime, timezone
 from typing import Any, Callable, Iterator
 
@@ -369,12 +371,83 @@ def _signal_line(r: dict) -> str:
     return "- " + " | ".join(parts)
 
 
-def _section_market(pulse: dict | None) -> tuple[str, dict] | None:
-    if not pulse:
+def _tech_line(t: dict | None) -> str:
+    """The price-chart read from ta.snapshot, in words the model can quote."""
+    if not t:
+        return ""
+    out = [t["trend_label"]] if t.get("trend_label") else []
+    if t.get("rsi") is not None:
+        out.append(f"RSI {_f(t['rsi'], 0)}")
+    avgs = [f"{_pct(t[k])} vs {n}-day" for k, n in (("vs_sma50", 50), ("vs_sma200", 200)) if t.get(k) is not None]
+    if avgs:
+        out.append("price " + ", ".join(avgs) + " average")
+    if t.get("from_high") is not None:
+        out.append(f"{_pct(t['from_high'])} from 1-year high")
+    if t.get("atr_pct") is not None:
+        out.append(f"typical daily range {_f(t['atr_pct'])}% (ATR)")
+    if t.get("vol30") is not None:
+        out.append(f"30-day volatility {_f(t['vol30'], 0)}% annualized")
+    return ", ".join(out)
+
+
+def _score_line(row: dict) -> str:
+    """Where the score's points came from, and what holds it back."""
+    try:
+        from . import explain
+        ex = explain.explain(row)
+    except Exception:
+        return ""
+    if not ex:
+        return ""
+    s = "Score points (earned of possible): " + ", ".join(
+        f"{p['label']} {_f(p['points'])} of {_f(p['max'])}" for p in ex["parts"])
+    g = ex.get("gate") or {}
+    if g.get("state") == "capped":
+        s += f". Rating capped from {g.get('from')} to {g.get('to')}: {_short(g.get('reason'), 100)}"
+    return s
+
+
+def _regime_line(reg: dict | None) -> str:
+    if not reg or not reg.get("ready") or reg.get("score") is None:
+        return ""
+    s = f"Regime model: {reg.get('label')} at {float(reg['score']):+.0f} on a -100 to +100 scale"
+    if reg.get("score_month_ago") is not None:
+        s += f" (month ago {float(reg['score_month_ago']):+.0f})"
+    if reg.get("since"):
+        s += f", since {reg['since']}"
+    why = [f"{f.get('name')}: {_short(f.get('why'), 110)}" for f in (reg.get("factors") or [])
+           if f.get("vote")][:5]
+    return s + ("\n" + "\n".join("  - " + w for w in why) if why else "")
+
+
+def _risk_lines(r: dict | None) -> list[str]:
+    """The portfolio risk report, cut to what a question about risk needs."""
+    if not r or not r.get("rows"):
+        return []
+    out = [f"Risk (last {r.get('n')} trading days, today's holdings): volatility {_f(r.get('vol'))}% a year, "
+           f"beta {_f(r.get('beta'), 2)} vs S&P 500, behaves like {_f(r.get('eff_bets'))} independent bets"]
+    day = ((r.get("var") or {}).get("day") or {}).get("hist") or {}
+    if day.get("var") is not None:
+        out.append(f"A 1-in-20 bad day loses {_money(day['var'])} or more; those days average "
+                   f"{_money(day.get('cvar'))}. History only, not a limit.")
+    out.append("Share of risk vs share of money: " + ", ".join(
+        f"{x['ticker']} {_f(x['risk'], 0)}% vs {_f(x['weight'], 0)}%" for x in r["rows"][:6]))
+    groups = (r.get("corr") or {}).get("clusters") or []
+    if groups:
+        out.append("Move together: " + "; ".join("/".join(g[:6]) for g in groups[:3]))
+    return out
+
+
+def _section_market(pulse: dict | None, regime: dict | None = None) -> tuple[str, dict] | None:
+    model = _regime_line(regime)
+    if not pulse and not model:
         return None
+    if not pulse:
+        return "## Market\n" + model, {"id": "market", "label": "Market regime", "detail": str(regime.get("label"))}
     reg = pulse.get("regime") or {}
     fg = pulse.get("fear_greed") or {}
-    lines = [f"Regime: {reg.get('label', '?')} ({', '.join(reg.get('notes') or [])})"]
+    # the scored model replaces the quick label, so the two can't disagree in one prompt
+    lines = [model or f"Regime: {reg.get('label', '?')} ({', '.join(reg.get('notes') or [])})"]
     if fg.get("score") is not None:
         lines.append(f"Fear & Greed: {_f(fg.get('score'), 0)} ({fg.get('rating', '?')}), "
                      f"week ago {_f(fg.get('week_ago'), 0)}, month ago {_f(fg.get('month_ago'), 0)}")
@@ -387,7 +460,7 @@ def _section_market(pulse: dict | None) -> tuple[str, dict] | None:
     if secs:
         lines.append("Sector leaders (1M): " + ", ".join(f"{s.get('label')} {_pct(s.get('m1'))}" for s in secs[:3]))
         lines.append("Sector laggards (1M): " + ", ".join(f"{s.get('label')} {_pct(s.get('m1'))}" for s in secs[-3:]))
-    src = {"id": "market", "label": "Market pulse", "detail": f"{reg.get('label', 'regime ?')}"
+    src = {"id": "market", "label": "Market pulse", "detail": f"{(regime or {}).get('label') if model else reg.get('label', 'regime ?')}"
            + (f" · Fear & Greed {_f(fg.get('score'), 0)}" if fg.get("score") is not None else "")}
     return "## Market\n" + "\n".join(lines), src
 
@@ -408,7 +481,7 @@ def _section_signals(rows: list[dict], scan_meta: dict | None, n: int = 12) -> t
     return head + "\n" + "\n".join(body), src
 
 
-def _section_portfolio(pf: dict | None) -> tuple[str, dict] | None:
+def _section_portfolio(pf: dict | None, risk: dict | None = None) -> tuple[str, dict] | None:
     hold = (pf or {}).get("holdings") or []
     if not hold:
         return ("## Portfolio\nNo holdings entered yet.",
@@ -426,8 +499,11 @@ def _section_portfolio(pf: dict | None) -> tuple[str, dict] | None:
                      f"{_money(h.get('price'))}, weight {_f(h.get('weight_pct'))}%, P/L {_money(h.get('unrealized'))} "
                      f"({_pct(h.get('unrealized_pct'))}), today {_pct(h.get('day_change_pct'))}"
                      + (f", rules: {', '.join(rules)}" if rules else ", no per-holding sell rules"))
+    rl = _risk_lines(risk)
+    lines += rl
     return ("## Portfolio (his real holdings)\n" + "\n".join(lines),
-            {"id": "portfolio", "label": "Portfolio", "detail": f"{len(hold)} holdings · {_money(t.get('market_value'))}"})
+            {"id": "portfolio", "label": "Portfolio", "detail": f"{len(hold)} holdings · {_money(t.get('market_value'))}"
+             + (" · risk report" if rl else "")})
 
 
 def _section_watch(watch: list[dict]) -> tuple[str, dict] | None:
@@ -471,6 +547,9 @@ def _section_ticker(tk: str, row: dict | None, extra: dict | None, held: dict | 
         if comp:
             lines.append("Score components (0-1): " + ", ".join(
                 f"{COMPONENT_NAMES.get(k, k)} {_f(v, 2)}" for k, v in comp.items()))
+        sl = _score_line(row)
+        if sl:
+            lines.append(sl)
         q = row.get("quality")
         if isinstance(q, dict):
             pil = q.get("pillars") or {}
@@ -504,6 +583,9 @@ def _section_ticker(tk: str, row: dict | None, extra: dict | None, held: dict | 
             lines.append("Headlines: " + " | ".join(_short(h, 90) for h in heads))
     else:
         lines.append("Not in the latest scan (no signal score).")
+    tech = _tech_line((row or {}).get("tech") or extra.get("tech"))
+    if tech:
+        lines.append("Price chart: " + tech)
     if not row and isinstance(extra.get("quality"), dict) and extra["quality"].get("score") is not None:
         q = extra["quality"]
         lines.append(f"Quality {q.get('score')}/100 grade {q.get('grade', '?')}: "
@@ -550,7 +632,7 @@ def build_context(question: str, *, rows: list[dict] | None = None, scan_meta: d
                   pulse: dict | None = None, portfolio: dict | None = None, watch: list[dict] | None = None,
                   alerts: list[dict] | None = None, journal: list[dict] | None = None,
                   ticker_fn: Callable[[str], dict] | None = None, demo: bool = False,
-                  max_chars: int = MAX_CONTEXT_CHARS) -> dict:
+                  regime: dict | None = None, risk: dict | None = None, max_chars: int = MAX_CONTEXT_CHARS) -> dict:
     """Pure: assemble the <app_data> block + the list of sources it used.
 
     Sections are added in priority order (ticker detail, portfolio, market, signals,
@@ -575,7 +657,7 @@ def build_context(question: str, *, rows: list[dict] | None = None, scan_meta: d
             except Exception:
                 extra = {}
         sections.append(_section_ticker(tk, by_tk.get(tk), extra, holdings.get(tk), tk in watched))
-    for s in (_section_portfolio(portfolio), _section_market(pulse), _section_signals(rows, scan_meta),
+    for s in (_section_portfolio(portfolio, risk), _section_market(pulse, regime), _section_signals(rows, scan_meta),
               _section_watch(watch), _section_alerts(alerts or [])):
         if s:
             sections.append(s)
@@ -596,6 +678,19 @@ def build_context(question: str, *, rows: list[dict] | None = None, scan_meta: d
         used.append(src)
         size += len(text) + 2
     return {"text": "\n\n".join(parts), "sources": used, "tickers": tickers, "chars": size}
+
+
+def _soon(jobs: list[Callable[[], Any]], wait: float = 6.0) -> list[Any]:
+    """Run slow lookups side by side; anything not back in time is left out.
+
+    A cold price cache can mean dozens of downloads. The work carries on in the
+    background, so the next question finds it cached.
+    """
+    ex = ThreadPoolExecutor(max_workers=len(jobs))
+    futs = [ex.submit(j) for j in jobs]
+    done, _ = futures_wait(futs, timeout=wait)
+    ex.shutdown(wait=False)
+    return [f.result() if f in done and not f.exception() else None for f in futs]
 
 
 def gather(question: str, ticker_fn: Callable[[str], dict] | None = None) -> dict:
@@ -637,8 +732,10 @@ def gather(question: str, ticker_fn: Callable[[str], dict] | None = None) -> dic
         pass
     if ticker_fn is None:
         ticker_fn = _app_ticker_fn(demo)
+    from . import book, market_lab
+    regime, risk = _soon([lambda: market_lab.regime(demo), lambda: book.risk_report(quote_fn=server._qfn(), demo=demo)])
     return build_context(question, rows=rows, scan_meta=meta, pulse=pulse, portfolio=pf, watch=watch,
-                         alerts=alerts, journal=entries, ticker_fn=ticker_fn, demo=demo)
+                         alerts=alerts, journal=entries, ticker_fn=ticker_fn, demo=demo, regime=regime, risk=risk)
 
 
 def _app_ticker_fn(demo: bool) -> Callable[[str], dict]:
@@ -654,6 +751,9 @@ def _app_ticker_fn(demo: bool) -> Callable[[str], dict]:
             from . import quality
             row = next((r for r in server._latest_rows() if r.get("ticker") == tk), None)
             qd = quality.get(tk, demo=demo, row=row) or {}
+            if not (row or {}).get("tech"):
+                from . import bars, ta
+                out["tech"] = ta.snapshot(bars.get(tk, "1y", demo=demo) or [])
             out["fundamentals"] = {**(qd.get("fundamentals") or {}), **(out.get("fundamentals") or {})}
             if qd.get("quality"):
                 out["quality"] = qd["quality"]

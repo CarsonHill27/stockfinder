@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import __version__, cache, db
 from .config import CONFIG, DEPTH_PRESETS, SECRET_PATHS, masked, save_user_config
-from .engine import jobs
+from .engine import bars, jobs
 from .engine import portfolio as portfolio_engine
 from .sources import market
 
@@ -79,7 +79,8 @@ app.include_router(_movers_router)
 
 # v2.5 feature modules: each ships its own APIRouter in stockfinder/routes_<name>.py
 import importlib  # noqa: E402
-V25_MODULES = ("report", "health", "quality", "risk", "invest", "journal", "desk", "analyst", "quests", "brokerage", "pipeline", "story")
+V25_MODULES = ("report", "health", "quality", "risk", "invest", "journal", "desk", "analyst", "quests", "brokerage", "pipeline", "story",
+               "chart", "screen", "book", "flow", "rules", "edge", "market")
 for _m in V25_MODULES:
     try:
         _mod = importlib.import_module(f"stockfinder.routes_{_m}")
@@ -100,7 +101,8 @@ def _startup() -> None:
     scheduler.start()
     jobs.runner.listeners.append(lambda _res: _after_scan())
     # v2.5 engines may expose on_scan(result) (called after every scan) and tick() (every ~5 min)
-    for name in ("report_card", "data_health", "quality", "risk", "investing", "journal", "brokerage", "story"):
+    for name in ("report_card", "data_health", "quality", "risk", "investing", "journal", "brokerage", "story",
+                 "charting", "screener", "book", "flow", "rules", "edge", "market_lab"):
         try:
             eng = importlib.import_module(f"stockfinder.engine.{name}")
         except ModuleNotFoundError:
@@ -323,7 +325,7 @@ async def api_scheduler() -> dict:
 @app.get("/api/ticker/{ticker}")
 async def api_ticker(ticker: str, deep: bool = True) -> dict:
     tk = ticker.upper().strip()
-    q = _demo_quote(tk) if DEMO_MODE else await asyncio.to_thread(market.quote, tk)
+    q = (_demo_quote(tk) or bars.demo_quote(tk)) if DEMO_MODE else await asyncio.to_thread(market.quote, tk)
     row = next((r for r in _latest_rows() if r.get("ticker") == tk), None)
     out: dict[str, Any] = {"ticker": tk, "quote": q, "signal": row,
                            "history": db.ticker_history(tk), "series": db.mention_series(tk)}
@@ -683,9 +685,22 @@ async def api_watchlist() -> dict:
 
 
 @app.post("/api/watchlist/add")
-async def api_watch_add(req: Request) -> dict:
+async def api_watch_add(req: Request):
     body = await req.json()
-    db.add_watch(body["ticker"], _optnum(body.get("target_price")), body.get("note", ""))
+    from .engine import watchdesk
+    try:
+        tk = watchdesk.clean_ticker(body.get("ticker"))
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    given: dict[str, Any] = {}          # a field that isn't sent keeps what's saved
+    if "target_price" in body:
+        given["target_price"] = _optnum(body["target_price"])
+        if given["target_price"] is None and body["target_price"] not in (None, "", "null"):
+            return JSONResponse({"error": "Target should be a price."}, status_code=400)
+    if "note" in body:
+        given["note"] = str(body["note"] or "").strip()[:1000]
+    db.add_watch(tk, **given)
+    watchdesk.on_add(tk)
     return {"ok": True}
 
 
@@ -698,6 +713,8 @@ async def api_watch_delete(ticker: str) -> dict:
 # ------------------------------------------------------------------ alerts ---
 @app.get("/api/alerts")
 async def api_alerts() -> dict:
+    from .engine import rules
+    await asyncio.to_thread(rules.purge_demo)
     return {"alerts": db.list_alerts(include_ack=False)}
 
 

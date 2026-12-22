@@ -7,6 +7,7 @@ pair once, keep it on a shared Session, and refresh it when Yahoo rejects it.
 """
 from __future__ import annotations
 
+import re
 import threading
 import time
 from typing import Any
@@ -23,6 +24,12 @@ BROWSER_HEADERS = {
 
 
 # ----------------------------------------------------------------- caching ---
+def yahoo_symbol(ticker: str) -> str:
+    """Yahoo writes share classes with a hyphen: BRK.B is BRK-B. Exchange suffixes
+    (SHOP.TO, VOD.L, DX-Y.NYB) keep their dot."""
+    return re.sub(r"^([A-Z]{1,5})\.([A-C])$", r"\1-\2", ticker.upper())
+
+
 class TTLCache:
     """Thread-safe dict with per-entry expiry. Good enough for one process."""
 

@@ -224,7 +224,7 @@ async function todayPanel(view){
   const t=await loadToday(); if(!t || STATE.view!=='dashboard') return;
   let box=view.querySelector('#sfToday');
   if(!box){ box=document.createElement('section'); box.id='sfToday'; box.className='panel gold td'; view.prepend(box); }
-  const items=t.items||[], max=8, shown=P.showAll?items:items.slice(0,max);
+  const items=t.items||[], max=5, shown=P.showAll?items:items.slice(0,max);
   const pills=t.stages.map(s=>`<button class="td-pill" style="--st:${sv(s.id)}" onclick="go('pipeline')" title="${esc(s.label)} on your pipeline"><i></i>${esc(s.label)} <b>${t.counts[s.id]||0}</b></button>`).join('');
   box.innerHTML = ph('sun','Today', items.length?`${t.attention} need${t.attention===1?'s':''} you${t.demo?' · demo data':''}`:'', `<span class="td-pills">${pills}</span>`)
     + (items.length ? `<div class="td-list">${shown.map(row).join('')}</div>

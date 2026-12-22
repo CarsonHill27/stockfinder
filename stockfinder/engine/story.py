@@ -107,7 +107,7 @@ def _ev(ts: Any, kind: str, title: str, detail: str = "", tone: str = "", **ref)
 
 # ----------------------------------------------------------------- sections --
 def _signals(conn, tk: str) -> list[dict]:
-    rows = conn.execute("SELECT ran_at, rating, score, price FROM signals WHERE ticker=? ORDER BY ran_at, id",
+    rows = conn.execute(f"SELECT ran_at, rating, score, price FROM signals WHERE ticker=? {db.live_only()} ORDER BY ran_at, id",
                         (tk,)).fetchall()
     out, prev = [], None
     for i, r in enumerate(rows):
@@ -201,8 +201,8 @@ def _lots(conn, tk: str, tables: set[str]) -> list[dict]:
 
 
 def _alerts(conn, tk: str) -> list[dict]:
-    rows = conn.execute("SELECT created_at, kind, message FROM alerts_log WHERE ticker=? ORDER BY id DESC LIMIT 40",
-                        (tk,)).fetchall()
+    rows = conn.execute("SELECT created_at, kind, message FROM alerts_log WHERE ticker=? AND (COALESCE(demo,0)=0 OR ?) ORDER BY id DESC LIMIT 40",
+                        (tk, int(db.demo_mode()))).fetchall()
     tone = {"take_profit": "pos", "target_hit": "pos", "stop_loss": "neg", "trailing_stop": "neg"}
     return [_ev(r["created_at"], "alert", "Alert fired", r["message"], tone.get(r["kind"], "amb"), alert=r["kind"])
             for r in rows]

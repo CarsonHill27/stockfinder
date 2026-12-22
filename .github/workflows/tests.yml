@@ -23,4 +23,5 @@ jobs:
         run: |
           for f in stockfinder/web/*.js stockfinder/web/mods/*.js; do node --check "$f"; done
       - name: JS unit tests
-        run: node tests/js/treemap.test.mjs
+        run: |
+          for f in tests/js/*.test.mjs; do node "$f"; done

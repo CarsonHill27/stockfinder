@@ -18,13 +18,14 @@ calls each stock.
 from __future__ import annotations
 
 import statistics
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time as dtime, timedelta, timezone
 from typing import Any
 
 from .. import db
-from .http import TTLCache, get_json, yahoo
+from ..engine.market_calendar import to_et
+from .http import TTLCache, get_json, yahoo_symbol
+from .yahoo_plus import option_chain
 
-_OPT = "https://query2.finance.yahoo.com/v7/finance/options/{sym}"
 _CHART = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}"
 _NASDAQ_SURPRISE = "https://api.nasdaq.com/api/company/{sym}/earnings-surprise"
 _impl_cache = TTLCache(30 * 60)
@@ -33,7 +34,7 @@ _hist_cache = TTLCache(12 * 3600)
 
 # ------------------------------------------------------------ price history --
 def daily_closes(ticker: str, rng: str = "2y") -> list[tuple[str, float]]:
-    data = get_json(_CHART.format(sym=ticker.upper()),
+    data = get_json(_CHART.format(sym=yahoo_symbol(ticker)),
                     params={"range": rng, "interval": "1d"})
     try:
         res = data["chart"]["result"][0]
@@ -90,7 +91,7 @@ def implied_move(ticker: str, report_day: str, when: str = "") -> dict[str, Any]
     hit = _impl_cache.get(key)
     if hit is not None:
         return hit or None
-    base = yahoo.get(_OPT.format(sym=ticker.upper()))
+    base = option_chain(ticker)
     try:
         exps = base["optionChain"]["result"][0]["expirationDates"]
     except Exception:
@@ -104,7 +105,7 @@ def implied_move(ticker: str, report_day: str, when: str = "") -> dict[str, Any]
     if pick is None:
         _impl_cache.put(key, {})
         return None
-    res = straddle_from_chain(yahoo.get(_OPT.format(sym=ticker.upper()), params={"date": pick}))
+    res = straddle_from_chain(option_chain(ticker, pick))
     _impl_cache.put(key, res or {})
     return res
 
@@ -134,13 +135,27 @@ def parse_surprises(payload: Any) -> list[dict[str, Any]]:
     return out
 
 
+_surprise_cache = TTLCache(12 * 3600)
+
+
+def surprises(ticker: str) -> list[dict[str, Any]]:
+    """Reported vs expected EPS for the last few quarters (Nasdaq keeps about four)."""
+    tk = ticker.upper()
+    hit = _surprise_cache.get(tk)
+    if hit is not None:
+        return hit
+    data = get_json(_NASDAQ_SURPRISE.format(sym=tk), headers={
+        "Origin": "https://www.nasdaq.com", "Referer": "https://www.nasdaq.com/"})
+    rows = parse_surprises(data)
+    return _surprise_cache.put(tk, rows) if data else rows
+
+
 def past_moves(ticker: str) -> dict[str, Any]:
     tk = ticker.upper()
     hit = _hist_cache.get(tk)
     if hit is not None:
         return hit
-    reports = parse_surprises(get_json(_NASDAQ_SURPRISE.format(sym=tk), headers={
-        "Origin": "https://www.nasdaq.com", "Referer": "https://www.nasdaq.com/"}))
+    reports = surprises(tk)
     closes = daily_closes(tk, "2y") if reports else []
     moves = []
     for r in reports:
@@ -155,9 +170,21 @@ def past_moves(ticker: str) -> dict[str, Any]:
 
 
 # ------------------------------------------------------- snapshot + settle ---
+def quotes_predate_report(report_day: str, when: str, now: datetime | None = None) -> bool:
+    """Can today's option prices still be pre-report prices? Once options have
+    traded after the news, the straddle has already collapsed, and saving it
+    would overwrite the real pre-report implied move with a much smaller one.
+    Unknown timing is treated like a before-open report."""
+    et = to_et(now or datetime.now(timezone.utc))
+    day = et.date().isoformat()
+    if day != report_day:
+        return day < report_day
+    return when == "AMC" or et.time() < dtime(9, 30)
+
+
 def snapshot(ticker: str, report_day: str, when: str, imp: dict | None,
              hist: dict | None) -> None:
-    if not imp:
+    if not imp or not quotes_predate_report(report_day, when):
         return
     db.earnings_snapshot_upsert(ticker.upper(), report_day, when, imp.get("spot"),
                                 imp.get("implied_move_pct"),

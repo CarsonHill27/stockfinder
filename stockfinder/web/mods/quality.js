@@ -108,7 +108,7 @@
     const rows=(STATE.recs||[]); if(!rows.some(r=>r.quality)) return '';
     const capped=rows.filter(r=>r.rating_capped);
     return `<div class="qlegend" id="qLegend">${ic('shield',13)}<span><span class="bdg q q-a" style="margin-left:0">Q·A</span>–<span class="bdg q q-f" style="margin-left:0">F</span> = ${T('quality_score','Investor score')} from fundamentals (profit, growth, debt, valuation, cash flow).</span>
-      <span>Buy ratings on low-quality names are ${T('rating_cap','capped at Watch')}${capped.length?`. <b class="amb">${capped.length}</b> this scan: ${capped.slice(0,6).map(r=>`<span class="lk" onclick='openTicker(${JSON.stringify(r.ticker)})'>${esc(r.ticker)}</span>`).join(', ')}`:'. None this scan'}.</span>
+      <span>Buy ratings on low-quality names are ${T('rating_cap','capped at Watch')}${capped.length?`. <b class="amb">${capped.length}</b> this scan: ${capped.slice(0,6).map(r=>`<span class="lk" onclick='openTicker(${esc(JSON.stringify(r.ticker))})'>${esc(r.ticker)}</span>`).join(', ')}`:'. None this scan'}.</span>
       <span class="spacer" style="flex:1"></span><button class="sm ghost" onclick="sfQualityBoard()">${ic('shield',12)} Leaderboard</button></div>`;
   }
   let obs=null;
@@ -138,11 +138,11 @@
     const lead=sigs.filter(r=>!r.rating_capped).slice(0,5);
     const capped=d.capped||[];
     box.innerHTML = ph('shield','Quality check','',`<button class="sm" onclick="sfQualityBoard()">All</button>`)
-      + (lead.length?`<table><tbody>${lead.map(r=>`<tr class="click" onclick='openTicker(${JSON.stringify(r.ticker)})'><td><b>${esc(r.ticker)}</b><span class="bdg q ${gcls(r.grade)}" title="${esc(r.summary||'')}">Q·${r.grade}</span></td>
+      + (lead.length?`<table><tbody>${lead.map(r=>`<tr class="click" onclick='openTicker(${esc(JSON.stringify(r.ticker))})'><td><b>${esc(r.ticker)}</b><span class="bdg q ${gcls(r.grade)}" title="${esc(r.summary||'')}">Q·${r.grade}</span></td>
           <td class="mutc ell" style="font-size:11.5px">${esc(r.summary||'')}${r.flags&&r.flags[0]&&FLAG[r.flags[0]]?' · '+esc(FLAG[r.flags[0]][0].toLowerCase()):''}</td>
           <td><span class="rating ${ratingClass(r.rating)}">${esc(r.rating)}</span></td><td class="num" style="text-align:right">${r.quality_score}</td></tr>`).join('')}</tbody></table>`
         : `<div class="pad mutc">${(d.rows||[]).length?'No graded signals yet.':'Run a scan to grade the signals.'}</div>`)
-      + (capped.length?`<div class="footnote">${ic('shield',11)} ${capped.length} buzz-driven ${capped.length>1?'Buys':'Buy'} capped at Watch for weak fundamentals: ${capped.slice(0,5).map(r=>`<a href="#" onclick='openTicker(${JSON.stringify(r.ticker)});return false'>${esc(r.ticker)}</a>`).join(', ')}</div>`
+      + (capped.length?`<div class="footnote">${ic('shield',11)} ${capped.length} buzz-driven ${capped.length>1?'Buys':'Buy'} capped at Watch for weak fundamentals: ${capped.slice(0,5).map(r=>`<a href="#" onclick='openTicker(${esc(JSON.stringify(r.ticker))});return false'>${esc(r.ticker)}</a>`).join(', ')}</div>`
         : `<div class="footnote">No Buy rating needed capping. Every Buy has an Investor score ≥ ${d.config&&d.config.min_quality_for_buy||40}.</div>`);
   });
 
@@ -153,7 +153,7 @@
     const g=d.grades||{};
     $('#sfModalBody').innerHTML = ph('shield','Quality leaderboard',`${d.graded} of ${d.count} graded`,'<button class="sm" onclick="closeModal()">✕</button>')
       + `<div class="pad" style="padding-bottom:6px">${['A','B','C','D','F'].map(k=>`<span class="bdg q ${gcls(k)}" style="margin:0 4px 0 0">${k} · ${g[k]||0}</span>`).join('')}</div>`
-      + `<div class="scroll qboard" style="max-height:60vh"><table><thead><tr><th>Ticker</th><th>Q</th><th>Rating</th><th>Signal</th><th>Top flag</th></tr></thead><tbody>${(d.rows||[]).map(r=>`<tr class="click" onclick='closeModal();openTicker(${JSON.stringify(r.ticker)})'>
+      + `<div class="scroll qboard" style="max-height:60vh"><table><thead><tr><th>Ticker</th><th>Q</th><th>Rating</th><th>Signal</th><th>Top flag</th></tr></thead><tbody>${(d.rows||[]).map(r=>`<tr class="click" onclick='closeModal();openTicker(${esc(JSON.stringify(r.ticker))})'>
           <td><b>${esc(r.ticker)}</b>${r.is_degen?' <span class="chip">degen</span>':''}</td>
           <td><span class="bdg q ${gcls(r.grade)}">${r.grade||'?'}</span> <span class="num">${r.quality_score??'—'}</span></td>
           <td><span class="rating ${ratingClass(r.rating)}">${esc(r.rating||'')}</span>${r.rating_capped?` <span class="bdg qcap" title="${esc(r.rating_capped.reason)}">capped</span>`:''}</td>
@@ -198,9 +198,6 @@
     {id:'peg', term:'PEG ratio', cat:'quality', short:'P/E ÷ expected earnings growth. Around 1 = price in line with growth; 3+ = paying up.',
      body:'PEG tries to adjust P/E for growth: a 40 P/E with 40% growth (PEG 1) can be cheaper than a 20 P/E with 5% growth (PEG 4).',
      why:'A small part of the valuation pillar when Yahoo has it.', watch:'Built on analyst growth forecasts, which are often wrong.', where:W, related:['pe','price_to_sales']},
-    {id:'beta', term:'Beta', cat:'quality', short:'How much a stock tends to swing versus the market. 1 = in step; 2 = twice as jumpy.',
-     body:'Utilities and staples often have beta under 0.6; chip and meme stocks 2 or more. Negative beta means it has tended to move against the market.',
-     why:'Shown for context in the quality section; it doesn\'t affect the score.', watch:'Beta is backward-looking and unstable for meme names.', where:W, related:['position_size']},
     {id:'micro_cap', term:'Micro-cap & nano-cap', cat:'quality', short:'Companies worth under $300M (micro) or under $50M (nano). The easiest stocks to pump.',
      body:'Market-cap tiers: mega >$200B, large $10–200B, mid $2–10B, small $300M–2B, <b>micro</b> under $300M, <b>nano</b> under $50M. The micro-cap line is set in Settings (<code>quality.min_market_cap</code>).',
      why:'Micro-caps lose 10 points of Investor score (nano 20). Micro-cap <i>and</i> illiquid together caps any Buy at Watch.', watch:'A low share price doesn\'t mean a small company. Always check market cap.', where:W, related:['market_cap','dollar_volume','pump']},

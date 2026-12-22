@@ -11,6 +11,7 @@ const EMO=Object.fromEntries(EMOS.map(e=>[e[0],e]));
 const QUAD={deserved_success:['Deserved success','pos'],bad_break:['Bad break','blu'],dumb_luck:['Dumb luck','amb'],poetic_justice:['Poetic justice','neg']};
 const HOT=new Set(['fomo','fear','greed','revenge']);
 const J = window.SFJ = { f:{status:'',account:''}, ck:null, ctx:null, stats:null, bear:null, editId:null, entries:[] };
+const TABS=[['decisions','Decisions','journal'],['analytics','Trade analytics','perf'],['weekly','Weekly review','clock']];
 
 // --------------------------------------------------------------- helpers ---
 const acctLbl=a=>([...ACCTS,ARCHIVED].find(x=>x[0]===a)||[a,a||'—'])[1];
@@ -34,8 +35,17 @@ function icons(){}   // icons now registered via SF.icons (merged before the nav
 async function checklist(){ if(!J.ck){ const d=await api('/api/journal/checklist'); J.ck=d.items||[]; } return J.ck; }
 
 // ------------------------------------------------------------------ page ---
+const demoNote='<div class="infobox" style="margin-bottom:14px">Demo journal: sample entries so the pages have something to show. They\'re wiped automatically once the app runs on live data.</div>';
+function tabs(){ const on=store.get('journalTab','decisions');
+  return `<div class="segs" id="jTabs" style="margin-bottom:14px;flex-wrap:wrap">${TABS.map(([id,l,i])=>`<button class="seg ${id===on?'on':''}" onclick="SFJ.tab('${id}')">${ic(i,13)} ${l}</button>`).join('')}</div>`; }
+J.tab=id=>{ store.set('journalTab',id); render(); };
 async function render(){
   icons();
+  const tab=store.get('journalTab','decisions');
+  if(tab==='analytics'||tab==='weekly'){
+    V().innerHTML=tabs()+'<div id="jDemo"></div><div id="jPane"></div>';
+    api('/api/journal/stats').then(s=>{ J.stats=s; const x=$('#jDemo'); if(x && s.demo) x.innerHTML=demoNote; }).catch(()=>{});
+    return SFTrades[tab]($('#jPane')); }
   if(!SWR.m.has('/api/journal/entries')) loading('opening your journal…');
   let ent, st;
   try{ [ent, st]=await Promise.all([api('/api/journal/entries'), api('/api/journal/stats')]); }
@@ -63,7 +73,7 @@ function draw(ent, st){
         ${all.length?'':`<div style="margin-top:12px"><button class="primary sm" onclick="SFJ.plan()">${ic('plus',12)} New trade plan</button></div>`}</td></tr>`;
   const seg=(k,opts)=>`<div class="segs sm">${opts.map(([v,l])=>`<button class="seg ${J.f[k]===v?'on':''}" onclick="SFJ.filter('${k}','${v}')">${l}</button>`).join('')}</div>`;
   V().innerHTML=`
-    ${st.demo?'<div class="infobox" style="margin-bottom:14px">Demo journal: sample entries so the stats and the 2×2 have something to show. They\'re wiped automatically once the app runs on live data.</div>':''}
+    ${tabs()}${st.demo?demoNote:''}
     <div class="stats six">
       ${stat(`Entries${Q('trading_journal')}`, st.count||0, '', `${bs.open||0} open · ${bs.closed||0} closed · ${bs.reviewed||0} reviewed`)}
       ${stat('Due for review', st.due||0, st.due?'amb':'', st.due?'grade them while they\'re fresh':'nothing waiting')}
@@ -128,7 +138,7 @@ J.plan = async function(tk, entry){
   const items=await checklist().catch(()=>[]);
   J.ck=items; J.bear=null; J.ctx=null; J.editId=entry?entry.id:null;
   const e=entry||{account:'real', action:'buy', confidence:3, checklist:{}};
-  J.form={account:e.account||'real', action:e.action||'buy', confidence:e.confidence||null, emotion:e.emotion||null};
+  J.form={account:e.account||'real', action:e.action||'buy', confidence:e.confidence||null, emotion:e.emotion||null, setup_tags:[...(e.setup_tags||[])]};
   if(!J.stats) api('/api/journal/stats').then(s=>{ J.stats=s; }).catch(()=>{});
   const segs=(k,opts)=>`<div class="segs" data-k="${k}">${opts.map(([v,l])=>`<button type="button" class="seg ${String(J.form[k])===String(v)?'on':''}" data-v="${v}">${l}</button>`).join('')}</div>`;
   const val=k=>e[k]==null?'':esc(e[k]);
@@ -148,6 +158,8 @@ J.plan = async function(tk, entry){
           <label class="f">Horizon (days)<input id="jpH" type="number" step="1" min="1" value="${val('horizon_days')}" placeholder="30"></label>
           <label class="f">Size ($)<input id="jpZ" type="number" step="any" min="0" value="${val('size_usd')}"></label></div>
         <div id="jpMath" class="jp-math"></div>
+        <div id="jpOdds"></div>
+        <label class="f"><span>${T('setup_tag','Setup')}: what kind of trade is this?</span></label><div id="jpTags" style="margin-top:-4px"></div>
         <div class="jp-row"><label class="f">Confidence${segs('confidence',[[1,'1'],[2,'2'],[3,'3'],[4,'4'],[5,'5']])}</label>
           <label class="f"><span>How do I feel right now? ${Q('fomo')}</span><div class="jemo" data-k="emotion">${EMOS.map(([v,l,t])=>`<button type="button" data-v="${v}" data-t="${t}" class="${J.form.emotion===v?'on':''}">${l}</button>`).join('')}</div></label></div>
         <div id="jpWarn"></div>
@@ -166,6 +178,7 @@ J.plan = async function(tk, entry){
     </form></div>`);
   if(e.ai_bear_case) J.bear=e.ai_bear_case;
   const f=$('#jpForm');
+  SFTrades.picker($('#jpTags'),'setup',J.form.setup_tags);
   $$('.segs[data-k]',f).forEach(g=>g.querySelectorAll('.seg').forEach(b=>b.onclick=()=>{ J.form[g.dataset.k]=g.dataset.k==='confidence'?+b.dataset.v:b.dataset.v;
     g.querySelectorAll('.seg').forEach(x=>x.classList.toggle('on',x===b)); upd(); }));
   $$('.jemo button',f).forEach(b=>b.onclick=()=>{ const on=J.form.emotion===b.dataset.v; J.form.emotion=on?null:b.dataset.v;
@@ -200,6 +213,7 @@ function upd(){
   const e=n2($('#jpE').value), t=n2($('#jpTg').value), s=n2($('#jpS').value), z=n2($('#jpZ').value), c=J.ctx||{}, risk=c.risk||{};
   const r=rr(e,t,s), bits=[];
   bits.push(`<span class="jm"><span class="mutc">${T('reward_risk_ratio','Reward : risk')}</span> ${rrChip(r)}</span>`);
+  if(r!=null) bits.push(`<span class="jm"><span class="mutc">${T('breakeven_win_rate','break-even win rate')}</span> <b class="num">${Math.round(100/(1+r))}%</b></span>`);
   if(e&&t) bits.push(`<span class="jm"><span class="mutc">to target</span> <b class="${cls(t-e)} num">${pct1((t/e-1)*100)}</b></span>`);
   if(e&&s) bits.push(`<span class="jm"><span class="mutc">to stop</span> <b class="${cls(s-e)} num">${pct1((s/e-1)*100)}</b></span>`);
   let within=null;
@@ -210,6 +224,7 @@ function upd(){
   if(r!=null && r<1) bits.push('<span class="jm neg">risking more than you hope to make</span>');
   else if(e&&t&&s&&r==null) bits.push('<span class="jm neg">stop and target are on the same side of entry</span>');
   $('#jpMath').innerHTML=bits.join('');
+  SFTrades.plan({ticker:($('#jpT').value||'').trim().toUpperCase(), action:J.form.action, entry:e, target:t, stop:s, horizon:n2($('#jpH').value)});
   // checklist score + hints
   const boxes=$$('[data-ck]',f), n=boxes.filter(b=>b.checked).length, tot=boxes.length||1;
   $('#jpScore').innerHTML=`<span class="${n>=tot*0.8?'pos':n>=tot*0.5?'amb':'neg'}">${n}/${tot}</span>`; $('#jpBar').style.width=(n/tot*100)+'%';
@@ -248,7 +263,7 @@ J.save = async function(ev){
   const tk=($('#jpT').value||'').trim().toUpperCase(); if(!tk){ toast('Type a ticker first'); $('#jpT').focus(); return false; }
   const body={ticker:tk, account:J.form.account, action:J.form.action, thesis:$('#jpThesis').value.trim(), catalyst:$('#jpCat').value.trim(),
     invalidation:$('#jpInv').value.trim(), entry:$('#jpE').value, target:$('#jpTg').value, stop:$('#jpS').value, horizon_days:$('#jpH').value,
-    size_usd:$('#jpZ').value, confidence:J.form.confidence, emotion:J.form.emotion,
+    size_usd:$('#jpZ').value, confidence:J.form.confidence, emotion:J.form.emotion, setup_tags:J.form.setup_tags,
     checklist:Object.fromEntries($$('[data-ck]').map(b=>[b.dataset.ck,b.checked]))};
   if(J.bear) body.ai_bear_case=J.bear;
   const b=$('#jpSave'); b.disabled=true;
@@ -285,6 +300,7 @@ J.open = async function(id, mode){
         ${box('Quality then', s.quality_score!=null?Math.round(s.quality_score):'—')}
       </div>
       ${e.process.notes.length?`<div class="mutc jsm" style="margin-top:8px">Process notes: ${e.process.notes.map(esc).join(' · ')}</div>`:''}
+      <div id="jeTags" class="tl-tags" style="margin-top:8px"></div>
       ${txt('Thesis',e.thesis)}${txt('Catalyst',e.catalyst)}${txt('What would prove me wrong',e.invalidation)}
       ${graded?`<div class="jgrade" data-t="${q?q[1]:''}">
         <div class="jg-h">${q?`<b>${q[0]}</b> <span class="mutc">— ${esc(o.quadrant_note||'')}</span>`:'<b>Graded</b>'}</div>
@@ -297,6 +313,7 @@ J.open = async function(id, mode){
       <div id="jeAct"></div>
     </div></div>`);
   actions(e, mode);
+  SFTrades.tags().then(()=>{ const x=$('#jeTags'); if(x && J.cur===e) x.innerHTML=(e.setup_tags||[]).map(t=>`<span class="chip">${esc(SFTrades.name('setup',t))}</span>`).join('')+(e.mistake_tags||[]).map(t=>`<span class="chip amb">${esc(SFTrades.name('mistake',t))}</span>`).join(''); }).catch(()=>{});
 };
 function actions(e, mode){
   const a=$('#jeAct'); if(!a) return;
@@ -305,10 +322,12 @@ function actions(e, mode){
     a.innerHTML=`<form class="jform" onsubmit="return SFJ.review(event,${e.id})">
       <div class="jf-h">${ic('check',13)} Review this decision ${e.status==='open'?'<span class="mutc jsm">— still open, so it\'s graded at today\'s price</span>':''}</div>
       <label class="f">Lesson: what would you do the same or differently?<textarea id="jeL" maxlength="2000" placeholder="Be specific. 'Bought a green candle because a thread said so' beats 'be careful'.">${esc(e.lesson||'')}</textarea></label>
+      <div><span class="mutc jsm">${T('mistake_cost','Mistakes')}: tag any that apply. Some are also spotted from the numbers.</span><div id="jeMis" style="margin-top:6px"></div></div>
       <div style="display:flex;gap:10px;align-items:center;margin-top:8px;flex-wrap:wrap"><span class="mutc jsm">Did you follow your plan?</span>
         <div class="segs sm" id="jePF">${[['','Let the data decide'],['true','Yes'],['false','No']].map(([v,l])=>`<button type="button" class="seg ${v===''?'on':''}" data-v="${v}">${l}</button>`).join('')}</div>
         <span class="spacer"></span><button type="button" class="ghost sm" onclick="SFJ.open(${e.id})">Cancel</button><button class="primary sm" type="submit">Grade it</button></div></form>`;
     $$('#jePF .seg').forEach(b=>b.onclick=()=>$$('#jePF .seg').forEach(x=>x.classList.toggle('on',x===b)));
+    J.mis=[...(e.mistake_tags||[])]; SFTrades.picker($('#jeMis'),'mistake',J.mis);
     $('#jeL').focus(); return;
   }
   if(mode==='close'){
@@ -325,6 +344,7 @@ function actions(e, mode){
   a.innerHTML=`<div class="jp-foot">
     <button class="sm danger" onclick="SFJ.mode('delete')">Delete…</button><span class="spacer"></span>
     ${e.status!=='reviewed'?`<button class="sm" onclick="SFJ.edit()">Edit plan</button>`:''}
+    ${e.action==='buy'&&e.entry!=null?`<button class="sm" onclick="SFTrades.replay(${e.id})">Replay</button>`:''}
     ${canClose?`<button class="sm" onclick="SFJ.mode('close')">Close position…</button>`:''}
     <button class="sm ${e.due||e.status==='closed'?'primary':''}" onclick="SFJ.mode('review')">${e.status==='reviewed'?'Re-grade':'Review now'}</button>
     <button class="sm" onclick="closeModal();openTicker(${JSON.stringify(e.ticker).replace(/"/g,'&quot;')})">Open ${esc(e.ticker)}</button></div>`;
@@ -334,7 +354,8 @@ J.edit=()=>J.plan(J.cur.ticker, J.cur);
 J.review = async function(ev, id){
   ev.preventDefault();
   const pf=($$('#jePF .seg.on')[0]||{}).dataset?.v;
-  try{ const r=await post(`/api/journal/entries/${id}/review`, {lesson:$('#jeL').value.trim(), plan_followed:pf===''?null:pf==='true'});
+  try{ if(JSON.stringify(J.mis)!==JSON.stringify(J.cur?.mistake_tags||[])) await post('/api/journal/entries/'+id, {mistake_tags:J.mis});
+    const r=await post(`/api/journal/entries/${id}/review`, {lesson:$('#jeL').value.trim(), plan_followed:pf===''?null:pf==='true'});
     const g=r.grades||{}; toast(g.quadrant_label?`Graded: ${g.quadrant_label} · ${vsTxt(g.decision_vs_spy_pct)} vs SPY`:'Reviewed', 4500);
     afterChange(r.entry.ticker); J.open(id);
   }catch(e){ toast('Review failed: '+e.message, 5000); }
@@ -369,8 +390,8 @@ SF.drawer.push(async (tk, d, body)=>{
   if(!body || body.querySelector('.jdraw')) return;
   const el=document.createElement('div'); el.className='jdraw';
   el.innerHTML=`<h4>${T('trading_journal','Trade journal')}</h4>
-    <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="sm" onclick='SFJ.plan(${JSON.stringify(tk)})'>${ic('journal',13)} Plan a trade</button>
-      <button class="sm" onclick='SFJ.askBear(${JSON.stringify(tk)},"#jdBear")'>${ic('bear',13)} Ask the bear</button></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="sm" onclick='SFJ.plan(${esc(JSON.stringify(tk))})'>${ic('journal',13)} Plan a trade</button>
+      <button class="sm" onclick='SFJ.askBear(${esc(JSON.stringify(tk))},"#jdBear")'>${ic('bear',13)} Ask the bear</button></div>
     <div id="jdBear"></div><div id="jdList"><span class="loader sm"></span></div>`;
   const slot=body.querySelector('#dmJournal'), anchor=body.querySelector('#aiBox');
   if(slot) slot.appendChild(el); else if(anchor) anchor.insertAdjacentElement('afterend', el); else body.appendChild(el);
@@ -394,6 +415,7 @@ SF.views.journal={icon:'journal', label:'Journal', section:'Yours', after:'portf
   sub:'Trade plans, a pre-trade checklist, the bear case, and a grade once the trade is over', live:true, render};
 SF.alertKinds.journal_review={icon:'journal', tone:'amb', label:'Journal review'};
 SF.cmds.push({label:'New trade plan', icon:'journal', hint:'action', run:()=>J.plan()});
+SF.cmds.push({label:'Weekly trade review', icon:'journal', hint:'action', run:()=>{ store.set('journalTab','weekly'); go('journal'); }});
 SF.cmds.push({label:'Open journal', icon:'journal', hint:'page', run:()=>go('journal')});
 SF.prefetch.push('/api/journal/entries','/api/journal/stats');
 

@@ -131,6 +131,31 @@ def test_empty_portfolio_and_gather_in_demo_mode(monkeypatch):
     assert "short_pct_float 24.5" in ctx["text"]                            # demo drawer data
 
 
+def test_context_carries_chart_score_regime_and_risk():
+    row = _row("NVDA", tech={"trend_label": "Uptrend", "rsi": 62.1, "vs_sma50": 16.9, "vs_sma200": 42.1,
+                             "from_high": -2.5, "atr_pct": 3.75, "vol30": 46.5})
+    regime = {"ready": True, "label": "Risk-off", "score": -45.0, "score_month_ago": 38.0, "since": "2026-12-04",
+              "factors": [{"name": "Trend", "vote": -1, "why": "Below both averages."},
+                          {"name": "Dollar", "vote": 0, "why": "Flat."}]}
+    risk = {"n": 252, "vol": 24.1, "beta": 1.31, "eff_bets": 2.4,
+            "rows": [{"ticker": "NVDA", "risk": 61.0, "weight": 38.0}, {"ticker": "VTI", "risk": 39.0, "weight": 62.0}],
+            "var": {"day": {"hist": {"var": 210.0, "cvar": 330.0}}}, "corr": {"clusters": [["NVDA", "AMD"]]}}
+    t = analyst.build_context("$NVDA risk?", rows=[row], pulse=demo_v2.PULSE, portfolio=PF, regime=regime, risk=risk)["text"]
+    assert "Uptrend, RSI 62" in t and "Score points" in t
+    assert "Risk-off at -45 on a -100 to +100 scale (month ago +38)" in t and "Below both averages" in t and "Flat." not in t
+    assert "Regime: Risk-on" not in t                                       # one regime, not two that disagree
+    assert "beta 1.31" in t and "$210.00" in t and "NVDA 61% vs 38%" in t and "NVDA/AMD" in t
+
+
+def test_slow_or_broken_lookups_are_left_out():
+    import threading
+    gate = threading.Event()
+    try:
+        assert analyst._soon([lambda: 1, lambda: 1 / 0, gate.wait], wait=0.3) == [1, None, None]
+    finally:
+        gate.set()
+
+
 # -------------------------------------------------------------- prompt -----
 def test_system_prompt_basics():
     # Reword the prompt however you like; this only checks the two product

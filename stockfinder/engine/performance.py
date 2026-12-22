@@ -22,6 +22,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
 from .. import db
+from .report_card import real_only
 
 RATING_ORDER = ["Strong Buy", "Buy", "Watch", "Neutral", "Avoid"]
 
@@ -40,9 +41,9 @@ def _first_calls(min_age_hours: float) -> list[dict]:
     seen: dict[tuple[str, str], dict] = {}
     with db.get_conn() as conn:
         rows = conn.execute(
-            """SELECT ran_at, ticker, rating, score, price
+            f"""SELECT ran_at, ticker, rating, score, price
                FROM signals
-               WHERE price IS NOT NULL AND price > 0
+               WHERE price IS NOT NULL AND price > 0 {real_only()}
                ORDER BY id ASC""").fetchall()
     for r in rows:
         ts = _parse(r["ran_at"])

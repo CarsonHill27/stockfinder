@@ -231,7 +231,7 @@ SF.cmds.push({label:'New desk chat', icon:'spark', hint:'action', run:()=>{ D.cu
 SF.drawer.push(async (tk, _d, body)=>{
   if(!body || body.querySelector('.ak-drawer')) return;
   const el=document.createElement('div'); el.className='ak-drawer';
-  el.innerHTML=`<button class="sm ak-dbtn" onclick='SFD.askAbout(${JSON.stringify(String(tk))})'>${ic('spark',13)} Ask the desk about $${esc(tk)}</button>
+  el.innerHTML=`<button class="sm ak-dbtn" onclick='SFD.askAbout(${esc(JSON.stringify(String(tk)))})'>${ic('spark',13)} Ask the desk about $${esc(tk)}</button>
     <span class="mutc">bull vs bear, from your data</span>`;
   const first=body.firstElementChild; if(first) first.after(el); else body.prepend(el);
 });

@@ -13,12 +13,13 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
-from .http import TTLCache, yahoo
+from .http import TTLCache, yahoo, yahoo_symbol
 
 _QS = "https://query2.finance.yahoo.com/v10/finance/quoteSummary/{sym}"
 _OPT = "https://query2.finance.yahoo.com/v7/finance/options/{sym}"
 _fund_cache = TTLCache(6 * 3600)
 _opt_cache = TTLCache(20 * 60)
+_chain_cache = TTLCache(10 * 60)
 
 
 def _raw(d: Any):
@@ -67,7 +68,7 @@ def fundamentals(ticker: str) -> dict[str, Any]:
     hit = _fund_cache.get(key)
     if hit is not None:
         return hit
-    data = yahoo.get(_QS.format(sym=key), params={
+    data = yahoo.get(_QS.format(sym=yahoo_symbol(key)), params={
         "modules": "defaultKeyStatistics,financialData,price,summaryDetail,"
                    "calendarEvents,assetProfile"})
     return _fund_cache.put(key, parse_summary(data))
@@ -81,6 +82,19 @@ def fundamentals_bulk(tickers: list[str], workers: int = 6) -> dict[str, dict]:
 
 
 # ----------------------------------------------------------------- options ---
+def option_chain(ticker: str, expiry_ts: int | None = None) -> dict | None:
+    """Raw v7 chain for one expiry (the nearest when none is given). Shared by the
+    flow summary, the implied-move tracker and the options lab, so a ticker's
+    chain is downloaded once. Failures aren't cached."""
+    sym = ticker.upper().replace(".", "-")
+    key = f"{sym}:{expiry_ts or ''}"
+    hit = _chain_cache.get(key)
+    if hit is not None:
+        return hit
+    data = yahoo.get(_OPT.format(sym=sym), params={"date": int(expiry_ts)} if expiry_ts else None)
+    return _chain_cache.put(key, data) if data else None
+
+
 def summarise_chain(payload: Any, max_expiries: int = 1) -> dict[str, Any]:
     """Collapse an option chain into flow stats. Pure function (testable)."""
     try:
@@ -134,7 +148,7 @@ def options_flow(ticker: str) -> dict[str, Any]:
     hit = _opt_cache.get(key)
     if hit is not None:
         return hit
-    return _opt_cache.put(key, summarise_chain(yahoo.get(_OPT.format(sym=key))))
+    return _opt_cache.put(key, summarise_chain(option_chain(key)))
 
 
 def options_flow_bulk(tickers: list[str], workers: int = 5) -> dict[str, dict]:

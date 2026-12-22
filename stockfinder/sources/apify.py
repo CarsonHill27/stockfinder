@@ -290,7 +290,11 @@ def normalise_trade(item: dict, source: str) -> dict[str, Any] | None:
     when = _first(item, "date", "Date", "transactionDate", "Transaction_Date",
                   "transaction_date", "filingDate", "Date_Filed", "disclosure_date",
                   default="")
+    traded = _first(item, "date", "Date", "transactionDate", "Transaction_Date", "transaction_date")
+    disclosed = _first(item, "disclosure_date", "Date_Filed", "filingDate")
     return {"ticker": tk, "side": side, "who": str(who)[:80], "role": str(role)[:60],
+            # kept apart from `date` so disclosure lag can be measured; "" when the feed doesn't say
+            "disclosed": str(disclosed or "")[:25], "trade_date_known": traded is not None,
             "amount": str(amount)[:40], "amount_usd": _amount_usd(amount),
             "date": str(when)[:25], "source": source,
             "url": _first(item, "url", "link", "filingUrl", "SEC Form 4",

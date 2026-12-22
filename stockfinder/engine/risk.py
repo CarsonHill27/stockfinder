@@ -25,9 +25,7 @@ built from SAMPLE_QUOTES.
 from __future__ import annotations
 
 import math
-import random
 import time
-import zlib
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable, Iterable
 
@@ -106,7 +104,7 @@ def _num(v: Any) -> float | None:
         return None
     try:
         f = float(v)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     return f if math.isfinite(f) else None
 
@@ -205,52 +203,10 @@ def _clean_ticker(t: Any) -> str:
 
 
 # ----------------------------------------------------------- daily bars ---
-def _synthetic_bars(ticker: str, n: int = 90) -> list[dict]:
-    """Deterministic fake daily OHLC for demo mode, ending at the sample price.
-
-    Closes follow the SAMPLE_QUOTES spark where there is one; highs/lows get a
-    ticker-specific daily range so ATR differs sensibly between a stable name
-    (KO) and a meme (GME)."""
-    from ..seed.sample_data import SAMPLE_QUOTES
-    tk = ticker.upper()
-    q = SAMPLE_QUOTES.get(tk) or {}
-    rng = random.Random(zlib.crc32(tk.encode()))
-    price = _num(q.get("price")) or round(20 + rng.random() * 180, 2)
-    spark = [c for c in (q.get("spark") or []) if _num(c)]
-    # typical daily range as a fraction of price: big caps ~2%, memes ~6-10%
-    mcap = _num(q.get("market_cap")) or 0
-    base_rng = 0.018 if mcap >= 2e11 else 0.03 if mcap >= 1e10 else 0.06 if mcap >= 1e9 else 0.09
-    if tk in ("KO", "PEP"):
-        base_rng = 0.011
-    closes: list[float]
-    if len(spark) >= 20:
-        closes = [float(c) for c in spark][-n:]
-    else:
-        closes = [price]
-        for _ in range(n - 1):
-            closes.append(closes[-1] / (1 + rng.gauss(0.0005, base_rng * 0.6)))
-        closes.reverse()
-    scale = price / closes[-1] if closes[-1] else 1.0
-    closes = [c * scale for c in closes]
-    start = date.today() - timedelta(days=int(len(closes) * 1.45))
-    bars = []
-    prev = closes[0]
-    for i, c in enumerate(closes):
-        o = prev * (1 + rng.gauss(0, base_rng * 0.25))
-        span = abs(rng.gauss(base_rng, base_rng * 0.3)) * c
-        hi = max(o, c) + span * rng.uniform(0.2, 0.6)
-        lo = min(o, c) - span * rng.uniform(0.2, 0.6)
-        lo = max(lo, min(o, c) * 0.5)
-        bars.append({"t": (start + timedelta(days=int(i * 1.45))).isoformat(),
-                     "o": round(o, 4), "h": round(hi, 4), "l": round(lo, 4), "c": round(c, 4)})
-        prev = c
-    return bars
-
-
 def _fetch_bars(ticker: str, rng: str = "6mo") -> list[dict]:
     """Daily OHLC from Yahoo's public chart endpoint (same one sources/market uses)."""
     from ..sources import http
-    data = http.get_json(_CHART_URL.format(sym=ticker), params={"range": rng, "interval": "1d"},
+    data = http.get_json(_CHART_URL.format(sym=http.yahoo_symbol(ticker)), params={"range": rng, "interval": "1d"},
                          timeout=12)
     try:
         res = ((data or {}).get("chart") or {}).get("result") or []
@@ -282,7 +238,8 @@ def daily_bars(ticker: str, demo: bool | None = None, rng: str = "6mo") -> list[
     tk = ticker.upper()
     demo = _demo() if demo is None else demo
     if demo:
-        return _synthetic_bars(tk)
+        from . import bars as shared            # the same candles the chart draws
+        return shared.demo_bars(tk)[-(130 if rng == "6mo" else 260):]
     key = tk if rng == "6mo" else f"{tk}|{rng}"
     hit = _bars_cache.get(key)
     if hit and time.time() - hit[0] < _BARS_TTL:

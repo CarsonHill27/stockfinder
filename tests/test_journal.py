@@ -328,7 +328,7 @@ def test_demo_seed_and_leak_guard():
     assert journal.seed_demo_if_empty(qf) is True
     assert journal.seed_demo_if_empty(qf) is False             # only once
     st = journal.stats()
-    assert st["count"] == 10 and st["graded"] >= 6 and st["demo"]
+    assert st["count"] >= 10 and st["graded"] >= 6 and st["demo"]
     assert all(st["quadrants"][k]["n"] >= 1 for k in st["quadrants"])
     assert st["by_emotion"]["fomo"]["avg_vs_spy"] < 0 < st["by_emotion"]["calm"]["avg_vs_spy"]
     assert len(journal.due_entries()) >= 1

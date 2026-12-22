@@ -113,6 +113,7 @@
         </div>
       </div>
       <div class="panel iv-proj" id="ivProj" style="margin-top:14px">${projPanel()}</div>
+      <div id="boPlan"></div>
       <div class="disclaimer"><b>Educational tracking, not financial or tax advice.</b> StockFinder never places orders and doesn't recommend funds. Any example allocation is a textbook illustration. Tax rules here (holding periods, wash sales, account types) are simplified, and limits and rules change every year: verify with the IRS or a tax professional before acting. Projections are illustrative, not forecasts.</div>`;
     bindAfterDraw();
   }
@@ -120,7 +121,7 @@
   // ------------------------------------------------------- allocation --
   function allocPanel(){
     const d=S.d, al=d.allocation||{}, s=d.settings||{}, rows=al.rows||[];
-    const head=ph('pie',`${T('asset_allocation','Allocation')} vs target`, al.has_targets?`band ±${s.rebalance_band_pct} pts ${Q('drift')}`:'',
+    const head=ph('pie',`${T('asset_allocation','Allocation')}&nbsp;vs target`, al.has_targets?`band ±${s.rebalance_band_pct} pts ${Q('drift')}`:'',
       al.has_targets&&!d.lots.length?'':al.has_targets?(al.needs_rebalance?'<span class="chip amb">rebalance suggested</span>':'<span class="chip pos">in band</span>'):'');
     if(!rows.length) return head+`<div class="empty">No holdings yet. Add your first buy on the right${al.has_targets?'':' and set target percentages'}, and this chart will show where each fund sits against your target mix.</div>`;
     const scale=Math.min(100, Math.max(...rows.map(r=>Math.max(r.current_pct, r.target_pct||0)+(al.has_targets?s.rebalance_band_pct:0)))*1.08) || 100;
@@ -158,7 +159,7 @@
         <td class="num ${cls(l.gain)}">${money(l.gain)}<br><small>${pct(l.gain_pct)}</small></td>
         <td>${l.tax_advantaged?`<span class="bdg signal" style="margin-left:0" title="Holding period doesn't matter for taxes inside a ${esc(l.account_label)}">n/a</span><br><small class="mutc">${l.term}-term</small>`
           :termBdg(l.term, l.days_to_long)+(l.term==='short'?`<br><small class="mutc" title="first long-term sale date ${esc(l.long_term_date)}">${l.days_to_long}d to long</small>`:'')}</td>
-        <td style="text-align:right;white-space:nowrap;padding-left:4px"><button class="sm" onclick='SFI.sellAsk(${JSON.stringify(l.account)},${JSON.stringify(l.ticker)},${l.id})'>Sell</button>
+        <td style="text-align:right;white-space:nowrap;padding-left:4px"><button class="sm" onclick='SFI.sellAsk(${esc(JSON.stringify(l.account))},${esc(JSON.stringify(l.ticker))},${l.id})'>Sell</button>
           <button class="sm ghost" title="Remove this lot (entered by mistake)" onclick="SFI.delAsk(${l.id})">${ic('x',12)}</button></td></tr>`).join('')}
       </tbody></table></div>
       <div class="footnote">${T('short_term_capital_gains','Short-term')} = held 1 year or less; ${T('long_term_capital_gains','long-term')} starts the day after the 1-year anniversary. Holding period only matters for taxable accounts. Trades inside a 401(k)/IRA/HSA aren't taxed when you sell.</div>`;
@@ -336,6 +337,7 @@
     $$('#ivTgRows [data-tk], #ivTk').forEach(el=>el.addEventListener('input', e=>{ const v=e.target.value.toUpperCase().replace(/[^A-Z0-9.\-$]/g,''); if(v!==e.target.value) e.target.value=v; }));
     $$('#ivAmt, #ivFreq, #ivStart').forEach(el=>el.addEventListener('change', ()=>{ $('#ivDcaSave')?.classList.add('primary'); dcaPreview(); }));
     bindProj();
+    window.SFBook?.plan($('#boPlan'), S.d);     // Monte Carlo, fees, tax losses (mods/book.js)
   }
 
   // ------------------------------------------------------------ actions --

@@ -20,6 +20,8 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from ..config import CONFIG
+from ..engine import bars
+from .http import yahoo_symbol
 
 # Quotes are cached with a TTL, not forever. A plain lru_cache froze prices for
 # the lifetime of the server process, so portfolio values and day-change never
@@ -91,12 +93,12 @@ def _enrich_fundamentals(ticker: str) -> dict[str, Any]:
 
 
 def _fetch_quote(ticker: str) -> dict[str, Any] | None:
-    """Pull ~3 months of daily candles from Yahoo's public chart JSON."""
+    """Pull a year of daily candles from Yahoo's public chart JSON."""
     try:
         import requests
         resp = requests.get(
-            _CHART_URL.format(sym=ticker),
-            params={"range": "3mo", "interval": "1d"},
+            _CHART_URL.format(sym=yahoo_symbol(ticker)),
+            params={"range": "1y", "interval": "1d"},
             headers={"User-Agent": _UA}, timeout=15)
         if resp.status_code != 200:
             return None
@@ -137,6 +139,8 @@ def _fetch_quote(ticker: str) -> dict[str, Any] | None:
             "spark": [round(float(c), 4) for c in closes[-60:]],
         }
         out.update(_enrich_fundamentals(ticker))
+        # same download, second use: charts and indicators read these bars
+        bars.put(ticker, "1y", bars.parse_chart(res))
         return out
     except Exception:
         return None

@@ -156,7 +156,7 @@ def _spy_series(bars_fn: BarsFn | None = None) -> list[tuple[datetime, float]]:
     try:
         with db.get_conn() as conn:
             rows = conn.execute("SELECT ran_at, price FROM signals WHERE ticker='SPY' "
-                                "AND price IS NOT NULL AND price > 0").fetchall()
+                                f"AND price IS NOT NULL AND price > 0 {real_only()}").fetchall()
         for r in rows:
             dt = _parse(r["ran_at"])
             if dt:
@@ -611,11 +611,16 @@ def call_curve(calls: list[dict], start: float = CURVE_START) -> dict:
             "vs_spy_pct": _r(final - spy_final) if spy_final is not None else None}
 
 
+def real_only() -> str:
+    """SQL condition that keeps signals from demo-data scans out of live tracking."""
+    return "" if _demo_mode() else db.live_only()
+
+
 def _signal_rows() -> list[dict]:
     with db.get_conn() as conn:
         return [dict(r) for r in conn.execute(
-            "SELECT ran_at, ticker, rating, score, price, is_degen FROM signals "
-            "WHERE price IS NOT NULL AND price > 0 ORDER BY id")]
+            "SELECT id, ran_at, ticker, rating, score, price, is_degen FROM signals "
+            f"WHERE price IS NOT NULL AND price > 0 {real_only()} ORDER BY id")]
 
 
 class Books:
@@ -731,8 +736,9 @@ DEMO_EDGE = {"Strong Buy": 1.8, "Buy": 0.5}      # % drift over the holding wind
 DEMO_DAYS = 52                                   # sessions of demo history (~10 weeks)
 
 
-def _demo_track_calls(now: datetime, horizon: int, cost_pct: float) -> dict:
-    """Deterministic, illustrative track record for demo mode (clearly labelled).
+def demo_history(now: datetime, horizon: int) -> tuple[list[dict], dict[str, list[dict]], list[dict]]:
+    """(calls, ticker -> bars, SPY bars) behind the demo track record. Deterministic
+    and illustrative; the edge lab builds on the same history so both agree.
 
     Synthetic daily bars (SPY plus every demo ticker as beta × SPY + noise, with a
     small drift after Strong Buy calls) go through the exact same pricing rules
@@ -815,6 +821,12 @@ def _demo_track_calls(now: datetime, horizon: int, cost_pct: float) -> dict:
         rows.append({"ran_at": t.isoformat(), "ticker": tk, "rating": rating, "score": score,
                      "price": round(price, 2), "is_degen": 0})
 
+    return rows, bars, spy_bars
+
+
+def _demo_track_calls(now: datetime, horizon: int, cost_pct: float) -> dict:
+    """The demo track record: ``demo_history`` run through the live pricing rules."""
+    rows, bars, spy_bars = demo_history(now, horizon)
     quotes: dict[str, list] = defaultdict(list)
     for r in rows:
         quotes[r["ticker"]].append((_parse(r["ran_at"]), r["price"]))
@@ -822,6 +834,8 @@ def _demo_track_calls(now: datetime, horizon: int, cost_pct: float) -> dict:
     out = track_calls(rows, horizon, now, lambda tk: PriceBook(bars.get(tk), quotes.get(tk)), spy, cost_pct)
     out["spy_points"] = len(spy_bars)
     return out
+
+
 # --------------------------------------------------------------- statistics --
 def _blocks(xs: list[float], groups: list[Any]) -> list[tuple[float, int]]:
     by: dict[Any, list[float]] = defaultdict(list)
@@ -944,7 +958,7 @@ def signal_observations(quote_fn: QuoteFn | None = None, now: datetime | None = 
     now = now or _now()
     with db.get_conn() as conn:
         rows = conn.execute("SELECT ran_at, ticker, rating, price FROM signals "
-                            "WHERE price IS NOT NULL AND price > 0 ORDER BY id").fetchall()
+                            f"WHERE price IS NOT NULL AND price > 0 {real_only()} ORDER BY id").fetchall()
     series: dict[str, list[tuple[datetime, float, str]]] = defaultdict(list)
     for r in rows:
         dt = _parse(r["ran_at"])
